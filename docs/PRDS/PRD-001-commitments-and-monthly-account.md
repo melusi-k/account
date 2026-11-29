@@ -69,7 +69,7 @@ Make it effortless to record financial commitments as they arise, keep them in o
 - Past months are reopenable exactly as recorded. Amounts, kept/not-kept answers (including partly kept) and notes render from the stored account, not recomputed from edited commitments.
 - A past account can be **amended** only as an explicit, visible correction — the original answer and the correction both survive. (Feed Good's care-history corrections PRD-011 set this pattern: history is never silently rewritten.)
 - Empty states explain the value of recording a first commitment and offer a clear first action.
-- Deleting a commitment is explicit, explains what history is affected, and requires confirmation. Deleting never alters completed monthly accounts.
+- Deleting a commitment requires an explicit warning and confirmation. Deletion removes it from the active list and any unfinished accounting periods, while completed monthly accounts remain unchanged and retain their recorded commitment details.
 
 ## 5. Out of scope
 
@@ -169,3 +169,5 @@ Also decided: the product name is **account**, lowercase.
 15. **Missed monthly accounts remain unanswered.** Preserve each missed accounting period as an unanswered account that the user can complete later. Do not fabricate commitment answers, assume missed commitments were not kept, or silently skip missed periods when the user returns.
 
 16. **Commitment edits apply immediately to the current open period.** Changes to commitment details, including name, category, amount or note, take effect immediately for the current open accounting period. Completed accounts remain unchanged and render from their stored records; edits never rewrite completed history.
+
+17. **Delete active and unfinished records, preserve completed history.** After an explicit warning and confirmation, deleting a commitment removes it from the active list and unfinished accounting periods. Completed monthly accounts and their recorded commitment details remain unchanged.

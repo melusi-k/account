@@ -86,7 +86,7 @@ Make it effortless to record financial commitments as they arise, keep them in o
 - **Add / Edit Commitment** forms.
 - **Commitment detail** — the commitment itself plus its accounting history.
 - **Monthly Account** — the guided kept/not-kept walk, its completion summary, and reopenable past months.
-- **Settings** — accounting day, month-end reminder time, optional mid-month nudge, currency display, data export and recovery (encrypted export by default, with an explicit unencrypted export option; restore offers Replace or Merge), about. The month-end reminder time is initially selected during onboarding and remains editable here.
+- **Settings** — accounting day, month-end reminder time, optional mid-month nudge, currency display, data export and recovery (full archive export by default, including active and archived commitments, completed monthly accounts, notes, settings, currency preferences and exchange-rate snapshots; encrypted export by default, with an explicit unencrypted export option; restore offers Replace or Merge and resolves likely duplicate commitments with the user's input), about. The month-end reminder time is initially selected during onboarding and remains editable here.
 - Entry points between list, detail and account stay one tap, matching the navigation model the user already expects from his other apps.
 
 ## 7. Pricing
@@ -110,7 +110,7 @@ Free, local-first initial release. No subscription, account or network service i
 4. Test empty, populated, long-name, no-amount, boundary-date and deletion states.
 5. Test the monthly account across month boundaries (including a custom accounting day such as the 25th or 31st), DST changes, leap years and mid-month app installs.
 6. Record unit, UI, simulator and physical-device evidence independently.
-7. Release with the core app; ship data export/recovery in Settings at or immediately after MVP (Feed Good's portability PRD-009 pattern — archive export with a defined recovery path, never export without recovery). Offer encrypted export by default, protected by a user-set password required for restoration, and an explicit option to create an unencrypted export.
+7. Release with the core app; ship data export/recovery in Settings at or immediately after MVP (Feed Good's portability PRD-009 pattern — archive export with a defined recovery path, never export without recovery). A full export includes active and archived commitments, completed monthly accounts, notes, settings, currency preferences and exchange-rate snapshots. Offer encrypted export by default, protected by a user-set password required for restoration, and an explicit option to create an unencrypted export.
 
 ## 10. Engineering fundamentals carried from Feed Good
 
@@ -195,3 +195,5 @@ Also decided: the product name is **account**, lowercase.
 29. **Ask how to handle existing data during restore.** Before restoring an archive onto a device that already has account data, ask the user to choose Replace or Merge. Explain the consequences before proceeding; never overwrite or combine existing records without the user's explicit choice.
 
 30. **Resolve likely duplicate commitments with the user during Merge.** Identify likely duplicates in the archive and current data, then let the user choose whether to keep the existing commitment, use the imported commitment, or keep both. Do not automatically combine commitments or their monthly histories; matching names alone do not prove that records are the same.
+
+31. **Full account archive export.** Export the complete account record: active and archived commitments, completed monthly accounts, notes, settings, currency preferences and exchange-rate snapshots. The full archive is the default export scope; do not omit historical or configuration data needed for a faithful restore.

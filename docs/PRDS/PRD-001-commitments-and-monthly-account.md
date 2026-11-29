@@ -85,7 +85,7 @@ Make it effortless to record financial commitments as they arise, keep them in o
 ## 6. Surfaces
 
 - **Commitments list** — the home surface: active commitments grouped by category or kind, with totals where amounts exist, and its empty state.
-- **Home-screen widget** — an interactive widget that lets users view commitment names and relevant status, and perform selected quick actions such as pausing or resuming recurring commitments, directly from the iOS home screen. Do not display commitment amounts or notes. Show names and status only while the device is unlocked; while locked, show a neutral placeholder. This device-lock privacy rule applies regardless of the optional in-app lock setting. Full commitment creation and editing remain in the app. Widget data and actions must respect authoritative records and existing confirmation/history safeguards; exact action coverage and privacy presentation are acceptance/design work to define before implementation.
+- **Home-screen widgets** — users can add multiple account widgets to the iOS home screen and choose from the widget sizes/presentations supported by iOS. Widgets show commitment names and relevant status, and provide selected quick actions such as pausing or resuming recurring commitments. Do not display commitment amounts or notes. Show names and status only while the device is unlocked; while locked, show a neutral placeholder. This device-lock privacy rule applies regardless of the optional in-app lock setting. Full commitment creation and editing remain in the app. Widget data and actions must respect authoritative records and existing confirmation/history safeguards; exact action coverage and privacy presentation are acceptance/design work to define before implementation.
 - **Add / Edit Commitment** forms.
 - **Commitment detail** — the commitment itself plus its accounting history.
 - **Monthly Account** — the guided kept/not-kept walk, its completion summary, and reopenable past months.
@@ -229,3 +229,6 @@ Also decided: the product name is **account**, lowercase.
 
 
 44. **Widget privacy: respect device lock.** Show commitment names and status in the home-screen widget only while the device is unlocked. While the device is locked, show a neutral placeholder instead. Apply this consistently regardless of whether the optional account app lock is enabled.
+
+
+45. **Multiple home-screen widgets.** Allow users to add more than one account widget and choose among the widget sizes and presentations supported by iOS. Do not add category-specific widget filters in this Phase 1 decision.

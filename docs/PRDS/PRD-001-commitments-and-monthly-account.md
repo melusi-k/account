@@ -65,6 +65,7 @@ Make it effortless to record financial commitments as they arise, keep them in o
 - **Amounts are optional on every commitment** (not every commitment is money, and required amounts would make daily recording heavy). The list and the monthly account show a monthly total only when amounts exist, and say plainly that it is the user's own recorded figures.
 - **Answers are kept, not kept or partly kept**, each with an optional one-line note. Partly kept is stated as a fact, never scored.
 - **Categories:** four fixed starters (household, car, groceries, financial) so recording works on day one with no setup, plus user-created categories.
+- Edits to a commitment's details apply immediately to the current open accounting period, including changes to its name, category, amount or note. Completed accounts remain unchanged and continue to render from their stored snapshots; an edit must not rewrite a completed account.
 - Past months are reopenable exactly as recorded. Amounts, kept/not-kept answers (including partly kept) and notes render from the stored account, not recomputed from edited commitments.
 - A past account can be **amended** only as an explicit, visible correction — the original answer and the correction both survive. (Feed Good's care-history corrections PRD-011 set this pattern: history is never silently rewritten.)
 - Empty states explain the value of recording a first commitment and offer a clear first action.
@@ -166,3 +167,5 @@ Also decided: the product name is **account**, lowercase.
 14. **Changing the accounting day takes effect next period.** The current accounting period completes under its existing boundary. The new accounting day applies from the next period; completed historical accounts are not recalculated.
 
 15. **Missed monthly accounts remain unanswered.** Preserve each missed accounting period as an unanswered account that the user can complete later. Do not fabricate commitment answers, assume missed commitments were not kept, or silently skip missed periods when the user returns.
+
+16. **Commitment edits apply immediately to the current open period.** Changes to commitment details, including name, category, amount or note, take effect immediately for the current open accounting period. Completed accounts remain unchanged and render from their stored records; edits never rewrite completed history.

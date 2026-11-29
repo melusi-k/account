@@ -258,3 +258,5 @@ Also decided: the product name is **account**, lowercase.
 56. **Apple Watch complication refresh: change-triggered with periodic fallback.** Request a complication update when relevant account data changes, subject to watchOS scheduling and refresh limits, and use the platform's periodic refresh opportunities as a fallback. Do not promise immediate or live updates; watchOS controls when the complication is actually refreshed.
 
 57. **Apple Watch complication privacy: respect device lock.** Show the complication's monthly account status and progress count only while the Apple Watch is unlocked. While the watch is locked, display a neutral placeholder instead. Apply this independently of the optional account app lock on iPhone.
+
+58. **Apple Watch Smart Stack support.** In addition to the watch-face complication, provide an account widget for Apple Watch Smart Stack where supported by watchOS. It presents the same current monthly account status and progress information, follows the established Apple Watch privacy rule by showing a neutral placeholder while the watch is locked, and remains view-only.

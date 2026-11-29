@@ -55,10 +55,10 @@ Make it effortless to record financial commitments as they arise, keep them in o
 
 ## 4. Behavior changes
 
-- Treat the **commitment** as the authoritative record. Fields: name, category (four fixed starters: household, car, groceries, financial, plus user-created categories), optional amount with currency, kind (once-off or recurring), recurrence detail (e.g. monthly on a chosen day), start date, optional note, status (active or ended).
+- Treat the **commitment** as the authoritative record. Fields: name, category (four fixed starters: household, car, groceries, financial, plus user-created categories), optional amount with currency, kind (once-off or recurring), recurrence detail (weekly, fortnightly, monthly or yearly), start date, optional note, status (active or ended).
 - Support create, view, edit, end and delete with forgiving form behaviour: validation never loses entered values.
 - **Once-off commitments** sit in the list until their monthly account. After the account answer is recorded, they leave the active list unless the user explicitly chooses to carry a partly kept commitment forward as a new active commitment.
-- **Recurring commitments** stay in the active list and appear in every monthly account until the user ends them. Ending stops future appearances; past accounts are untouched.
+- **Recurring commitments** support weekly, fortnightly, monthly and yearly frequencies. They stay in the active list and appear in the relevant monthly account periods until the user ends them. Ending stops future appearances; past accounts are untouched. The exact way multiple scheduled occurrences are represented and accounted for within one monthly account remains a product-definition question.
 - The **monthly account** is a guided walk through every active commitment: for each, the user answers kept, not kept or partly kept, with an optional one-line note. Skipping a commitment is not allowed silently — an unanswered commitment keeps the month open.
 - The account month runs from a **user-chosen accounting day**, default the 1st (so a user can set payday, e.g. the 25th). Months are local civil months bounded by that day, not fixed 30-day intervals (Feed Good learned this on its weekly reflection: calendar boundaries, not elapsed time). Where a month has no such day (e.g. the 31st), the boundary falls on the month's last day.
 - A **local month-end notification** prompts the monthly account on the last day of the account month (time configurable in Settings). An optional gentle mid-month "anything new to record?" nudge exists and is **off by default**. The app is fully usable with notifications denied; the account is also reachable from the list.
@@ -135,7 +135,7 @@ These are the core fundamentals the review of melusi-k/Feed-Good surfaced. They 
 
 ## 11. Decisions (owner, 2026-11-29)
 
-The initial five open questions from the first draft were put to the owner one at a time and resolved. A sixth decision was subsequently recorded during Phase 1.
+The initial five open questions from the first draft were put to the owner one at a time and resolved. Further decisions were recorded during Phase 1.
 
 1. **Amounts: optional on every commitment.** A monthly total is shown only when amounts exist. Reason: not every commitment is money (school run, car service), and required amounts make daily recording heavy.
 2. **Month boundary: a chosen accounting day, default the 1st.** Payday can be set (e.g. the 25th). Reason: household money runs on payday, not the calendar.
@@ -146,5 +146,7 @@ The initial five open questions from the first draft were put to the owner one a
 Also decided: the product name is **account**, lowercase.
 
 6. **Once-off commitments marked partly kept: ask the user.** After the user records "partly kept" during the monthly account, explicitly ask whether to carry the outstanding commitment forward or close it. Do not silently carry it forward or automatically close it. The December account remains an immutable record of the answer given for December. If the user chooses to carry forward, create a new active commitment for the remaining obligation; capture/confirm the amount and relevant details rather than assuming a remainder when the amount is optional. If the user chooses to close, retain the completed account history and remove the once-off commitment from the active list.
+
+7. **Recurring frequencies: support all four in the MVP.** Weekly, fortnightly, monthly and yearly recurring commitments are in scope. This confirms frequency coverage; it does not yet settle how multiple occurrences of a weekly or fortnightly commitment are presented and answered within a single monthly account.
 
 Still open for later PRDs: whether the accounting day can change mid-history (past accounts keep the boundary they were made under).

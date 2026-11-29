@@ -76,6 +76,7 @@ Make it effortless to record financial commitments as they arise, keep them in o
 - Bank account linking, transaction import, or any connection to financial institutions.
 - Budgeting, forecasting, savings goals, debt payoff plans or financial advice of any kind.
 - Scores, streaks, badges, rankings or completion percentages on the monthly account.
+- Multiple household, personal or business profiles in the MVP. The initial release has one profile per app installation; keep the model structured so multiple profiles can be introduced in a future release without making them part of the current scope.
 - Mandatory account creation, general-purpose cloud sync, cross-device collaboration or sharing. Automatic backup to the user's private iCloud storage is in scope; it is a backup/recovery mechanism, not a shared or collaborative data service.
 - Bill payment, payment reminders tied to real debit orders, or any claim that the app tracks real money movement.
 - Remote analytics or engagement tracking. Any future measurement requires a separately approved privacy proposal (the line Feed Good drew in PRD-027).
@@ -211,3 +212,5 @@ Also decided: the product name is **account**, lowercase.
 37. **Use the device passcode as the authentication fallback.** When app lock is enabled, if Face ID or Touch ID fails or is unavailable, allow the user to authenticate with the iPhone's device passcode through the system authentication flow. Do not create a separate app-specific passcode or custom failed-attempt lockout policy; rely on iOS authentication and its security controls.
 
 38. **Always hide sensitive content in the iOS app switcher.** When account moves into the background, replace or obscure its visible app snapshot with a neutral privacy screen. Apply this regardless of whether the optional app lock is enabled, so commitment names, amounts and notes are not exposed in the app switcher.
+
+39. **Single profile in MVP; leave room for multiple profiles later.** The initial release supports one profile and one commitment list/monthly account per app installation. Do not build profile switching or multiple household/business spaces into the MVP. Keep the architecture and data model sufficiently well-structured that multiple profiles can be added in a future release without requiring them now.

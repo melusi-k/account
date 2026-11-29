@@ -87,7 +87,7 @@ Make it effortless to record financial commitments as they arise, keep them in o
 
 - **Commitments list** — the home surface: active commitments grouped by category or kind, with totals where amounts exist, and its empty state.
 - **Home-screen widgets** — users can add multiple account widgets to the iOS home screen and choose from the widget sizes/presentations supported by iOS. Widgets show commitment names and relevant status, and provide selected quick actions such as pausing or resuming recurring commitments. Do not display commitment amounts or notes. Show names and status only while the device is unlocked; while locked, show a neutral placeholder. This device-lock privacy rule applies regardless of the optional in-app lock setting. Full commitment creation and editing remain in the app. Widget data and actions must respect authoritative records and existing confirmation/history safeguards; exact action coverage and privacy presentation are acceptance/design work to define before implementation.
-- **Apple Watch companion app** — provide a view-only watch experience for viewing commitments and monthly account status. Management and editing remain on iPhone; the watch app does not introduce a separate commitment workflow.
+- **Apple Watch companion app** — provide a view-only watch experience for viewing commitment names and relevant status, plus monthly account status. Do not display commitment amounts or notes. Management and editing remain on iPhone; the watch app does not introduce a separate commitment workflow.
 - **Add / Edit Commitment** forms.
 - **Commitment detail** — the commitment itself plus its accounting history.
 - **Monthly Account** — the guided kept/not-kept walk, its completion summary, and reopenable past months.
@@ -237,3 +237,5 @@ Also decided: the product name is **account**, lowercase.
 
 
 46. **Apple Watch companion app in Phase 1.** Include a companion Apple Watch app that lets users view their commitments and monthly account status. Keep the watch experience view-only; do not add commitment creation, editing or management actions to the watch app. The iPhone app remains the primary place for managing commitments.
+
+47. **Apple Watch information display: no amounts.** The watch app displays commitment names and relevant status, along with monthly account status, but does not display commitment amounts or notes.

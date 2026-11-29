@@ -86,7 +86,7 @@ Make it effortless to record financial commitments as they arise, keep them in o
 - **Add / Edit Commitment** forms.
 - **Commitment detail** — the commitment itself plus its accounting history.
 - **Monthly Account** — the guided kept/not-kept walk, its completion summary, and reopenable past months.
-- **Settings** — accounting day, month-end reminder time, optional mid-month nudge, currency display, data export and recovery (see launch plan), about. The month-end reminder time is initially selected during onboarding and remains editable here.
+- **Settings** — accounting day, month-end reminder time, optional mid-month nudge, currency display, data export and recovery (encrypted export by default, with an explicit unencrypted export option), about. The month-end reminder time is initially selected during onboarding and remains editable here.
 - Entry points between list, detail and account stay one tap, matching the navigation model the user already expects from his other apps.
 
 ## 7. Pricing
@@ -110,7 +110,7 @@ Free, local-first initial release. No subscription, account or network service i
 4. Test empty, populated, long-name, no-amount, boundary-date and deletion states.
 5. Test the monthly account across month boundaries (including a custom accounting day such as the 25th or 31st), DST changes, leap years and mid-month app installs.
 6. Record unit, UI, simulator and physical-device evidence independently.
-7. Release with the core app; ship data export/recovery in Settings at or immediately after MVP (Feed Good's portability PRD-009 pattern — archive export with a defined recovery path, never export without recovery).
+7. Release with the core app; ship data export/recovery in Settings at or immediately after MVP (Feed Good's portability PRD-009 pattern — archive export with a defined recovery path, never export without recovery). Offer encrypted export by default, protected by a user-set password required for restoration, and an explicit option to create an unencrypted export.
 
 ## 10. Engineering fundamentals carried from Feed Good
 
@@ -189,3 +189,5 @@ Also decided: the product name is **account**, lowercase.
 26. **When notification permission is denied, explain the Settings path.** Tell the user how to enable notifications in iOS Settings and mark reminders as unavailable until permission is granted. Do not add a persistent in-app reminder as a fallback.
 
 27. **Completed monthly accounts can be reopened with confirmation.** Require the user to explicitly confirm before reopening a completed account for edits. Retain an edit history so changes to completed records are visible; do not silently alter completed accounts.
+
+28. **Offer encrypted and unencrypted exports.** Encrypted export is the default and requires a user-set password that must be supplied to restore the archive. Also provide an explicit option to create an unencrypted export. Clearly explain the security trade-off before creating an unencrypted file; never silently downgrade an encrypted export.

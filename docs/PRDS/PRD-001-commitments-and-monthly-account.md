@@ -187,3 +187,5 @@ Also decided: the product name is **account**, lowercase.
 25. **Request notification permission when the user enables reminders.** After onboarding, explain the value of the monthly reminder and request iOS notification permission only when the user first enables reminders. Do not request permission automatically during onboarding or wait until the first reminder is due.
 
 26. **When notification permission is denied, explain the Settings path.** Tell the user how to enable notifications in iOS Settings and mark reminders as unavailable until permission is granted. Do not add a persistent in-app reminder as a fallback.
+
+27. **Completed monthly accounts can be reopened with confirmation.** Require the user to explicitly confirm before reopening a completed account for edits. Retain an edit history so changes to completed records are visible; do not silently alter completed accounts.

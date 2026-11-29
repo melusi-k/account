@@ -66,8 +66,8 @@ Make it effortless to record financial commitments as they arise, keep them in o
 - **Answers are kept, not kept or partly kept**, each with an optional one-line note. Partly kept is stated as a fact, never scored.
 - **Categories:** four fixed starters (household, car, groceries, financial) so recording works on day one with no setup, plus user-created categories.
 - Edits to a commitment's details apply immediately to the current open accounting period, including changes to its name, category, amount or note. Completed accounts remain unchanged and continue to render from their stored snapshots; an edit must not rewrite a completed account.
-- Past months are reopenable exactly as recorded. Amounts, kept/not-kept answers (including partly kept) and notes render from the stored account, not recomputed from edited commitments.
-- A past account can be **amended** only as an explicit, visible correction — the original answer and the correction both survive. (Feed Good's care-history corrections PRD-011 set this pattern: history is never silently rewritten.)
+- Past months are viewable exactly as recorded. Amounts, kept/not-kept answers (including partly kept) and notes render from the stored account, not recomputed from edited commitments.
+- A completed account can be reopened for amendment only after explicit user confirmation. Preserve an edit history so the original record and subsequent corrections remain visible; never silently rewrite completed history.
 - Empty states explain the value of recording a first commitment and offer a clear first action.
 - Deleting a commitment requires an explicit warning and confirmation. Deletion removes it from the active list and any unfinished accounting periods, while completed monthly accounts remain unchanged and retain their recorded commitment details.
 

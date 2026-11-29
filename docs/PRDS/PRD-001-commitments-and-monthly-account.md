@@ -243,3 +243,5 @@ Also decided: the product name is **account**, lowercase.
 48. **Apple Watch privacy: respect device lock.** Show commitment names and status in the watch app only while the Apple Watch is unlocked. While locked, show a neutral placeholder. Apply this independently of the optional account app lock on iPhone.
 
 49. **Apple Watch offline capability: cached view-only companion.** Cache commitment information on the watch so users can view it when the iPhone is unavailable. The watch remains view-only: changes and management actions take place on iPhone. Clearly indicate when displayed cached information may be out of date because it cannot be refreshed.
+
+50. **Apple Watch cache refresh: automatic and manual.** Refresh cached commitment information automatically when connectivity and platform conditions allow, and provide a manual refresh option on the watch. If a refresh cannot complete, retain the last available cache and indicate that it may be out of date.

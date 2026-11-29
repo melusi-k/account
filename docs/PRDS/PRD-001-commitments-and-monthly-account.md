@@ -214,3 +214,5 @@ Also decided: the product name is **account**, lowercase.
 38. **Always hide sensitive content in the iOS app switcher.** When account moves into the background, replace or obscure its visible app snapshot with a neutral privacy screen. Apply this regardless of whether the optional app lock is enabled, so commitment names, amounts and notes are not exposed in the app switcher.
 
 39. **Single profile in MVP; leave room for multiple profiles later.** The initial release supports one profile and one commitment list/monthly account per app installation. Do not build profile switching or multiple household/business spaces into the MVP. Keep the architecture and data model sufficiently well-structured that multiple profiles can be added in a future release without requiring them now.
+
+40. **No data sharing.** Account is a personal, single-user app in the MVP. Do not support read-only sharing, collaborative lists, invitations or shared household access. Commitment records and monthly accounts remain private to the user; any future sharing capability requires a separate product decision and privacy/permission design.

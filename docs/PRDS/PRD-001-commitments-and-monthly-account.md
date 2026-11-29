@@ -254,3 +254,5 @@ Also decided: the product name is **account**, lowercase.
 54. **Apple Watch accounting interaction: strictly view-only.** Users cannot record kept, not kept or partly kept answers from the watch. All monthly accounting answers and commitment management actions take place on iPhone.
 
 55. **Apple Watch complication: simple status and progress.** Provide a watch-face complication showing the current monthly account status and progress count only. Do not show commitment names, amounts or notes in the complication.
+
+56. **Apple Watch complication refresh: change-triggered with periodic fallback.** Request a complication update when relevant account data changes, subject to watchOS scheduling and refresh limits, and use the platform's periodic refresh opportunities as a fallback. Do not promise immediate or live updates; watchOS controls when the complication is actually refreshed.

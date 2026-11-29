@@ -1,6 +1,6 @@
 # PRD-001 — Commitments and Monthly Account
 
-**Status:** Draft for product review — implementation not authorised until reviewed
+**Status:** Draft for product review — section 11 product questions resolved by the owner 2026-11-29; implementation not authorised until reviewed
 **Product name:** account (lowercase; decided by the owner 2026-11-29)
 **Release:** Initial release / MVP
 **Primary surface:** Commitments list, Add Commitment, Monthly Account
@@ -35,7 +35,7 @@ Make it effortless to record financial commitments as they arise, keep them in o
 - A user thinks of a new commitment ("car insurance, due the 1st") and records it in under a minute, before they forget.
 - A user with recurring household costs (rent, car payment, groceries) sees them all in one list instead of holding them in their head.
 - A user makes a once-off commitment ("pay back my brother in December") alongside recurring ones and accounts for both.
-- At month end, a user walks through each active commitment and answers honestly: kept or not kept.
+- At month end, a user walks through each active commitment and answers honestly: kept, not kept or partly kept.
 - A user looks back at previous months to see their real record, not a score.
 - A user corrects a commitment (amount changed, commitment ended) without rewriting its history.
 - A privacy-conscious user records financial commitments with no account, no network connection and no cloud sync.
@@ -47,7 +47,7 @@ Make it effortless to record financial commitments as they arise, keep them in o
 | Commitment creation | Create once-off and recurring commitments with required fields | [measure] | [target: all required-field and persistence tests pass] | [owner] / [date] |
 | List accuracy | The list shows every active commitment, correctly grouped and ordered | [measure] | [target: deterministic ordering, empty and populated states pass] | [owner] / [date] |
 | Recurrence correctness | Recurring commitments appear in each monthly account until ended | [measure] | [target: calendar/DST/boundary matrix passes] | [owner] / [date] |
-| Monthly account flow | Walk every active commitment, record kept/not kept, complete the month | [measure] | [target: full-flow UI tests pass; a month cannot be double-accounted] | [owner] / [date] |
+| Monthly account flow | Walk every active commitment, record kept / not kept / partly kept, complete the month | [measure] | [target: full-flow UI tests pass; a month cannot be double-accounted] | [owner] / [date] |
 | Account history | Reopen any past month's account exactly as recorded | [measure] | [target: derived-history tests pass across edits and deletes] | [owner] / [date] |
 | Edit and end | Correct a commitment or end it without altering past accounts | [measure] | [target: history-integrity tests pass; deletion is explicit and confirmed] | [owner] / [date] |
 | Local reminders | Monthly account prompt fires locally, works offline, degrades gracefully when denied | [measure] | [target: scheduling unit tests pass; app fully usable with permission denied] | [owner] / [date] |
@@ -55,14 +55,17 @@ Make it effortless to record financial commitments as they arise, keep them in o
 
 ## 4. Behavior changes
 
-- Treat the **commitment** as the authoritative record. Fields: name, category (household, car, groceries, other — free list kept short and editable), optional amount with currency, kind (once-off or recurring), recurrence detail (e.g. monthly on a chosen day), start date, optional note, status (active or ended).
+- Treat the **commitment** as the authoritative record. Fields: name, category (four fixed starters: household, car, groceries, financial, plus user-created categories), optional amount with currency, kind (once-off or recurring), recurrence detail (e.g. monthly on a chosen day), start date, optional note, status (active or ended).
 - Support create, view, edit, end and delete with forgiving form behaviour: validation never loses entered values.
 - **Once-off commitments** sit in the list until their monthly account, after which they become part of that month's record and leave the active list.
 - **Recurring commitments** stay in the active list and appear in every monthly account until the user ends them. Ending stops future appearances; past accounts are untouched.
-- The **monthly account** is a guided walk through every active commitment: for each, the user answers kept or not kept, with an optional note. Skipping a commitment is not allowed silently — an unanswered commitment keeps the month open.
-- The account follows the user's **local civil calendar month**, not a fixed 30-day interval (Feed Good learned this on its weekly reflection: calendar boundaries, not elapsed time).
-- A **local notification** prompts the monthly account at month end (day and time configurable in Settings). The app is fully usable with notifications denied; the account is also reachable from the list.
-- Past months are reopenable exactly as recorded. Amounts, kept/not-kept answers and notes render from the stored account, not recomputed from edited commitments.
+- The **monthly account** is a guided walk through every active commitment: for each, the user answers kept, not kept or partly kept, with an optional one-line note. Skipping a commitment is not allowed silently — an unanswered commitment keeps the month open.
+- The account month runs from a **user-chosen accounting day**, default the 1st (so a user can set payday, e.g. the 25th). Months are local civil months bounded by that day, not fixed 30-day intervals (Feed Good learned this on its weekly reflection: calendar boundaries, not elapsed time). Where a month has no such day (e.g. the 31st), the boundary falls on the month's last day.
+- A **local month-end notification** prompts the monthly account on the last day of the account month (time configurable in Settings). An optional gentle mid-month "anything new to record?" nudge exists and is **off by default**. The app is fully usable with notifications denied; the account is also reachable from the list.
+- **Amounts are optional on every commitment** (not every commitment is money, and required amounts would make daily recording heavy). The list and the monthly account show a monthly total only when amounts exist, and say plainly that it is the user's own recorded figures.
+- **Answers are kept, not kept or partly kept**, each with an optional one-line note. Partly kept is stated as a fact, never scored.
+- **Categories:** four fixed starters (household, car, groceries, financial) so recording works on day one with no setup, plus user-created categories.
+- Past months are reopenable exactly as recorded. Amounts, kept/not-kept answers (including partly kept) and notes render from the stored account, not recomputed from edited commitments.
 - A past account can be **amended** only as an explicit, visible correction — the original answer and the correction both survive. (Feed Good's care-history corrections PRD-011 set this pattern: history is never silently rewritten.)
 - Empty states explain the value of recording a first commitment and offer a clear first action.
 - Deleting a commitment is explicit, explains what history is affected, and requires confirmation. Deleting never alters completed monthly accounts.
@@ -82,7 +85,7 @@ Make it effortless to record financial commitments as they arise, keep them in o
 - **Add / Edit Commitment** forms.
 - **Commitment detail** — the commitment itself plus its accounting history.
 - **Monthly Account** — the guided kept/not-kept walk, its completion summary, and reopenable past months.
-- **Settings** — monthly account reminder day/time, currency display, data export and recovery (see launch plan), about.
+- **Settings** — accounting day, month-end reminder time, optional mid-month nudge, currency display, data export and recovery (see launch plan), about.
 - Entry points between list, detail and account stay one tap, matching the navigation model the user already expects from his other apps.
 
 ## 7. Pricing
@@ -104,7 +107,7 @@ Free, local-first initial release. No subscription, account or network service i
 2. Build SwiftData models at schema **V1 with the versioning discipline from day one**: every later model change bumps the schema version and ships an upgrade-from-previous-store test (Feed Good's missed bump in #105 crashed upgrades; the pattern is now non-negotiable).
 3. Verify create, read, update, end and delete, including relationship integrity between commitments and monthly accounts.
 4. Test empty, populated, long-name, no-amount, boundary-date and deletion states.
-5. Test the monthly account across month boundaries, DST changes, leap years and mid-month app installs.
+5. Test the monthly account across month boundaries (including a custom accounting day such as the 25th or 31st), DST changes, leap years and mid-month app installs.
 6. Record unit, UI, simulator and physical-device evidence independently.
 7. Release with the core app; ship data export/recovery in Settings at or immediately after MVP (Feed Good's portability PRD-009 pattern — archive export with a defined recovery path, never export without recovery).
 
@@ -130,12 +133,16 @@ These are the core fundamentals the review of melusi-k/Feed-Good surfaced. They 
 - Honest derived data only; useful empty states; no guilt mechanics.
 - AGENTS.md at repo root encoding the ground truth (deployment target, SwiftData rules, concurrency and accessibility review gates) so agent-built changes land clean the first time.
 
-## 11. Open questions for the owner
+## 11. Decisions (owner, 2026-11-29)
 
-1. **Amounts:** is the amount first-class (monthly totals across commitments) or optional context? The brief says "financial commitments" — confirm how central the money figure is.
-2. **Month boundary:** calendar month, or a user-chosen accounting day (e.g. the 25th, payday)?
-3. **Account prompts:** month-end only, or also a gentle mid-month "anything new to record?" nudge?
-4. **Kept or richer answers?** The brief says account on whether commitments were kept — is kept/not-kept enough, or does a commitment ever need "partially kept"?
-5. **Categories:** fixed starter set (household, car, groceries, other) or user-created from the start?
+The five open questions from the first draft were put to the owner one at a time, each with a recommended answer. He agreed to all five.
 
-Decided: the product name is **account**, lowercase (owner, 2026-11-29).
+1. **Amounts: optional on every commitment.** A monthly total is shown only when amounts exist. Reason: not every commitment is money (school run, car service), and required amounts make daily recording heavy.
+2. **Month boundary: a chosen accounting day, default the 1st.** Payday can be set (e.g. the 25th). Reason: household money runs on payday, not the calendar.
+3. **Prompts: one month-end prompt to account, plus one optional mid-month "anything new to record?" nudge, off by default.** Reason: fits accountability without judgement, and the monthly account is the one thing that must happen.
+4. **Answers: kept, not kept and partly kept, each with an optional one-line note.** Reason: groceries and bills are often half done, and a forced yes/no turns into guilt.
+5. **Categories: four fixed starters (household, car, groceries, financial) plus user-created.** Reason: people can record on day one without setup. The earlier draft's "other" starter is replaced by "financial", matching the repo description.
+
+Also decided: the product name is **account**, lowercase.
+
+Still open for later PRDs: how a "partly kept" answer affects once-off commitments (does it stay active or close with the month), and whether the accounting day can change mid-history (past accounts keep the boundary they were made under).

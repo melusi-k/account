@@ -86,7 +86,7 @@ Make it effortless to record financial commitments as they arise, keep them in o
 - **Add / Edit Commitment** forms.
 - **Commitment detail** — the commitment itself plus its accounting history.
 - **Monthly Account** — the guided kept/not-kept walk, its completion summary, and reopenable past months.
-- **Settings** — accounting day, month-end reminder time, optional mid-month nudge, currency display, data export and recovery (encrypted export by default, with an explicit unencrypted export option), about. The month-end reminder time is initially selected during onboarding and remains editable here.
+- **Settings** — accounting day, month-end reminder time, optional mid-month nudge, currency display, data export and recovery (encrypted export by default, with an explicit unencrypted export option; restore offers Replace or Merge), about. The month-end reminder time is initially selected during onboarding and remains editable here.
 - Entry points between list, detail and account stay one tap, matching the navigation model the user already expects from his other apps.
 
 ## 7. Pricing
@@ -190,4 +190,6 @@ Also decided: the product name is **account**, lowercase.
 
 27. **Completed monthly accounts can be reopened with confirmation.** Require the user to explicitly confirm before reopening a completed account for edits. Retain an edit history so changes to completed records are visible; do not silently alter completed accounts.
 
-28. **Offer encrypted and unencrypted exports.** Encrypted export is the default and requires a user-set password that must be supplied to restore the archive. Also provide an explicit option to create an unencrypted export. Clearly explain the security trade-off before creating an unencrypted file; never silently downgrade an encrypted export.
+28. **Offer encrypted and unencrypted exports.** Encrypted export is the default and requires a user-set password that must be supplied to restore the archive. Also provide an explicit option to create an unencrypted export. Clearly explain the security trade-off before creating an unencrypted file; never silently downgrade an encrypted export. During restore, ask the user whether to replace existing app data or merge the archive with it.
+
+29. **Ask how to handle existing data during restore.** Before restoring an archive onto a device that already has account data, ask the user to choose Replace or Merge. Explain the consequences before proceeding; never overwrite or combine existing records without the user's explicit choice.

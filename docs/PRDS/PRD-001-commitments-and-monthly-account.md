@@ -256,3 +256,5 @@ Also decided: the product name is **account**, lowercase.
 55. **Apple Watch complication: simple status and progress.** Provide a watch-face complication showing the current monthly account status and progress count only. Do not show commitment names, amounts or notes in the complication.
 
 56. **Apple Watch complication refresh: change-triggered with periodic fallback.** Request a complication update when relevant account data changes, subject to watchOS scheduling and refresh limits, and use the platform's periodic refresh opportunities as a fallback. Do not promise immediate or live updates; watchOS controls when the complication is actually refreshed.
+
+57. **Apple Watch complication privacy: respect device lock.** Show the complication's monthly account status and progress count only while the Apple Watch is unlocked. While the watch is locked, display a neutral placeholder instead. Apply this independently of the optional account app lock on iPhone.

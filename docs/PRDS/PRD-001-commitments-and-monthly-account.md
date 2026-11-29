@@ -24,7 +24,7 @@ What this means in practice:
 - **The list is the truth.** Every commitment a person has made lives in one place, current and honest.
 - **The account is grounded.** The monthly review is built only from the person's own records. It invents nothing.
 - **Honesty over pressure.** Missed commitments are stated plainly, without failure language, streaks or scores.
-- **Private by design.** Financial commitments are personal. Everything stays on the device.
+- **Private by design.** Financial commitments are personal. The app has no app-operated backend; the user may enable automatic backup to their private iCloud storage. Explain what is backed up and the privacy implications clearly.
 
 ## 1. One-line goal
 
@@ -76,7 +76,7 @@ Make it effortless to record financial commitments as they arise, keep them in o
 - Bank account linking, transaction import, or any connection to financial institutions.
 - Budgeting, forecasting, savings goals, debt payoff plans or financial advice of any kind.
 - Scores, streaks, badges, rankings or completion percentages on the monthly account.
-- Mandatory account creation, cloud sync, cross-device collaboration or sharing.
+- Mandatory account creation, general-purpose cloud sync, cross-device collaboration or sharing. Automatic backup to the user's private iCloud storage is in scope; it is a backup/recovery mechanism, not a shared or collaborative data service.
 - Bill payment, payment reminders tied to real debit orders, or any claim that the app tracks real money movement.
 - Remote analytics or engagement tracking. Any future measurement requires a separately approved privacy proposal (the line Feed Good drew in PRD-027).
 
@@ -98,7 +98,7 @@ Free, local-first initial release. No subscription, account or network service i
 - Never imply the app knows whether money actually moved. Amounts are user-recorded claims; present them as the user's own record, nothing more.
 - No failure, guilt or pressure language anywhere: a not-kept commitment is stated as a fact, not a verdict.
 - Every count, total and history entry derives from real local records. No invented progress, no synthetic backlog after time away (PRD-027's return-after-absence rule).
-- All data stays on-device in the initial release; no transmission of commitments, amounts or notes.
+- The app does not transmit commitments, amounts or notes to an app-operated server or third-party analytics service. If automatic iCloud backup is enabled, account data is stored in the user's private iCloud storage; explain this clearly and provide a way to understand and manage backup availability.
 - Explain deletion and its impact on history before confirmation.
 - Essential actions never rely on colour alone; VoiceOver, Dynamic Type, 44pt targets, light and dark appearances all pass before ship.
 
@@ -110,7 +110,7 @@ Free, local-first initial release. No subscription, account or network service i
 4. Test empty, populated, long-name, no-amount, boundary-date and deletion states.
 5. Test the monthly account across month boundaries (including a custom accounting day such as the 25th or 31st), DST changes, leap years and mid-month app installs.
 6. Record unit, UI, simulator and physical-device evidence independently.
-7. Release with the core app; ship data export/recovery in Settings at or immediately after MVP (Feed Good's portability PRD-009 pattern — archive export with a defined recovery path, never export without recovery). A full export includes active and archived commitments, completed monthly accounts, notes, settings, currency preferences and exchange-rate snapshots. Offer encrypted export by default, protected by a user-set password required for restoration, and an explicit option to create an unencrypted export.
+7. Release with the core app; ship data export/recovery in Settings at or immediately after MVP (Feed Good's portability PRD-009 pattern — archive export with a defined recovery path, never export without recovery). Also provide automatic backup to the user's private iCloud storage and explain backup status and deletion/recovery implications. A full export includes active and archived commitments, completed monthly accounts, notes, settings, currency preferences and exchange-rate snapshots. Offer encrypted export by default, protected by a user-set password required for restoration, and an explicit option to create an unencrypted export.
 
 ## 10. Engineering fundamentals carried from Feed Good
 
@@ -199,3 +199,5 @@ Also decided: the product name is **account**, lowercase.
 31. **Full account archive export.** Export the complete account record: active and archived commitments, completed monthly accounts, notes, settings, currency preferences and exchange-rate snapshots. The full archive is the default export scope; do not omit historical or configuration data needed for a faithful restore.
 
 32. **Encrypted export password recovery: optional recovery key.** Password-only encryption remains the default. When creating an encrypted archive, offer the user the option to generate a separate recovery key. The recovery key can restore the archive if the password is forgotten; it must be shown clearly at creation and the user must be told to store it safely and separately. Do not silently enable recovery or weaken encryption. If the user does not enable or retain the recovery key, the original password remains necessary to restore the archive.
+
+33. **Automatic iCloud backup plus clear deletion guidance.** Provide automatic backup of account data to the user's private iCloud storage. Clearly explain that deleting the app without a usable backup or export may cause data loss, make backup availability understandable to the user, and retain the full export option as an independent portable backup. iCloud backup is a backup/recovery capability, not general-purpose cloud sync or collaboration. Be transparent that enabling it stores account data in the user's iCloud storage rather than only on the device.

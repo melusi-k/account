@@ -201,6 +201,23 @@ struct AccountAppTests {
             workingAccountID: workingID,
             commitmentID: commitmentID
         ))
+        let completedWorkingID = UUID()
+        context.insert(WorkingAccountRecord(
+            id: completedWorkingID,
+            periodStartDateISO: "2026-10-01",
+            periodEndDateISO: "2026-10-31",
+            statusRawValue: "completed"
+        ))
+        context.insert(WorkingAccountEntryRecord(
+            workingAccountID: completedWorkingID,
+            commitmentID: commitmentID,
+            answerRawValue: AccountAnswer.kept.rawValue
+        ))
+        context.insert(CommitmentPauseIntervalRecord(
+            commitmentID: commitmentID,
+            startDateISO: "2026-11-10",
+            endDateISO: "2026-11-12"
+        ))
         context.insert(CompletedAccountSnapshotRecord(
             id: snapshotID,
             periodStartDateISO: "2026-10-01",
@@ -222,7 +239,10 @@ struct AccountAppTests {
         try AccountPersistenceOperations.deleteCommitment(id: commitmentID, in: context)
 
         #expect(try context.fetch(FetchDescriptor<CommitmentRecord>()).isEmpty)
-        #expect(try context.fetch(FetchDescriptor<WorkingAccountEntryRecord>()).isEmpty)
+        let remainingEntries = try context.fetch(FetchDescriptor<WorkingAccountEntryRecord>())
+        #expect(remainingEntries.count == 1)
+        #expect(remainingEntries.first?.workingAccountID == completedWorkingID)
+        #expect(try context.fetch(FetchDescriptor<CommitmentPauseIntervalRecord>()).isEmpty)
         #expect(try context.fetch(FetchDescriptor<CompletedAccountSnapshotRecord>()).count == 1)
         #expect(try context.fetch(FetchDescriptor<CompletedAccountEntrySnapshotRecord>()).first?.commitmentName == "Insurance")
     }

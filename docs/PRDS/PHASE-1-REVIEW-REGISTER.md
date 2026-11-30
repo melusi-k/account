@@ -1,0 +1,120 @@
+# Phase 1 — PRD consistency review register
+
+**Repository:** `melusi-k/account`  
+**Branch:** `product/phase-1-once-off-partial-decision`  
+**Related PR:** [#3](https://github.com/melusi-k/account/pull/3)  
+**Review date:** 2026-11-30  
+**Review status:** Findings recorded; owner accepted the recommended resolution approach. Corrections and completion gates remain open.  
+**Formal Phase 1 sign-off:** **Not granted.** The owner’s acceptance in this review approves the proposed direction, not the unfinished PRD or implementation.
+
+## 1. Owner alignment recorded
+
+The owner accepted the review recommendations and the proposed sequence for closing Phase 1. In particular, the owner accepted redesigning Live Activities so they represent an active monthly accounting session rather than attempting to persist across the entire accounting period.
+
+### Accepted Live Activity direction
+
+The current PRD behaviour must be revised as follows:
+
+- Do not automatically start a Live Activity merely because a new accounting period opens.
+- Start the single account Live Activity when the user begins the monthly accounting session, subject to iOS permission and platform availability.
+- Show the accounting period, status and factual progress count only.
+- Update it as the user records accounting answers.
+- End it when the accounting session is completed, or when the system's maximum active duration is reached.
+- Do not automatically recreate it during the same session or period after a system duration expiry.
+- Retain the in-app on/off preference and manual dismissal concept, but reconcile their detailed rules with this session-based lifecycle.
+- If the user explicitly re-enables Live Activities during an active accounting session, the revised restart behaviour must be bounded by the same platform constraints and must not imply an unlimited-duration activity.
+- Keep monthly accounting fully usable without a Live Activity.
+
+**Platform evidence:** Apple's ActivityKit documentation states that a Live Activity can be active for up to eight hours. After that it is automatically ended and removed from the Dynamic Island; it may remain on the Lock Screen for up to four additional hours. Apple's HIG recommends Live Activities for tasks/events with a defined beginning and end and durations that do not exceed eight hours. Apple also documents that scheduled starts require an alert configuration, and that starting normally requires the app to be in the foreground unless an App Intent is used.  
+References:
+- https://developer.apple.com/documentation/activitykit/displaying-live-data-with-live-activities
+- https://developer.apple.com/design/human-interface-guidelines/live-activities
+- https://developer.apple.com/documentation/ActivityKit/activity
+
+## 2. Blocking consistency findings
+
+These findings must be resolved in PRD-001 before Phase 1 can be signed off.
+
+| ID | Area | Finding | Required resolution |
+|---|---|---|---|
+| CR-01 | Live Activity lifecycle | The current period-long lifecycle exceeds ActivityKit's eight-hour active limit and conflicts with Apple's guidance for short/medium duration tasks. | Apply the accepted session-based lifecycle above; reconcile decisions 60–77 and 94/95 as applicable, including start, completion, dismissal, re-enable and preview behaviour. |
+| CR-02 | Platform minimum | Section 10 says minimum iOS 18; decision 96 sets a latest-plus-previous-major-release policy for iOS and watchOS. | Replace the stale iOS 18 statement with the agreed two-major-release policy. Record actual deployment targets only when implementation starts. |
+| CR-03 | Amount semantics | Amounts are optional, but recurring amount meaning (per occurrence vs period total) is not defined. | Define amount semantics for all recurrence frequencies and their contribution to accounting-period totals. |
+| CR-04 | Accounting boundaries | The configurable accounting day lacks a fully explicit period-boundary, period-label and inclusive/exclusive date rule. | Define one deterministic period calculation, naming convention and boundary rule; cover short months, day 29–31 and accounting-day changes. |
+| CR-05 | Reminder permission | The preference defaults on, but permission is requested only after the user explicitly enables reminders; the interaction when it is already on by default is unclear. | Specify the exact onboarding and post-onboarding action that constitutes explicit enablement and triggers the permission request. |
+| CR-06 | Empty periods | Empty periods do not create an account, while the current Live Activity lifecycle starts an activity at every period opening. | Ensure no pending Live Activity is started for a period with no eligible commitments. |
+| CR-07 | Pause/resume data | Pause/resume behaviour is decided, but stored pause intervals, effective-date semantics and interaction with ending are not sufficiently specified. | Define the persisted pause history, effective-date inclusivity, overlap handling and end-after-pause behaviour. |
+| CR-08 | Historical immutability | Completed accounts are described as immutable, but may be reopened and edited. | Define immutable snapshots/versioning, edit events, current version and how the history is displayed. |
+| CR-09 | Backup lifecycle | Changed-data backups, a daily limit, seven daily and four weekly versions lack precise cadence and retention promotion rules. | Define snapshot scheduling, daily limit semantics, weekly version selection, retry, retention expiry and recovery selection. |
+| CR-10 | Archive Merge | Duplicate handling is defined for commitments but not fully for monthly accounts, settings, currency preferences, snapshots and other archive records. | Define Replace/Merge conflict rules for every archived entity and preserve referential integrity/history. |
+| CR-11 | Exchange-rate completion | Fresh retrieval, 24-hour cache age and snapshots are described, but failure-at-completion, partial totals, rounding and snapshot detail are incomplete. | Define rate selection/fallback, rounding, partial-total labelling and stored provider/base-currency/pair/date metadata. |
+| CR-12 | Privacy guarantees | Locked-device placeholders are promised across widgets, complications and Live Activities without separating app-enforced protections from OS/user-controlled settings. | Specify per-surface protection mechanisms and supported guarantees; validate lock, Always-On and redaction states on supported OS versions. |
+
+## 3. Further specification gaps to close
+
+These items should be resolved in the PRD or its linked acceptance criteria before implementation. Where a product trade-off is required, bring it to the owner rather than silently choosing.
+
+### Commitments and recurrence
+- Define handling of once-off commitments created after their due date or after their due period is complete.
+- Define edits to due dates, recurrence rules and first due dates during an open accounting period, including eligibility consequences.
+- Define overlapping pause periods and whether pause start/end dates are inclusive.
+- Define behaviour when the first due date precedes the activation date.
+- Define effective-date semantics when ending a recurring commitment.
+- Define what happens to answers in an unfinished account when a commitment is deleted.
+- Define visibility rules for active, ended and archived commitments and the meaning of the status filter.
+
+### Monthly accounting
+- Define exact pending, in-progress, completed and no-eligible-commitments states.
+- Define period naming when the accounting day is not the first of the month.
+- Define adding an eligible commitment after an unfinished account has started.
+- Define progress-count calculation when eligibility changes.
+- Define navigation and completion order for multiple unanswered historical periods.
+- Define reopening, editing and re-completing a historical account, including the authoritative version.
+
+### Currency
+- Define converted-amount rounding and currency precision.
+- Define how incomplete totals are labelled when some amounts cannot be converted.
+- Define the effect of changing primary display currency on completed accounts.
+- Define whether snapshots are stored by currency pair and how provider base currency is handled.
+
+### Backup and export
+- Define interrupted/partial backup handling and atomicity.
+- Define archive integrity/version compatibility validation and corrupted-archive handling.
+- Define wrong-password and wrong-recovery-key behaviour.
+- Define rollback if restore fails partway through.
+- Define settings conflict resolution during Merge.
+- Define how monthly account history is handled when a user chooses an existing commitment over an imported duplicate.
+
+### Widgets and Apple Watch
+- Define item overflow and ordering for every supported widget size.
+- Define how a pause quick action obtains a pause duration; it must not silently invent one.
+- Define authentication/confirmation behaviour for widget actions.
+- Define initial Watch cache population, staleness indication and conflict resolution.
+- Define commitment status presentation on Watch before the current-period answer is recorded.
+
+## 4. Documentation corrections
+
+- Correct decision numbering and remove the duplicate no-eligible-commitments decision; retain one canonical decision for that behaviour.
+- Remove or replace the unfinished `[measure]`, `[owner]` and `[date]` placeholders in capability targets.
+- Update repository context that is stale (including the statement that the repository contains only a README).
+- Make Feed Good references optional historical rationale, not prerequisites for understanding account requirements.
+- Replace non-testable navigation wording with concrete navigation expectations.
+- Reconcile repeated requirements across sections 4, 6 and 11 so there is one authoritative statement and summaries remain consistent.
+
+## 5. Completion gates and status
+
+| Gate | Status | Evidence required to close |
+|---|---|---|
+| PRD consistency review | In progress | Resolve CR-01–CR-12 and documentation corrections; re-review full PRD. |
+| Acceptance criteria and edge-case matrices | Not started | Traceable criteria and test cases for agreed behaviours, including boundary/failure cases. |
+| Interaction and accessibility specification | Not started | Screen/flow/state coverage; VoiceOver, Dynamic Type, contrast, 44pt targets, light/dark and privacy-state acceptance criteria. |
+| Platform feasibility | In progress / not closed | Validate each platform-specific feature against the agreed minimum OS releases and document constraints/evidence. |
+| Owner review and formal Phase 1 sign-off | Not reached | Present corrected PRD and closed gates; obtain explicit owner sign-off. |
+
+## 6. Sign-off control
+
+- The owner has accepted the recommended resolution approach recorded in this register.
+- This does **not** constitute formal Phase 1 sign-off.
+- All 18 finite owner-decision groups (D01–D18) remain recorded as answered; this does not close the separate completion gates.
+- No implementation is authorised until the consistency findings are resolved, acceptance/design/platform gates are addressed, the corrected PRD is reviewed, and the owner explicitly signs off.
+- This register is the review findings record. PRD-001 remains the product requirements source of truth; accepted changes must be incorporated into PRD-001 and the checklist before final sign-off.

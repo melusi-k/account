@@ -1,10 +1,10 @@
 # PRD-001 — Commitments and Monthly Account
 
-**Status:** Draft for product review — section 11 product decisions recorded by the owner 2026-11-29; implementation not authorised until reviewed
+**Status:** Draft for product review — 99 owner decisions recorded through 2026-11-30; consistency, acceptance, interaction/accessibility and platform-feasibility gates remain open; implementation not authorised
 **Product name:** account (lowercase; decided by the owner 2026-11-29)
 **Release:** Initial release / MVP
 **Primary surface:** Commitments list, Add Commitment, Monthly Account
-**Repo:** melusi-k/account (greenfield; only a README exists today)
+**Repo:** melusi-k/account (product requirements and review documentation are in `docs/PRDS`; application implementation has not been authorised)
 
 ## 0. Context
 
@@ -44,14 +44,14 @@ Make it effortless to record financial commitments as they arise, keep them in o
 
 | Capability | Eval / acceptance check | Baseline | Ship threshold | Owner / date |
 | --- | --- | --- | --- | --- |
-| Commitment creation | Create once-off and recurring commitments with required fields | [measure] | [target: all required-field and persistence tests pass] | [owner] / [date] |
-| List accuracy | The list shows every active commitment, correctly grouped and ordered | [measure] | [target: deterministic ordering, empty and populated states pass] | [owner] / [date] |
-| Recurrence correctness | Recurring commitments appear in each monthly account until ended | [measure] | [target: calendar/DST/boundary matrix passes] | [owner] / [date] |
-| Monthly account flow | Walk every active commitment, record kept / not kept / partly kept, complete the month | [measure] | [target: full-flow UI tests pass; a month cannot be double-accounted] | [owner] / [date] |
-| Account history | Reopen any past month's account exactly as recorded | [measure] | [target: derived-history tests pass across edits and deletes] | [owner] / [date] |
-| Edit and end | Correct a commitment or end it without altering past accounts | [measure] | [target: history-integrity tests pass; deletion is explicit and confirmed] | [owner] / [date] |
-| Local reminders | Monthly account prompt fires locally, works offline, degrades gracefully when denied | [measure] | [target: scheduling unit tests pass; app fully usable with permission denied] | [owner] / [date] |
-| Accessibility | Primary journeys work with VoiceOver and Dynamic Type | [measure] | [target: no blocking accessibility defects] | [owner] / [date] |
+| Commitment creation | Create once-off and recurring commitments with required fields | Baseline to be established during implementation validation | All required-field, validation-state and persistence tests pass | To be assigned at implementation planning |
+| List accuracy | The list shows every active commitment, correctly grouped and ordered | Baseline to be established during implementation validation | Deterministic ordering, empty and populated states pass | To be assigned at implementation planning |
+| Recurrence correctness | Recurring commitments appear in each eligible monthly account until ended or paused | Baseline to be established during implementation validation | Calendar, time-zone, pause/resume and period-boundary matrix passes | To be assigned at implementation planning |
+| Monthly account flow | Walk every eligible commitment, record kept / not kept / partly kept, complete the period | Baseline to be established during implementation validation | Full-flow UI tests pass; a period cannot be double-accounted; unfinished sessions recover correctly | To be assigned at implementation planning |
+| Account history | Inspect completed account versions and reopen a past account through the defined amendment flow | Baseline to be established during implementation validation | Snapshot, version-ordering, amendment-history and recovery tests pass across later edits and deletions | To be assigned at implementation planning |
+| Edit and end | Correct a commitment or end it without altering completed account snapshots | Baseline to be established during implementation validation | History-integrity tests pass; destructive deletion is explicit and confirmed | To be assigned at implementation planning |
+| Local reminders | Monthly account prompt is scheduled locally and degrades gracefully when permission is unavailable | Baseline to be established during implementation validation | Scheduling tests pass; no notification is scheduled without permission; app remains usable when denied | To be assigned at implementation planning |
+| Accessibility | Primary journeys work with VoiceOver and Dynamic Type | Baseline to be established during accessibility validation | No blocking accessibility defects across supported text sizes, colour schemes and key interaction states | To be assigned at implementation planning |
 
 ## 4. Behavior changes
 

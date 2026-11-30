@@ -1,7 +1,7 @@
 # BL-01 — Domain model and persistence contract
 
-**Status:** Owner-approved BL-01 V1 contract baseline — 30 November 2026  
-**Scope:** Local-first Phase 1 commitment, working-account and immutable-history persistence  
+**Status:** Owner-approved BL-01 V1 contract baseline — 30 November 2026
+**Scope:** Local-first Phase 1 commitment, working-account and immutable-history persistence
 **Implementation status:** Five owner decisions approved on 30 November 2026. SwiftData V1 implementation and persistence tests are now authorised within BL-01; implementation and CI evidence remain pending.
 
 ## 1. Design invariants

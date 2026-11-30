@@ -9,7 +9,7 @@
 
 This checklist creates a finite finish line for Phase 1 product definition. It separates owner decisions that still need an answer from implementation, design and acceptance work that can be specified after the product scope is agreed.
 
-- **Recorded:** 95 owner decisions are captured in PRD-001 section 11.
+- **Recorded:** 96 owner decisions are captured in PRD-001 section 11.
 - **Remaining:** 0 owner decisions are listed below.
 - **Implementation:** Not authorised until all checklist decisions are resolved, the PRD is reviewed, and the owner explicitly signs off.
 
@@ -48,7 +48,7 @@ Answer the remaining decisions one at a time. After each answer, update PRD-001 
 
 ### Release boundary
 
-- [ ] **D18 — Minimum platform scope:** Set the minimum supported iOS and watchOS versions, including whether watchOS companion features require a paired supported iPhone version.
+- [x] **D18 — Minimum platform scope:** Support the latest and immediately preceding major iOS and watchOS releases. The watch companion requires a paired iPhone on a supported iOS version. Validate feature-specific availability against those minimum versions before implementation.
 
 ## Already decided — do not reopen unless the owner asks
 

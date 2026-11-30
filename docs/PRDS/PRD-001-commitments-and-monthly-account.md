@@ -229,6 +229,8 @@ Also decided: the product name is **account**, lowercase.
 
 93. **Back up changed data with daily limits and versioned retention.** When iCloud backup is enabled, back up after account data changes while enforcing a daily backup limit. Retain the latest seven daily backup versions and four weekly versions. On a replacement device, let the user discover and choose an available account backup during setup. Restoring remains an explicit user action; do not silently overwrite existing data.
 
+94. **Home-screen widget shows current-period eligible commitments.** Show only commitments eligible for the current accounting period. Keep the already agreed widget quick actions limited to selected actions such as pausing and resuming recurring commitments; full creation and editing remain in the app. Continue to apply the existing widget privacy, status-only display and confirmation safeguards.
+
 34. **iCloud backup is opt-in.** Do not enable automatic iCloud backup by default. Explain what data will be stored in the user's private iCloud storage and ask for explicit consent before enabling backup. The user can change this choice later in Settings; declining must not prevent normal app use or local export.
 
 35. **When iCloud backup is unavailable or storage is full, pause and inform.** Keep all account data safely on-device, pause automatic backup, clearly show that the latest backup is unavailable or out of date, and retry when iCloud becomes available or has sufficient storage. Never delete or alter local records because a backup failed. The app remains fully usable while backup is paused.

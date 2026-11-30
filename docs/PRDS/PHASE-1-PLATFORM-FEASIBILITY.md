@@ -60,7 +60,7 @@ As at 2026-11-30, Apple's release information identifies iOS 27 and watchOS 27 a
 - Handle start/update/end failures and reconcile system state on next app launch; do not assume the process remains alive.
 - Keep the payload to period label, status and progress count.
 - End promptly after completion and when the user disables the feature.
-- A completed or ended activity can remain on the Lock Screen for up to four hours under the default dismissal policy. Product/design must decide whether account should use immediate dismissal or a short custom interval after completion. Do not silently infer that decision from “end promptly”.
+- A completed or ended activity can remain on the Lock Screen for up to four hours under the default dismissal policy. Decision 100 resolves the product choice: use a 15-minute post-completion Lock Screen dismissal window. Validate the ActivityKit dismissal-date API and observed timing on every selected minimum OS version and real-device configuration; do not assume the default four-hour retention.
 - Respect user dismissal. Explicit re-enablement during an active session is the accepted exception; test this separately from ordinary system expiry.
 - The eight-hour active limit and up-to-four-hour Lock Screen retention are separate lifecycle facts; acceptance tests must distinguish them.
 
@@ -109,4 +109,4 @@ All references below are Apple primary documentation. Re-check them at implement
 11. [Apple security releases](https://support.apple.com/en-us/100100)
 12. [Apple Developer releases](https://developer.apple.com/news/releases/)
 
-**Approval state:** Initial evidence-based assessment only. It does not close platform feasibility, prove app implementation, approve a final Live Activity dismissal policy or authorise implementation.
+**Approval state:** Initial evidence-based assessment only. It does not close platform feasibility, prove app implementation or authorise implementation. Decision 100 records the accepted 15-minute Live Activity dismissal policy; API and real-device validation remain open.

@@ -4,7 +4,7 @@
 **Branch:** `product/phase-1-once-off-partial-decision`  
 **Related PR:** [#3](https://github.com/melusi-k/account/pull/3)  
 **Review date:** 2026-11-30  
-**Review status:** Findings recorded; owner accepted the recommended resolution approach. Corrections and completion gates remain open.  
+**Review status:** Findings recorded; owner accepted the recommended resolution approach. CR-01's primary PRD lifecycle correction is applied; cross-reference validation and remaining corrections/gates are still open.  
 **Formal Phase 1 sign-off:** **Not granted.** The owner’s acceptance in this review approves the proposed direction, not the unfinished PRD or implementation.
 
 ## 1. Owner alignment recorded
@@ -37,7 +37,7 @@ These findings must be resolved in PRD-001 before Phase 1 can be signed off.
 
 | ID | Area | Finding | Required resolution |
 |---|---|---|---|
-| CR-01 | Live Activity lifecycle | The current period-long lifecycle exceeds ActivityKit's eight-hour active limit and conflicts with Apple's guidance for short/medium duration tasks. | Apply the accepted session-based lifecycle above; reconcile decisions 60–77 and 94/95 as applicable, including start, completion, dismissal, re-enable and preview behaviour. |
+| CR-01 | Live Activity lifecycle | The original period-long lifecycle exceeded ActivityKit's eight-hour active limit and conflicted with Apple's guidance for short/medium duration tasks. | **PRD correction applied:** session-based start, completion, dismissal and re-enable rules now replace the period-long lifecycle. **Still to verify:** consistency across all related decisions/surfaces, acceptance criteria and minimum-OS platform feasibility. |
 | CR-02 | Platform minimum | Section 10 says minimum iOS 18; decision 96 sets a latest-plus-previous-major-release policy for iOS and watchOS. | Replace the stale iOS 18 statement with the agreed two-major-release policy. Record actual deployment targets only when implementation starts. |
 | CR-03 | Amount semantics | Amounts are optional, but recurring amount meaning (per occurrence vs period total) is not defined. | Define amount semantics for all recurrence frequencies and their contribution to accounting-period totals. |
 | CR-04 | Accounting boundaries | The configurable accounting day lacks a fully explicit period-boundary, period-label and inclusive/exclusive date rule. | Define one deterministic period calculation, naming convention and boundary rule; cover short months, day 29–31 and accounting-day changes. |

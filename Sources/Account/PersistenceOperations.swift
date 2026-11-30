@@ -121,7 +121,8 @@ enum AccountPersistenceOperations {
             endDateISO: endISO
         )
 
-        return try context.transaction {
+        var resolvedWorkingAccount: WorkingAccountRecord?
+        try context.transaction {
             let workingDescriptor = FetchDescriptor<WorkingAccountRecord>(
                 predicate: #Predicate {
                     $0.periodLineageKey == lineageKey && $0.statusRawValue == "inProgress"
@@ -138,7 +139,8 @@ enum AccountPersistenceOperations {
                     in: context
                 )
                 existing.updatedAt = startedAt
-                return existing
+                resolvedWorkingAccount = existing
+                return
             }
 
             let snapshotDescriptor = FetchDescriptor<CompletedAccountSnapshotRecord>(
@@ -166,8 +168,9 @@ enum AccountPersistenceOperations {
                     )
                 )
             }
-            return workingAccount
+            resolvedWorkingAccount = workingAccount
         }
+        return resolvedWorkingAccount
     }
 
     /// Reconciles the eligible set without losing answers for entries that remain eligible.
@@ -194,8 +197,9 @@ enum AccountPersistenceOperations {
             throw PersistenceOperationError.workingAccountNotInProgress
         }
 
+        let workingAccountID = workingAccount.id
         let descriptor = FetchDescriptor<WorkingAccountEntryRecord>(
-            predicate: #Predicate { $0.workingAccountID == workingAccount.id }
+            predicate: #Predicate { $0.workingAccountID == workingAccountID }
         )
         let existingEntries = try context.fetch(descriptor)
         let existingIDs = Set(existingEntries.map(\.commitmentID))
@@ -227,8 +231,9 @@ enum AccountPersistenceOperations {
             guard let entry = try context.fetch(descriptor).first else {
                 throw PersistenceOperationError.workingEntryNotFound
             }
+            let entryWorkingAccountID = entry.workingAccountID
             let accountDescriptor = FetchDescriptor<WorkingAccountRecord>(
-                predicate: #Predicate { $0.id == entry.workingAccountID }
+                predicate: #Predicate { $0.id == entryWorkingAccountID }
             )
             guard let workingAccount = try context.fetch(accountDescriptor).first,
                   workingAccount.statusRawValue == "inProgress" else {

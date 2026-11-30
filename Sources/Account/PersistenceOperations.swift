@@ -127,7 +127,7 @@ enum AccountPersistenceOperations {
                 }
             )
             if let existing = try context.fetch(workingDescriptor).first {
-                try reconcileEntries(
+                try reconcileEntriesInCurrentTransaction(
                     for: existing,
                     eligibleCommitmentIDs: uniqueCommitmentIDs,
                     in: context
@@ -171,6 +171,20 @@ enum AccountPersistenceOperations {
         eligibleCommitmentIDs: Set<UUID>,
         in context: ModelContext
     ) throws {
+        try context.transaction {
+            try reconcileEntriesInCurrentTransaction(
+                for: workingAccount,
+                eligibleCommitmentIDs: eligibleCommitmentIDs,
+                in: context
+            )
+        }
+    }
+
+    private static func reconcileEntriesInCurrentTransaction(
+        for workingAccount: WorkingAccountRecord,
+        eligibleCommitmentIDs: Set<UUID>,
+        in context: ModelContext
+    ) throws {
         guard workingAccount.statusRawValue == "inProgress" else {
             throw PersistenceOperationError.workingAccountNotInProgress
         }
@@ -179,7 +193,7 @@ enum AccountPersistenceOperations {
             predicate: #Predicate { $0.workingAccountID == workingAccount.id }
         )
         let existingEntries = try context.fetch(descriptor)
-        let existingIDs = Set(existingEntries.map(\\.commitmentID))
+        let existingIDs = Set(existingEntries.map(\.commitmentID))
 
         for entry in existingEntries where !eligibleCommitmentIDs.contains(entry.commitmentID) {
             context.delete(entry)

@@ -4,7 +4,7 @@
 **Branch:** `product/phase-1-once-off-partial-decision`  
 **Related PR:** [#3](https://github.com/melusi-k/account/pull/3)  
 **Review date:** 2026-11-30  
-**Review status:** CR-01–CR-12 resolution directions have been accepted and incorporated into PRD-001. Cross-reference consistency, documentation cleanup and the separate acceptance, interaction/accessibility and platform-feasibility gates remain open.  
+**Review status:** CR-01–CR-12 resolution directions and Decision 100 have been accepted and incorporated into PRD-001. Cross-reference consistency, documentation cleanup and the separate acceptance, interaction/accessibility and platform-feasibility gates remain open.  
 **Formal Phase 1 sign-off:** **Not granted.** The owner’s acceptance in this review approves the proposed direction, not the unfinished PRD or implementation.
 
 ## 1. Owner alignment recorded
@@ -14,6 +14,7 @@ The owner accepted the review recommendations and the proposed sequence for clos
 The owner also accepted CR-08's immutable-version approach for completed monthly accounts: reopening creates a separate working version; completed versions remain unchanged; amendment timestamps and field-level before/after values are retained; the latest completed version is authoritative; and re-completion creates a new immutable version.
 
 ### Accepted Live Activity direction
+- On completion, end the Live Activity promptly and use a 15-minute Lock Screen dismissal window. Dynamic Island presentation ends with the activity; the Lock Screen summary remains briefly, then dismisses. Validate ActivityKit behaviour on supported minimum OS versions.
 - Keep the Live Activity visible if the user leaves the app while the accounting session remains incomplete, subject to iOS's maximum eight-hour active duration. If iOS ends it at that limit, do not automatically recreate it during the same session; the user can continue accounting in the app.
 
 The current PRD behaviour must be revised as follows:
@@ -122,3 +123,10 @@ These items should be resolved in the PRD or its linked acceptance criteria befo
 - All 18 finite owner-decision groups (D01–D18) remain recorded as answered; this does not close the separate completion gates.
 - No implementation is authorised until the consistency findings are resolved, acceptance/design/platform gates are addressed, the corrected PRD is reviewed, and the owner explicitly signs off.
 - This register is the review findings record. PRD-001 remains the product requirements source of truth; accepted changes must be incorporated into PRD-001 and the checklist before final sign-off.
+
+
+## CR-01 follow-up — post-completion dismissal (Decision 100)
+
+**Owner decision accepted:** 15-minute Lock Screen dismissal window after completion. This gives the user a brief opportunity to see the completed account without leaving financial context visible on the Lock Screen for hours. The activity ends promptly; Dynamic Island presentation is removed on ending, while the Lock Screen summary is scheduled to dismiss after 15 minutes.
+
+**Documentation:** PRD-001 Decision 100, primary Live Activity requirement and Decision 66 updated; AC-054 updated; interaction/accessibility and platform-feasibility specifications updated. **Still to verify:** supported ActivityKit dismissal API behaviour on the selected minimum OS versions and real-device acceptance. This decision does not close CR-01 platform validation or grant Phase 1 sign-off.

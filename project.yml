@@ -25,7 +25,6 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.melusi.account
-        PRODUCT_NAME: account
         INFOPLIST_KEY_CFBundleDisplayName: account
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES

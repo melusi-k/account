@@ -1,10 +1,10 @@
 # Phase 1 — PRD consistency review register
 
-**Repository:** `melusi-k/account`  
-**Branch:** `product/phase-1-once-off-partial-decision`  
-**Related PR:** [#3](https://github.com/melusi-k/account/pull/3)  
-**Review date:** 2026-11-30  
-**Review status:** CR-01–CR-12 resolution directions and Decision 100 have been accepted and incorporated into PRD-001. Cross-reference consistency, documentation cleanup and the separate acceptance, interaction/accessibility and platform-feasibility gates remain open.  
+**Repository:** `melusi-k/account`
+**Branch:** `product/phase-1-once-off-partial-decision`
+**Related PR:** [#3](https://github.com/melusi-k/account/pull/3)
+**Review date:** 2026-11-30
+**Review status:** CR-01–CR-12 resolution directions and Decision 100 have been accepted and incorporated into PRD-001. Cross-reference consistency, documentation cleanup and the separate acceptance, interaction/accessibility and platform-feasibility gates remain open.
 **Formal Phase 1 sign-off:** **Not granted.** The owner’s acceptance in this review approves the proposed direction, not the unfinished PRD or implementation.
 
 ## 1. Owner alignment recorded
@@ -29,7 +29,7 @@ The current PRD behaviour must be revised as follows:
 - If the user explicitly re-enables Live Activities during an active accounting session, the revised restart behaviour must be bounded by the same platform constraints and must not imply an unlimited-duration activity.
 - Keep monthly accounting fully usable without a Live Activity.
 
-**Platform evidence:** Apple's ActivityKit documentation states that a Live Activity can be active for up to eight hours. After that it is automatically ended and removed from the Dynamic Island; it may remain on the Lock Screen for up to four additional hours. Apple's HIG recommends Live Activities for tasks/events with a defined beginning and end and durations that do not exceed eight hours. Apple also documents that scheduled starts require an alert configuration, and that starting normally requires the app to be in the foreground unless an App Intent is used.  
+**Platform evidence:** Apple's ActivityKit documentation states that a Live Activity can be active for up to eight hours. After that it is automatically ended and removed from the Dynamic Island; it may remain on the Lock Screen for up to four additional hours. Apple's HIG recommends Live Activities for tasks/events with a defined beginning and end and durations that do not exceed eight hours. Apple also documents that scheduled starts require an alert configuration, and that starting normally requires the app to be in the foreground unless an App Intent is used.
 References:
 - https://developer.apple.com/documentation/activitykit/displaying-live-data-with-live-activities
 - https://developer.apple.com/design/human-interface-guidelines/live-activities

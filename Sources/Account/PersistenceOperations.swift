@@ -8,6 +8,8 @@ enum PersistenceOperationError: Error, Equatable {
     case pauseRequiresRecurringCommitment
     case invalidPauseInterval
     case workingEntryNotFound
+    case workingAccountNotInProgress
+    case invalidPeriodRange
 }
 
 struct PauseIntervalValue: Equatable, Sendable {
@@ -94,6 +96,104 @@ enum PauseIntervalNormalizer {
 /// The caller owns the ModelContext and invokes these operations on the main actor.
 @MainActor
 enum AccountPersistenceOperations {
+    /// Creates or resumes work only when the caller supplies at least one eligible
+    /// commitment. Eligibility itself belongs to the BL-02 calendar engine.
+    static func startOrResumeWorkingAccount(
+        calendarIdentity: String = "primary",
+        periodStartDate: CivilDate,
+        periodEndDate: CivilDate,
+        eligibleCommitmentIDs: [UUID],
+        in context: ModelContext,
+        startedAt: Date = .now
+    ) throws -> WorkingAccountRecord? {
+        guard periodStartDate <= periodEndDate else {
+            throw PersistenceOperationError.invalidPeriodRange
+        }
+        let uniqueCommitmentIDs = Set(eligibleCommitmentIDs)
+        guard !uniqueCommitmentIDs.isEmpty else { return nil }
+
+        let startISO = periodStartDate.iso8601
+        let endISO = periodEndDate.iso8601
+        let lineageKey = WorkingAccountRecord.makePeriodLineageKey(
+            calendarIdentity: calendarIdentity,
+            startDateISO: startISO,
+            endDateISO: endISO
+        )
+
+        return try context.transaction {
+            let workingDescriptor = FetchDescriptor<WorkingAccountRecord>(
+                predicate: #Predicate {
+                    $0.periodLineageKey == lineageKey && $0.statusRawValue == "inProgress"
+                }
+            )
+            if let existing = try context.fetch(workingDescriptor).first {
+                try reconcileEntries(
+                    for: existing,
+                    eligibleCommitmentIDs: uniqueCommitmentIDs,
+                    in: context
+                )
+                existing.updatedAt = startedAt
+                return existing
+            }
+
+            let snapshotDescriptor = FetchDescriptor<CompletedAccountSnapshotRecord>(
+                predicate: #Predicate { $0.periodLineageKey == lineageKey }
+            )
+            let latestSnapshot = try context.fetch(snapshotDescriptor).max {
+                $0.versionNumber < $1.versionNumber
+            }
+            let nextVersion = (latestSnapshot?.versionNumber ?? 0) + 1
+            let workingAccount = WorkingAccountRecord(
+                calendarIdentity: calendarIdentity,
+                periodStartDateISO: startISO,
+                periodEndDateISO: endISO,
+                versionNumber: nextVersion,
+                parentSnapshotID: latestSnapshot?.id,
+                startedAt: startedAt,
+                updatedAt: startedAt
+            )
+            context.insert(workingAccount)
+            for commitmentID in uniqueCommitmentIDs {
+                context.insert(
+                    WorkingAccountEntryRecord(
+                        workingAccountID: workingAccount.id,
+                        commitmentID: commitmentID
+                    )
+                )
+            }
+            return workingAccount
+        }
+    }
+
+    /// Reconciles the eligible set without losing answers for entries that remain eligible.
+    static func reconcileEntries(
+        for workingAccount: WorkingAccountRecord,
+        eligibleCommitmentIDs: Set<UUID>,
+        in context: ModelContext
+    ) throws {
+        guard workingAccount.statusRawValue == "inProgress" else {
+            throw PersistenceOperationError.workingAccountNotInProgress
+        }
+
+        let descriptor = FetchDescriptor<WorkingAccountEntryRecord>(
+            predicate: #Predicate { $0.workingAccountID == workingAccount.id }
+        )
+        let existingEntries = try context.fetch(descriptor)
+        let existingIDs = Set(existingEntries.map(\\.commitmentID))
+
+        for entry in existingEntries where !eligibleCommitmentIDs.contains(entry.commitmentID) {
+            context.delete(entry)
+        }
+        for commitmentID in eligibleCommitmentIDs.subtracting(existingIDs) {
+            context.insert(
+                WorkingAccountEntryRecord(
+                    workingAccountID: workingAccount.id,
+                    commitmentID: commitmentID
+                )
+            )
+        }
+    }
+
     static func saveAnswer(
         entryID: UUID,
         answer: AccountAnswer,
@@ -107,6 +207,13 @@ enum AccountPersistenceOperations {
             )
             guard let entry = try context.fetch(descriptor).first else {
                 throw PersistenceOperationError.workingEntryNotFound
+            }
+            let accountDescriptor = FetchDescriptor<WorkingAccountRecord>(
+                predicate: #Predicate { $0.id == entry.workingAccountID }
+            )
+            guard let workingAccount = try context.fetch(accountDescriptor).first,
+                  workingAccount.statusRawValue == "inProgress" else {
+                throw PersistenceOperationError.workingAccountNotInProgress
             }
             entry.answerRawValue = answer.rawValue
             entry.note = note

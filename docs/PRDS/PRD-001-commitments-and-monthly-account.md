@@ -233,6 +233,8 @@ Also decided: the product name is **account**, lowercase.
 
 95. **Re-enabling Live Activities restarts the current period immediately.** If the user turns Live Activities back on during an accounting period, start the current period's single Live Activity immediately with the latest period status and progress, provided iOS supports and permits it. Explicitly re-enabling the feature overrides a prior manual dismissal for that period; the normal single-activity lifecycle and privacy rules continue to apply.
 
+96. **Support the latest and immediately preceding major iOS and watchOS releases.** Set the MVP minimum supported versions to the latest major iOS release and the immediately preceding major release, and apply the same two-release policy to watchOS. The Apple Watch companion requires a paired iPhone running a supported iOS version. Validate individual feature availability and platform constraints against the selected minimum versions before implementation; do not assume every feature is available on both supported releases.
+
 34. **iCloud backup is opt-in.** Do not enable automatic iCloud backup by default. Explain what data will be stored in the user's private iCloud storage and ask for explicit consent before enabling backup. The user can change this choice later in Settings; declining must not prevent normal app use or local export.
 
 35. **When iCloud backup is unavailable or storage is full, pause and inform.** Keep all account data safely on-device, pause automatic backup, clearly show that the latest backup is unavailable or out of date, and retry when iCloud becomes available or has sufficient storage. Never delete or alter local records because a backup failed. The app remains fully usable while backup is paused.

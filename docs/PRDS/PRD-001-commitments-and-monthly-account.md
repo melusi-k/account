@@ -334,6 +334,8 @@ Also decided: the product name is **account**, lowercase.
 
 91. **Keep onboarding minimal and make optional features skippable.** Require only essential setup before the user can start recording commitments, including the accounting day, primary currency and reminder time. Make optional features such as iCloud backup, app lock and Live Activities skippable; they can be enabled or configured later.
 
+92. **Use a reputable exchange-rate provider and disclose source and date.** Obtain exchange rates from a recognised financial data provider. When users inspect converted totals, make the rate source and the date of the rate available so conversion values are transparent and traceable. Do not treat this decision as approval of a particular provider; provider selection and feasibility remain part of the pre-implementation validation.
+
 87. **Automatically save and resume unfinished monthly accounts.** Persist each answer immediately, resume an unfinished account where the user left off, and allow answers to be changed until completion. Completed accounts remain subject to the existing explicit-reopening and edit-history safeguards.
 
 89. **Do not require an account for periods with no eligible commitments.** When an accounting period has zero eligible commitments, show that there is nothing to account for and do not create an empty account or leave the period pending for confirmation.

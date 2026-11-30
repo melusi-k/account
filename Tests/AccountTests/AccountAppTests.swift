@@ -32,7 +32,7 @@ struct AccountAppTests {
 
         #expect(amount.canonicalValue == "12.34")
         #expect(amount.currencyCode == "ZAR")
-        #expect(amount.decimalValue == Decimal(string: "12.34"))
+        #expect(amount.decimalValue.description == "12.34")
         #expect(explicitZero.canonicalValue == "0")
         #expect(absent == nil)
         #expect(throws: DomainValueError.invalidCurrencyCode) {
@@ -48,7 +48,7 @@ struct AccountAppTests {
     func schemaV1PersistsSourceAndImmutableSnapshotSeparately() throws {
         let configuration = ModelConfiguration(isStoredInMemoryOnly: true)
         let container = try ModelContainer(
-            for: AccountSchemaV1.self,
+            for: Schema(versionedSchema: AccountSchemaV1.self),
             migrationPlan: AccountMigrationPlan.self,
             configurations: configuration
         )

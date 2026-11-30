@@ -100,7 +100,7 @@ struct AccountAppTests {
             categoryID: categoryID,
             categoryLabel: "Household",
             dueDateISO: "2026-11-01",
-            eligibleOccurrenceDatesJSON: "[\\"2026-11-01\\"]",
+            eligibleOccurrenceDatesJSON: "[\"2026-11-01\"]",
             amountCanonical: "8500",
             currencyCode: "ZAR",
             answerRawValue: AccountAnswer.kept.rawValue,

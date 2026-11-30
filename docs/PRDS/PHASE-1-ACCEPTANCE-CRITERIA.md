@@ -148,6 +148,7 @@ The following require product or technical resolution before they can become fin
 - Per-entity Merge conflict presentation and the user's resolution choices, including commitment-linked historical answers.
 - Backup background scheduling guarantees and user-visible recovery/status copy.
 - Exact supported-device/OS matrix and verified privacy mechanism for each Apple surface.
+- Whether an ended Live Activity should be dismissed immediately or remain as a short Lock Screen summary; Apple may retain an ended activity for up to four hours by default.
 - Widget action set, confirmation UX, item overflow/order, stale-data behaviour and action conflict handling.
 - Watch cache freshness policy and conflict resolution when iPhone data changes while disconnected.
 - Final interaction, accessibility and visual design specifications.

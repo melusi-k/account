@@ -130,3 +130,11 @@ These items should be resolved in the PRD or its linked acceptance criteria befo
 **Owner decision accepted:** 15-minute Lock Screen dismissal window after completion. This gives the user a brief opportunity to see the completed account without leaving financial context visible on the Lock Screen for hours. The activity ends promptly; Dynamic Island presentation is removed on ending, while the Lock Screen summary is scheduled to dismiss after 15 minutes.
 
 **Documentation:** PRD-001 Decision 100, primary Live Activity requirement and Decision 66 updated; AC-054 updated; interaction/accessibility and platform-feasibility specifications updated. **Still to verify:** supported ActivityKit dismissal API behaviour on the selected minimum OS versions and real-device acceptance. This decision does not close CR-01 platform validation or grant Phase 1 sign-off.
+
+
+## Cross-document traceability pass — 2026-11-30
+
+- **Decision numbering:** corrected the missing Decision 100 entry in PRD-001 section 11. The PRD now contains 100 sequential, unique numbered decisions; the header and checklist count agree.
+- **Live Activity lifecycle:** aligned the 15-minute post-completion policy across the PRD primary requirement, Decision 66, Decision 100, AC-040, AC-054, interaction specification and platform assessment. AC-040 and AC-054 now test independent lifecycle paths rather than impossible sequential combinations. The acceptance open-question list now treats the product choice as settled and leaves API/device feasibility as validation.
+- **Acceptance traceability:** a scan of the 60 original scenarios found seven owner decisions without an explicit acceptance-criteria reference (Decisions 5, 24–26, 33, 39–40). Added coverage for the four starter categories, reminder-time selection and permission states, backup/deletion guidance, and the single-profile/no-sharing MVP boundary. The matrix now has 61 sequential scenarios (AC-001–AC-061).
+- **Still open:** full owner review of all 61 scenarios; completeness of detailed behavioural coverage; technical feasibility, exact OS/device targets and real-device tests; final interaction/accessibility review; and formal Phase 1 sign-off. This pass improves traceability but does not certify every requirement as fully tested.

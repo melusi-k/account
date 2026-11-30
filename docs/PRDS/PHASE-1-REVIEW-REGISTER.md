@@ -12,6 +12,7 @@
 The owner accepted the review recommendations and the proposed sequence for closing Phase 1. In particular, the owner accepted redesigning Live Activities so they represent an active monthly accounting session rather than attempting to persist across the entire accounting period.
 
 ### Accepted Live Activity direction
+- Keep the Live Activity visible if the user leaves the app while the accounting session remains incomplete, subject to iOS's maximum eight-hour active duration. If iOS ends it at that limit, do not automatically recreate it during the same session; the user can continue accounting in the app.
 
 The current PRD behaviour must be revised as follows:
 
@@ -37,7 +38,7 @@ These findings must be resolved in PRD-001 before Phase 1 can be signed off.
 
 | ID | Area | Finding | Required resolution |
 |---|---|---|---|
-| CR-01 | Live Activity lifecycle | The original period-long lifecycle exceeded ActivityKit's eight-hour active limit and conflicted with Apple's guidance for short/medium duration tasks. | **PRD correction applied:** session-based start, completion, dismissal and re-enable rules now replace the period-long lifecycle. **Still to verify:** consistency across all related decisions/surfaces, acceptance criteria and minimum-OS platform feasibility. |
+| CR-01 | Live Activity lifecycle | The original period-long lifecycle exceeded ActivityKit's eight-hour active limit and conflicted with Apple's guidance for short/medium duration tasks. | **PRD correction applied:** session-based start, completion, dismissal, re-enable and leave-app/eight-hour expiry rules now replace the period-long lifecycle. The owner selected A: keep the activity visible while the session is incomplete, subject to the eight-hour limit; do not recreate it after system expiry in the same session. **Still to verify:** consistency across all related decisions/surfaces, acceptance criteria and minimum-OS platform feasibility. |
 | CR-02 | Platform minimum | Section 10 says minimum iOS 18; decision 96 sets a latest-plus-previous-major-release policy for iOS and watchOS. | Replace the stale iOS 18 statement with the agreed two-major-release policy. Record actual deployment targets only when implementation starts. |
 | CR-03 | Amount semantics | Amounts are optional, but recurring amount meaning (per occurrence vs period total) is not defined. | Define amount semantics for all recurrence frequencies and their contribution to accounting-period totals. |
 | CR-04 | Accounting boundaries | The configurable accounting day lacks a fully explicit period-boundary, period-label and inclusive/exclusive date rule. | Define one deterministic period calculation, naming convention and boundary rule; cover short months, day 29–31 and accounting-day changes. |

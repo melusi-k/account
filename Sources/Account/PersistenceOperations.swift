@@ -131,7 +131,7 @@ enum AccountPersistenceOperations {
             let inProgressDescriptor = FetchDescriptor<WorkingAccountRecord>(
                 predicate: #Predicate { $0.statusRawValue == "inProgress" }
             )
-            let inProgressAccountIDs = Set(try context.fetch(inProgressDescriptor).map(\\.id))
+            let inProgressAccountIDs = Set(try context.fetch(inProgressDescriptor).map(\.id))
             let entryDescriptor = FetchDescriptor<WorkingAccountEntryRecord>(
                 predicate: #Predicate { $0.commitmentID == id }
             )

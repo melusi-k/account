@@ -332,6 +332,8 @@ Also decided: the product name is **account**, lowercase.
 
 90. **Default the monthly reminder preference to on without requesting permission during onboarding.** Set the in-app monthly reminder preference to on by default and let the user choose its time during onboarding. Do not request iOS notification permission automatically during onboarding. After onboarding, request permission only when the user explicitly enables reminders; until permission is granted, the preference does not result in scheduled notifications and the app explains the unavailable state.
 
+91. **Keep onboarding minimal and make optional features skippable.** Require only essential setup before the user can start recording commitments, including the accounting day, primary currency and reminder time. Make optional features such as iCloud backup, app lock and Live Activities skippable; they can be enabled or configured later.
+
 87. **Automatically save and resume unfinished monthly accounts.** Persist each answer immediately, resume an unfinished account where the user left off, and allow answers to be changed until completion. Completed accounts remain subject to the existing explicit-reopening and edit-history safeguards.
 
 89. **Do not require an account for periods with no eligible commitments.** When an accounting period has zero eligible commitments, show that there is nothing to account for and do not create an empty account or leave the period pending for confirmation.

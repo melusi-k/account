@@ -3,7 +3,7 @@
 **Status:** Proposed implementation backlog — 30 November 2026
 **Requirements baseline:** PRD-001 and the owner-approved 62-scenario Phase 1 acceptance matrix
 **Branch:** product/phase-1-once-off-partial-decision
-**Implementation status:** Not started. This document is planning only; implementation authorisation, PR merge and Phase 1 sign-off are separate decisions.
+**Implementation status:** iOS project foundation created under owner authorisation; BL-01 domain contract in progress. Build validation, feature implementation, PR merge and Phase 1 sign-off remain separate gates.
 
 ## 1. Delivery objective
 
@@ -206,8 +206,8 @@ These gates affect their respective work packages. They do not block BL-00 throu
 
 | Work package | Status |
 | --- | --- |
-| BL-00 Build foundation and discovery | Not started |
-| BL-01 Domain model and persistence contract | Not started |
+| BL-00 Build foundation and discovery | In progress — project/CI bootstrap committed; hosted build verification pending |
+| BL-01 Domain model and persistence contract | Proposed contract drafted; owner decisions and schema implementation pending |
 | BL-02 Calendar and eligibility engine | Not started |
 | BL-03 Commitment creation and list | Not started |
 | BL-04 Monthly account walkthrough | Not started |
@@ -221,4 +221,4 @@ These gates affect their respective work packages. They do not block BL-00 throu
 | BL-12 Live Activities | Conditional / gated |
 | BL-13 Apple Watch companion | Conditional / gated |
 
-**Next action:** complete BL-00 repository/build discovery, then refine BL-01 and BL-02 against the actual codebase before the first implementation PR. No implementation work is authorised by this backlog document.
+**Next action:** verify the macOS CI build and Thread Sanitizer jobs, resolve the five BL-01 owner decisions, then implement the versioned SwiftData schema and tests. BL-02 follows with deterministic calendar/eligibility logic. No PR merge or Phase 1 sign-off is implied.

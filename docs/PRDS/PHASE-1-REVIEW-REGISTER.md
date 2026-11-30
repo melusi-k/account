@@ -4,7 +4,7 @@
 **Branch:** `product/phase-1-once-off-partial-decision`  
 **Related PR:** [#3](https://github.com/melusi-k/account/pull/3)  
 **Review date:** 2026-11-30  
-**Review status:** Findings recorded; owner accepted the recommended resolution approach. CR-01's primary PRD lifecycle correction is applied; cross-reference validation and remaining corrections/gates are still open.  
+**Review status:** CR-01–CR-12 resolution directions have been accepted and incorporated into PRD-001. Cross-reference consistency, documentation cleanup and the separate acceptance, interaction/accessibility and platform-feasibility gates remain open.  
 **Formal Phase 1 sign-off:** **Not granted.** The owner’s acceptance in this review approves the proposed direction, not the unfinished PRD or implementation.
 
 ## 1. Owner alignment recorded
@@ -109,7 +109,7 @@ These items should be resolved in the PRD or its linked acceptance criteria befo
 
 | Gate | Status | Evidence required to close |
 |---|---|---|
-| PRD consistency review | In progress | Resolve CR-01–CR-12 and documentation corrections; re-review full PRD. |
+| PRD consistency review | In progress | Validate the incorporated CR-01–CR-12 corrections across the full PRD, complete documentation cleanup and re-review for consistency. |
 | Acceptance criteria and edge-case matrices | Not started | Traceable criteria and test cases for agreed behaviours, including boundary/failure cases. |
 | Interaction and accessibility specification | Not started | Screen/flow/state coverage; VoiceOver, Dynamic Type, contrast, 44pt targets, light/dark and privacy-state acceptance criteria. |
 | Platform feasibility | In progress / not closed | Validate each platform-specific feature against the agreed minimum OS releases and document constraints/evidence. |

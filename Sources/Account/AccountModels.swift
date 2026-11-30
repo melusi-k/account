@@ -1,0 +1,363 @@
+import Foundation
+import SwiftData
+
+@Model
+final class CategoryRecord {
+    @Attribute(.unique) var id: UUID
+    var kindRawValue: String
+    var canonicalKey: String?
+    var name: String
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(
+        id: UUID = UUID(),
+        kindRawValue: String,
+        canonicalKey: String? = nil,
+        name: String,
+        createdAt: Date = .now,
+        updatedAt: Date = .now
+    ) {
+        self.id = id
+        self.kindRawValue = kindRawValue
+        self.canonicalKey = canonicalKey
+        self.name = name
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+}
+
+@Model
+final class CommitmentRecord {
+    @Attribute(.unique) var id: UUID
+    var name: String
+    var categoryID: UUID
+    var kindRawValue: String
+    var dueDateISO: String?
+    var activationDateISO: String?
+    var recurrenceFrequencyRawValue: String?
+    var recurrenceInterval: Int?
+    var recurrenceAnchorISO: String?
+    var recurrenceAnchorDay: Int?
+    var recurrenceAnchorMonth: Int?
+    var amountCanonical: String?
+    var currencyCode: String?
+    var note: String?
+    var createdAt: Date
+    var updatedAt: Date
+    var effectiveEndDateISO: String?
+
+    init(
+        id: UUID = UUID(),
+        name: String,
+        categoryID: UUID,
+        kindRawValue: String,
+        dueDateISO: String? = nil,
+        activationDateISO: String? = nil,
+        recurrenceFrequencyRawValue: String? = nil,
+        recurrenceInterval: Int? = nil,
+        recurrenceAnchorISO: String? = nil,
+        recurrenceAnchorDay: Int? = nil,
+        recurrenceAnchorMonth: Int? = nil,
+        amountCanonical: String? = nil,
+        currencyCode: String? = nil,
+        note: String? = nil,
+        createdAt: Date = .now,
+        updatedAt: Date = .now,
+        effectiveEndDateISO: String? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.categoryID = categoryID
+        self.kindRawValue = kindRawValue
+        self.dueDateISO = dueDateISO
+        self.activationDateISO = activationDateISO
+        self.recurrenceFrequencyRawValue = recurrenceFrequencyRawValue
+        self.recurrenceInterval = recurrenceInterval
+        self.recurrenceAnchorISO = recurrenceAnchorISO
+        self.recurrenceAnchorDay = recurrenceAnchorDay
+        self.recurrenceAnchorMonth = recurrenceAnchorMonth
+        self.amountCanonical = amountCanonical
+        self.currencyCode = currencyCode
+        self.note = note
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.effectiveEndDateISO = effectiveEndDateISO
+    }
+
+    var isEnded: Bool { effectiveEndDateISO != nil }
+}
+
+@Model
+final class CommitmentPauseIntervalRecord {
+    @Attribute(.unique) var id: UUID
+    var commitmentID: UUID
+    var startDateISO: String
+    /// Exclusive end date; nil means the pause is currently open.
+    var endDateISO: String?
+    var createdAt: Date
+
+    init(
+        id: UUID = UUID(),
+        commitmentID: UUID,
+        startDateISO: String,
+        endDateISO: String? = nil,
+        createdAt: Date = .now
+    ) {
+        self.id = id
+        self.commitmentID = commitmentID
+        self.startDateISO = startDateISO
+        self.endDateISO = endDateISO
+        self.createdAt = createdAt
+    }
+}
+
+@Model
+final class WorkingAccountRecord {
+    @Attribute(.unique) var id: UUID
+    var calendarIdentity: String
+    var periodLineageKey: String
+    @Attribute(.unique) var versionKey: String
+    var periodStartDateISO: String
+    var periodEndDateISO: String
+    var versionNumber: Int
+    var statusRawValue: String
+    var parentSnapshotID: UUID?
+    var startedAt: Date
+    var updatedAt: Date
+    var completedSnapshotID: UUID?
+
+    init(
+        id: UUID = UUID(),
+        calendarIdentity: String = "primary",
+        periodStartDateISO: String,
+        periodEndDateISO: String,
+        versionNumber: Int = 1,
+        statusRawValue: String = "inProgress",
+        parentSnapshotID: UUID? = nil,
+        startedAt: Date = .now,
+        updatedAt: Date = .now,
+        completedSnapshotID: UUID? = nil
+    ) {
+        self.id = id
+        self.calendarIdentity = calendarIdentity
+        self.periodStartDateISO = periodStartDateISO
+        self.periodEndDateISO = periodEndDateISO
+        self.periodLineageKey = Self.makePeriodLineageKey(
+            calendarIdentity: calendarIdentity,
+            startDateISO: periodStartDateISO,
+            endDateISO: periodEndDateISO
+        )
+        self.versionNumber = versionNumber
+        self.versionKey = "\(self.periodLineageKey)|v\(versionNumber)"
+        self.statusRawValue = statusRawValue
+        self.parentSnapshotID = parentSnapshotID
+        self.startedAt = startedAt
+        self.updatedAt = updatedAt
+        self.completedSnapshotID = completedSnapshotID
+    }
+
+    static func makePeriodLineageKey(
+        calendarIdentity: String,
+        startDateISO: String,
+        endDateISO: String
+    ) -> String {
+        "\(calendarIdentity)|\(startDateISO)|\(endDateISO)"
+    }
+}
+
+@Model
+final class WorkingAccountEntryRecord {
+    @Attribute(.unique) var id: UUID
+    var workingAccountID: UUID
+    var commitmentID: UUID
+    @Attribute(.unique) var entryKey: String
+    var answerRawValue: String?
+    var note: String?
+    var lastSavedAt: Date?
+
+    init(
+        id: UUID = UUID(),
+        workingAccountID: UUID,
+        commitmentID: UUID,
+        answerRawValue: String? = nil,
+        note: String? = nil,
+        lastSavedAt: Date? = nil
+    ) {
+        self.id = id
+        self.workingAccountID = workingAccountID
+        self.commitmentID = commitmentID
+        self.entryKey = "\(workingAccountID.uuidString)|\(commitmentID.uuidString)"
+        self.answerRawValue = answerRawValue
+        self.note = note
+        self.lastSavedAt = lastSavedAt
+    }
+}
+
+@Model
+final class CompletedAccountSnapshotRecord {
+    @Attribute(.unique) var id: UUID
+    var calendarIdentity: String
+    var periodLineageKey: String
+    @Attribute(.unique) var versionKey: String
+    var periodStartDateISO: String
+    var periodEndDateISO: String
+    var versionNumber: Int
+    var parentSnapshotID: UUID?
+    var completedAt: Date
+    var sourceWorkingAccountID: UUID
+    var snapshotFormatVersion: Int
+    var totalSummaryCanonicalJSON: String?
+
+    init(
+        id: UUID = UUID(),
+        calendarIdentity: String = "primary",
+        periodStartDateISO: String,
+        periodEndDateISO: String,
+        versionNumber: Int,
+        parentSnapshotID: UUID? = nil,
+        completedAt: Date = .now,
+        sourceWorkingAccountID: UUID,
+        snapshotFormatVersion: Int = 1,
+        totalSummaryCanonicalJSON: String? = nil
+    ) {
+        self.id = id
+        self.calendarIdentity = calendarIdentity
+        self.periodStartDateISO = periodStartDateISO
+        self.periodEndDateISO = periodEndDateISO
+        self.periodLineageKey = WorkingAccountRecord.makePeriodLineageKey(
+            calendarIdentity: calendarIdentity,
+            startDateISO: periodStartDateISO,
+            endDateISO: periodEndDateISO
+        )
+        self.versionNumber = versionNumber
+        self.versionKey = "\(self.periodLineageKey)|v\(versionNumber)"
+        self.parentSnapshotID = parentSnapshotID
+        self.completedAt = completedAt
+        self.sourceWorkingAccountID = sourceWorkingAccountID
+        self.snapshotFormatVersion = snapshotFormatVersion
+        self.totalSummaryCanonicalJSON = totalSummaryCanonicalJSON
+    }
+}
+
+@Model
+final class CompletedAccountEntrySnapshotRecord {
+    @Attribute(.unique) var id: UUID
+    var snapshotID: UUID
+    var originalCommitmentID: UUID
+    var commitmentName: String
+    var commitmentKindRawValue: String
+    var categoryID: UUID
+    var categoryLabel: String
+    var dueDateISO: String?
+    var recurrenceFrequencyRawValue: String?
+    var recurrenceAnchorISO: String?
+    var eligibleOccurrenceDatesJSON: String
+    var amountCanonical: String?
+    var currencyCode: String?
+    var answerRawValue: String
+    var note: String?
+    var convertedAmountCanonical: String?
+    var targetCurrencyCode: String?
+    var conversionEvidenceJSON: String?
+    var snapshotFormatVersion: Int
+
+    init(
+        id: UUID = UUID(),
+        snapshotID: UUID,
+        originalCommitmentID: UUID,
+        commitmentName: String,
+        commitmentKindRawValue: String,
+        categoryID: UUID,
+        categoryLabel: String,
+        dueDateISO: String? = nil,
+        recurrenceFrequencyRawValue: String? = nil,
+        recurrenceAnchorISO: String? = nil,
+        eligibleOccurrenceDatesJSON: String = "[]",
+        amountCanonical: String? = nil,
+        currencyCode: String? = nil,
+        answerRawValue: String,
+        note: String? = nil,
+        convertedAmountCanonical: String? = nil,
+        targetCurrencyCode: String? = nil,
+        conversionEvidenceJSON: String? = nil,
+        snapshotFormatVersion: Int = 1
+    ) {
+        self.id = id
+        self.snapshotID = snapshotID
+        self.originalCommitmentID = originalCommitmentID
+        self.commitmentName = commitmentName
+        self.commitmentKindRawValue = commitmentKindRawValue
+        self.categoryID = categoryID
+        self.categoryLabel = categoryLabel
+        self.dueDateISO = dueDateISO
+        self.recurrenceFrequencyRawValue = recurrenceFrequencyRawValue
+        self.recurrenceAnchorISO = recurrenceAnchorISO
+        self.eligibleOccurrenceDatesJSON = eligibleOccurrenceDatesJSON
+        self.amountCanonical = amountCanonical
+        self.currencyCode = currencyCode
+        self.answerRawValue = answerRawValue
+        self.note = note
+        self.convertedAmountCanonical = convertedAmountCanonical
+        self.targetCurrencyCode = targetCurrencyCode
+        self.conversionEvidenceJSON = conversionEvidenceJSON
+        self.snapshotFormatVersion = snapshotFormatVersion
+    }
+}
+
+@Model
+final class AmendmentEventRecord {
+    @Attribute(.unique) var id: UUID
+    var periodLineageKey: String
+    var fromSnapshotID: UUID?
+    var toSnapshotID: UUID?
+    var workingAccountID: UUID
+    var occurredAt: Date
+    /// Versioned JSON containing typed/canonical before and after values.
+    var fieldChangesJSON: String
+
+    init(
+        id: UUID = UUID(),
+        periodLineageKey: String,
+        fromSnapshotID: UUID? = nil,
+        toSnapshotID: UUID? = nil,
+        workingAccountID: UUID,
+        occurredAt: Date = .now,
+        fieldChangesJSON: String
+    ) {
+        self.id = id
+        self.periodLineageKey = periodLineageKey
+        self.fromSnapshotID = fromSnapshotID
+        self.toSnapshotID = toSnapshotID
+        self.workingAccountID = workingAccountID
+        self.occurredAt = occurredAt
+        self.fieldChangesJSON = fieldChangesJSON
+    }
+}
+
+enum AccountSchemaV1: VersionedSchema {
+    static var versionIdentifier = Schema.Version(1, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        [
+            CategoryRecord.self,
+            CommitmentRecord.self,
+            CommitmentPauseIntervalRecord.self,
+            WorkingAccountRecord.self,
+            WorkingAccountEntryRecord.self,
+            CompletedAccountSnapshotRecord.self,
+            CompletedAccountEntrySnapshotRecord.self,
+            AmendmentEventRecord.self
+        ]
+    }
+}
+
+enum AccountMigrationPlan: SchemaMigrationPlan {
+    static var schemas: [any VersionedSchema.Type] {
+        [AccountSchemaV1.self]
+    }
+
+    static var stages: [MigrationStage] {
+        []
+    }
+}

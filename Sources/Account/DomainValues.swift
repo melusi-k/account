@@ -99,7 +99,7 @@ struct DecimalAmount: Codable, Hashable, Sendable {
         let isNegative = value.first == "-"
         let unsigned = isNegative ? String(value.dropFirst()) : value
         let components = unsigned.split(separator: ".", omittingEmptySubsequences: false)
-        let integer = String(components[0]).drop { $0 == "0" }
+        let integer = String(components[0]).drop(while: { $0 == "0" })
         let normalizedInteger = integer.isEmpty ? "0" : String(integer)
         var fraction = components.count == 2 ? String(components[1]) : ""
         while fraction.last == "0" { fraction.removeLast() }
@@ -125,9 +125,8 @@ struct DecimalAmount: Codable, Hashable, Sendable {
         let parts = unsigned.split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count <= 2,
               !parts[0].isEmpty,
-              parts[0].allSatisfy(\.isNumber),
-              parts[0].allSatisfy({ $0.isASCII }),
-              (parts.count == 1 || (!parts[1].isEmpty && parts[1].allSatisfy(\.isNumber) && parts[1].allSatisfy({ $0.isASCII }))) else {
+              parts[0].allSatisfy({ $0 >= "0" && $0 <= "9" }),
+              (parts.count == 1 || (!parts[1].isEmpty && parts[1].allSatisfy({ $0 >= "0" && $0 <= "9" }))) else {
             return false
         }
         return true

@@ -9,8 +9,8 @@
 
 This checklist creates a finite finish line for Phase 1 product definition. It separates owner decisions that still need an answer from implementation, design and acceptance work that can be specified after the product scope is agreed.
 
-- **Recorded:** 92 owner decisions are captured in PRD-001 section 11.
-- **Remaining:** 3 owner decisions are listed below.
+- **Recorded:** 93 owner decisions are captured in PRD-001 section 11.
+- **Remaining:** 2 owner decisions are listed below.
 - **Implementation:** Not authorised until all checklist decisions are resolved, the PRD is reviewed, and the owner explicitly signs off.
 
 Answer the remaining decisions one at a time. After each answer, update PRD-001 section 11 and mark the corresponding item here complete. If an answer exposes a genuine new product gap, add it transparently and revise the remaining count rather than hiding it.
@@ -42,7 +42,7 @@ Answer the remaining decisions one at a time. After each answer, update PRD-001 
 
 ### Backup and companion surfaces
 
-- [ ] **D15 — iCloud backup lifecycle:** Define backup timing, retention/rotation, and what happens when a user installs account on a replacement device or restores from iCloud.
+- [x] **D15 — iCloud backup lifecycle:** When opted in, back up changed data subject to a daily limit. Retain seven daily and four weekly backup versions. On a replacement device, let the user choose an available backup during setup; never silently overwrite existing data.
 - [ ] **D16 — Home-screen widget scope:** Finalise which commitments the widget displays and the exact quick actions supported in the MVP.
 - [ ] **D17 — Live Activity re-enablement:** If a user turns Live Activities back on during an accounting period, decide whether the current period's activity starts immediately or waits until the next period.
 

@@ -3,7 +3,7 @@
 **Status:** Proposed implementation backlog — 30 November 2026
 **Requirements baseline:** PRD-001 and the owner-approved 62-scenario Phase 1 acceptance matrix
 **Branch:** product/phase-1-once-off-partial-decision
-**Implementation status:** iOS project foundation created under owner authorisation; BL-01 domain contract in progress. Build validation, feature implementation, PR merge and Phase 1 sign-off remain separate gates.
+**Implementation status:** iOS project foundation created under owner authorisation; BL-01 V1 contract approved and schema/persistence implementation in progress. Build validation, feature implementation, PR merge and Phase 1 sign-off remain separate gates.
 
 ## 1. Delivery objective
 
@@ -42,7 +42,7 @@ Deliver a local-first iPhone app that lets one person record once-off and recurr
 - Keep source commitment records distinct from completed account snapshots.
 - Store original currency/amount and local civil dates without lossy floating-point money arithmetic.
 - Define relationships, delete rules, indexes, uniqueness and migration strategy; ship schema V1 and migration tests from the first persisted model.
-- Deliverable: reviewed model contract, schema and round-trip/relaunch tests.
+- Deliverable: owner-approved model contract, versioned schema and round-trip/relaunch tests.
 - Acceptance mapping: AC-005–AC-010, AC-011, AC-022–AC-026, AC-035–AC-037, AC-047–AC-048.
 
 **BL-02 — Accounting calendar and eligibility engine**
@@ -207,7 +207,7 @@ These gates affect their respective work packages. They do not block BL-00 throu
 | Work package | Status |
 | --- | --- |
 | BL-00 Build foundation and discovery | In progress — project/CI bootstrap committed; hosted build verification pending |
-| BL-01 Domain model and persistence contract | Proposed contract drafted; owner decisions and schema implementation pending |
+| BL-01 Domain model and persistence contract | Owner-approved V1 contract; SwiftData schema and persistence tests in progress |
 | BL-02 Calendar and eligibility engine | Not started |
 | BL-03 Commitment creation and list | Not started |
 | BL-04 Monthly account walkthrough | Not started |
@@ -221,4 +221,4 @@ These gates affect their respective work packages. They do not block BL-00 throu
 | BL-12 Live Activities | Conditional / gated |
 | BL-13 Apple Watch companion | Conditional / gated |
 
-**Next action:** verify the macOS CI build and Thread Sanitizer jobs, resolve the five BL-01 owner decisions, then implement the versioned SwiftData schema and tests. BL-02 follows with deterministic calendar/eligibility logic. No PR merge or Phase 1 sign-off is implied.
+**Next action:** implement the versioned SwiftData schema and persistence tests against the approved BL-01 contract; inspect the macOS CI build and Thread Sanitizer evidence on the exact latest PR head. BL-02 follows with deterministic calendar/eligibility logic. No PR merge or Phase 1 sign-off is implied.

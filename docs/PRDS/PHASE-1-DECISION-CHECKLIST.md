@@ -78,6 +78,19 @@ These are delivery/acceptance tasks, not questions to keep extending the decisio
 - Validate platform-specific feasibility and document any constraints before implementation.
 - Review the complete PRD with the owner and obtain explicit Phase 1 sign-off.
 
+## Consistency review register
+
+- **Register:** [PHASE-1-REVIEW-REGISTER.md](./PHASE-1-REVIEW-REGISTER.md)
+- **Review findings:** Recorded on 2026-11-30. The owner accepted the recommended resolution approach, including the session-based Live Activity direction.
+- **Consistency review:** In progress; CR-01–CR-12 and documentation corrections remain to be incorporated and verified.
+- **Acceptance criteria and edge-case matrices:** Not started.
+- **Interaction and accessibility specification:** Not started.
+- **Platform feasibility:** Not closed; validate all platform-dependent requirements against the agreed OS support policy.
+- **Formal Phase 1 sign-off:** Not granted. Owner acceptance of the review recommendations is not approval of the unfinished PRD.
+- **Implementation:** Not authorised.
+
+The review register records findings and accepted resolution direction. PRD-001 remains the requirements source of truth and must be updated consistently before final sign-off.
+
 ## Completion rule
 
 Phase 1 is complete only when D01–D18 are resolved, the separate completion gates are addressed to the owner's satisfaction, PRD-001 is internally consistent, and the owner explicitly signs off. No implementation begins before that sign-off.

@@ -9,8 +9,8 @@
 
 This checklist creates a finite finish line for Phase 1 product definition. It separates owner decisions that still need an answer from implementation, design and acceptance work that can be specified after the product scope is agreed.
 
-- **Recorded:** 83 owner decisions are captured in PRD-001 section 11.
-- **Remaining:** 12 owner decisions are listed below.
+- **Recorded:** 84 owner decisions are captured in PRD-001 section 11.
+- **Remaining:** 11 owner decisions are listed below.
 - **Implementation:** Not authorised until all checklist decisions are resolved, the PRD is reviewed, and the owner explicitly signs off.
 
 Answer the remaining decisions one at a time. After each answer, update PRD-001 section 11 and mark the corresponding item here complete. If an answer exposes a genuine new product gap, add it transparently and revise the remaining count rather than hiding it.
@@ -25,7 +25,7 @@ Answer the remaining decisions one at a time. After each answer, update PRD-001 
 - [x] **D04 — Amount entry rules:** Amounts are optional; an explicitly entered zero is valid and distinct from blank. Apply decimal precision and input limits appropriate to the selected currency.
 - [x] **D05 — Category maintenance:** Allow custom categories to be renamed and deleted. Before deletion, require active commitments to be reassigned to another category. Preserve historical category names in completed accounts.
 - [x] **D06 — List organisation:** Group active commitments by category by default. Let users turn grouping off and sort alphabetically, by due date or by recently added.
-- [ ] **D07 — Findability:** Does the MVP need search and/or filters on the commitments list?
+- [x] **D07 — Findability:** Provide search by commitment name and filters by category, commitment type and status.
 
 ### Recurrence and monthly accounting
 

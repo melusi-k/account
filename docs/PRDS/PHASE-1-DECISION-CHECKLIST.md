@@ -9,8 +9,8 @@
 
 This checklist creates a finite finish line for Phase 1 product definition. It separates owner decisions that still need an answer from implementation, design and acceptance work that can be specified after the product scope is agreed.
 
-- **Recorded:** 88 owner decisions are captured in PRD-001 section 11.
-- **Remaining:** 7 owner decisions are listed below.
+- **Recorded:** 89 owner decisions are captured in PRD-001 section 11.
+- **Remaining:** 6 owner decisions are listed below.
 - **Implementation:** Not authorised until all checklist decisions are resolved, the PRD is reviewed, and the owner explicitly signs off.
 
 Answer the remaining decisions one at a time. After each answer, update PRD-001 section 11 and mark the corresponding item here complete. If an answer exposes a genuine new product gap, add it transparently and revise the remaining count rather than hiding it.
@@ -32,7 +32,7 @@ Answer the remaining decisions one at a time. After each answer, update PRD-001 
 - [x] **D08 — Calendar edge cases:** When a scheduled day does not exist, use the last valid day of that month. A yearly 29 February commitment occurs on 28 February in non-leap years. Preserve the original recurrence anchor so adjusted dates do not shift the ongoing schedule.
 - [x] **D09 — Account walkthrough order:** Present eligible commitments using the same grouping and sorting preferences selected for the commitments list.
 - [x] **D10 — In-progress account recovery:** Save each answer immediately, resume an unfinished account where the user left off, and allow answers to be changed until completion. Completed accounts retain the existing explicit-reopening and edit-history safeguards.
-- [ ] **D11 — Period with no eligible commitments:** Define what happens when an accounting period opens with zero eligible commitments and whether the user must complete an empty account.
+- [x] **D11 — Period with no eligible commitments:** Show that there is nothing to account for; do not create an empty monthly account or require the user to complete or confirm an empty period.
 
 ### Onboarding, reminders and currency
 

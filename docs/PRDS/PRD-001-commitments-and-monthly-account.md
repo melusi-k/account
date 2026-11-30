@@ -231,6 +231,8 @@ Also decided: the product name is **account**, lowercase.
 
 94. **Home-screen widget shows current-period eligible commitments.** Show only commitments eligible for the current accounting period. Keep the already agreed widget quick actions limited to selected actions such as pausing and resuming recurring commitments; full creation and editing remain in the app. Continue to apply the existing widget privacy, status-only display and confirmation safeguards.
 
+95. **Re-enabling Live Activities restarts the current period immediately.** If the user turns Live Activities back on during an accounting period, start the current period's single Live Activity immediately with the latest period status and progress, provided iOS supports and permits it. Explicitly re-enabling the feature overrides a prior manual dismissal for that period; the normal single-activity lifecycle and privacy rules continue to apply.
+
 34. **iCloud backup is opt-in.** Do not enable automatic iCloud backup by default. Explain what data will be stored in the user's private iCloud storage and ask for explicit consent before enabling backup. The user can change this choice later in Settings; declining must not prevent normal app use or local export.
 
 35. **When iCloud backup is unavailable or storage is full, pause and inform.** Keep all account data safely on-device, pause automatic backup, clearly show that the latest backup is unavailable or out of date, and retry when iCloud becomes available or has sufficient storage. Never delete or alter local records because a backup failed. The app remains fully usable while backup is paused.

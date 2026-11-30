@@ -1,0 +1,138 @@
+# Phase 1 — Acceptance Criteria and Edge-Case Matrix
+
+**Status:** Initial product-validation draft — proposed scenarios derived from PRD-001; not yet owner-approved as a complete acceptance baseline and not yet mapped to implementation tests.
+**Source of truth:** [PRD-001](./PRD-001-commitments-and-monthly-account.md), including owner decisions 1–99.
+**Purpose:** Turn agreed product behaviour into observable pass/fail scenarios before implementation. This document does not authorise implementation or constitute Phase 1 sign-off.
+
+## How to use this matrix
+
+- Each scenario is a proposed acceptance criterion. Product review must confirm wording, expected outcomes and coverage.
+- Normative statements describe expected product behaviour; they are not evidence that the behaviour has been implemented or technically validated.
+- Dates in scenarios are local civil dates in the user's configured calendar/time zone unless a scenario explicitly tests a time-zone transition.
+- Every persisted historical record must be checked after relaunch, not merely while the current screen remains open.
+- Record the eventual automated test, manual test, supported OS/device and evidence link against each scenario during implementation planning.
+- Where a scenario depends on an Apple platform capability, mark it **platform validation required** until proven on the actual minimum supported OS versions and devices.
+
+## A. Onboarding, setup and permissions
+
+| ID | Traceability | Scenario / action | Expected result |
+| --- | --- | --- | --- |
+| AC-001 | PRD §4; Decisions 90–91 | Complete onboarding with the default monthly reminder preference enabled, but do not affirm the in-app permission explanation. | The preference may remain enabled, but iOS notification permission is not requested and no notification is scheduled. User can finish onboarding and record commitments. |
+| AC-002 | PRD §4; Decision 90 | Affirmatively confirm the reminder explanation during onboarding. | The app requests iOS notification permission immediately after confirmation. Scheduling occurs only if permission is granted. |
+| AC-003 | Decision 90 | Deny notification permission, then open reminder settings. | Reminder preference remains visible; status explains that reminders are unavailable and provides the iOS Settings path. No notifications are scheduled while permission is denied. |
+| AC-004 | Decisions 34–35, 91, 93 | Decline iCloud backup during onboarding, then use core app features. | No backup is created; local use and explicit export remain available. Backup can be enabled later through an explained, affirmative opt-in. |
+
+## B. Commitment creation, validation and lifecycle
+
+| ID | Traceability | Scenario / action | Expected result |
+| --- | --- | --- | --- |
+| AC-005 | PRD §4; Decision 78 | Save a commitment without a name, category or type; then correct the fields. | Invalid save is blocked, entered values are retained, and the user can correct the form without re-entering valid data. |
+| AC-006 | Decisions 9, 78, 80 | Create a once-off commitment after its due date, where that due date belongs to a historical or currently open accounting period. | Eligibility is determined by the due date's accounting period, not the creation date. Historical completion rules remain intact; no completed account is silently rewritten. |
+| AC-007 | Decisions 9, 78 | Create a recurring commitment with activation date different from first due date. | Both dates are stored independently; recurrence is anchored to first due date and eligibility also respects activation date. |
+| AC-008 | Decision 79 | Enter a name identical or similar to an existing commitment and choose both warning outcomes in separate runs. | A possible-duplicate warning is shown. Continue creates a distinct record; cancel creates no record. No automatic merge occurs. |
+| AC-009 | Decisions 1, 81 | Save an amount that is blank, zero, and valid non-zero for the selected currency. | Blank remains absent, zero is preserved as an explicit amount, and valid non-zero amount is stored using that currency's supported precision. Invalid precision is rejected without losing input. |
+| AC-010 | Decisions 17–18, 27 | Edit or delete a commitment referenced by an unfinished account and by a completed account. | Current/open data follows the agreed edit/delete rules. Completed account snapshots and recorded answers remain unchanged and inspectable. Deletion requires explicit warning and confirmation. |
+| AC-011 | Decision 82 | Rename a custom category, then delete it while active commitments still use it. | Historical accounts retain the original category label. Deletion is blocked until active commitments are explicitly reassigned; no silent default-category migration occurs. |
+
+## C. Recurrence, pause and calendar rules
+
+| ID | Traceability | Scenario / action | Expected result |
+| --- | --- | --- | --- |
+| AC-012 | Decisions 7, 9–14, 85 | Exercise weekly, fortnightly, monthly and yearly schedules across accounting-period boundaries. | Occurrences follow the stored first-due anchor and activation date. Weekly/fortnightly commitments receive one overall accounting answer per period. |
+| AC-013 | Decisions 14, 85 | Schedule monthly recurrence on the 29th, 30th or 31st across short months and leap years; schedule yearly recurrence on 29 February. | Missing dates use the target month's last valid day. The original anchor is preserved and later months/years do not drift because of a shortened occurrence. |
+| AC-014 | Decisions 12–14; PRD §4 | Pause a recurring commitment on a scheduled date, resume on a later date, and inspect periods spanning both dates. | Pause start is inclusive; resume date is the exclusive end of the paused interval and the commitment is active again on that date. Occurrences during pause are skipped, not marked missed. Original cadence is preserved. |
+| AC-015 | PRD §4 pause history | Create overlapping pause intervals and then end a commitment while a pause is open. | Overlapping intervals are consolidated without double counting. Ending closes the open pause at the effective end date; no later occurrences become eligible. |
+| AC-016 | Decisions 11, 13, 17, 27 | End or pause a recurring commitment after an eligible occurrence has happened in the current period. | The commitment remains eligible for that period when at least one scheduled occurrence fell while active. Future eligibility follows end/pause dates; completed snapshots are not recalculated. |
+
+## D. Accounting-period boundaries and eligibility
+
+| ID | Traceability | Scenario / action | Expected result |
+| --- | --- | --- | --- |
+| AC-017 | Decision 2; CR-04 | Configure accounting day 1 and a non-first day (for example, 25); inspect consecutive periods. | Periods are continuous and non-overlapping. Start is inclusive; next period starts the day after the prior period ends. Labels use the inclusive date range. |
+| AC-018 | CR-04; Decision 85 | Configure accounting day 29, 30 and 31 and cross February in leap and non-leap years. | If the selected day does not exist, use that month's last valid day. The next period starts on the adjusted date; no gap or overlap is introduced and the selected anchor is preserved. |
+| AC-019 | Decision 15 | Change accounting day during an open period. | Current period completes under its original boundary. The new accounting day takes effect from the next period. Completed historical accounts are not recalculated. |
+| AC-020 | Decisions 10–14, 80, 88–89 | Open a period with no eligible commitments, then create or activate a commitment that becomes eligible later in that same period. | Initially, no empty account/session/Live Activity or reminder is created. When a commitment becomes eligible, accounting becomes available; no retroactive reminder or invented answer is created. User explicitly begins the session. |
+| AC-021 | Decisions 10–14, 80, 86 | Create, edit, pause, resume and end commitments at the beginning, middle and end of a period. | The eligible set is deterministic from due occurrences, active dates and pause intervals. Monthly walkthrough order follows the selected list grouping and sorting preference. |
+
+## E. Monthly-account workflow and immutable history
+
+| ID | Traceability | Scenario / action | Expected result |
+| --- | --- | --- | --- |
+| AC-022 | Decisions 4, 8, 87 | Record kept, not kept and partly kept answers, with and without optional notes. Leave the app between answers and relaunch. | Each answer is saved immediately. The unfinished account resumes at its previous position; answers remain editable until completion. |
+| AC-023 | Decisions 6, 27 | Mark a once-off commitment partly kept and choose carry forward in one run, close in another. | The app asks explicitly. Carry forward creates a new active commitment after confirming remaining details; close removes it from the active list. The completed period's answer remains immutable. |
+| AC-024 | Decision 16 | Leave one or more accounting periods unanswered, then return later. | Each missed period remains available as unanswered and can be completed later. The app does not fabricate answers, mark them not kept or silently skip them. |
+| AC-025 | Decision 27; CR-08 | Complete an account, explicitly reopen it, make an amendment, leave the amendment unfinished, then complete it. | Reopening creates a separate working version. Original completed version remains immutable and authoritative until the amendment is completed. Completed versions, timestamps and field-level before/after history are inspectable; latest completed version is shown by default. |
+| AC-026 | Decisions 27, 87 | Attempt to complete the same accounting version twice or repeat completion after an app interruption. | No duplicate completion is created by retry. A deliberate completed amendment creates a distinct immutable version with traceable history. |
+
+## F. Currency conversion and totals
+
+| ID | Traceability | Scenario / action | Expected result |
+| --- | --- | --- | --- |
+| AC-027 | Decisions 19–23, 92, 98 | Complete an account with a fresh direct exchange rate, a cached rate with effective timestamp under 24 hours, and a cached rate older than 24 hours. | Fresh rate is preferred. Eligible cached rate may be used only when its provider-supplied effective timestamp is no more than 24 hours old at completion. Older rates are excluded; no stale fallback is presented as current. |
+| AC-028 | Decision 98 | Complete an account where one or more amounts cannot be converted but others can. | Completion is not blocked. Converted total is labelled partial, included/excluded counts are shown, and excluded original-currency amounts and reasons are inspectable. If none convert, total is unavailable, not zero or complete. |
+| AC-029 | Decision 98 | Convert multiple line items where rounding each item differs from rounding only the final aggregate. | Use decimal arithmetic and target-currency minor-unit precision. Round each converted line before summing; displayed total reconciles exactly with displayed converted lines. |
+| AC-030 | Decisions 20, 21, 98 | Change primary display currency after completing an account and inspect that completed account. | Completed account retains its original conversion snapshot and total. Changing the current primary currency does not recalculate historical completed accounts. |
+| AC-031 | Decisions 98–99 | Inspect a completed conversion snapshot. | Original amount/currency, converted amount/target currency, every rate leg, provider, effective timestamp, retrieval timestamp, fresh/cached marker and exclusions/reasons are available. |
+
+## G. Backup and archive recovery
+
+| ID | Traceability | Scenario / action | Expected result |
+| --- | --- | --- | --- |
+| AC-032 | Decisions 34–35, 93; CR-09 | Enable backup, make several changes within 24 hours, then make no further changes. | Changes coalesce into a pending snapshot; no more than one successful automatic backup occurs in a rolling 24-hour window. No unchanged duplicate snapshot is created. |
+| AC-033 | Decision 93 | Interrupt backup creation or corrupt a candidate snapshot before promotion. | Invalid/incomplete candidate is not promoted. Last known-good backup and all local data remain intact; failure does not consume the successful-backup limit. |
+| AC-034 | Decision 93 | Generate enough successful backups to exercise daily and weekly retention overlap and expiry. | Seven most recent successful daily snapshots and latest successful snapshot from each of four most recent completed ISO weeks are retained. A snapshot qualifying for both is stored once; expiry occurs only outside all retention roles. |
+| AC-035 | Decisions 28–32; CR-10 | Restore a valid archive using Replace when local data already exists. | Preview and explicit confirmation occur first. A recoverable safety snapshot is created. Restore is atomic; on failure the original local dataset is restored with no partial replacement. |
+| AC-036 | Decisions 28–32, 97; CR-10 | Merge an archive containing new IDs, same-ID conflicts, similar names with different IDs, conflicting account periods and imported settings. | Stable IDs are matched first. Non-conflicting records import; conflicts and possible duplicates are surfaced for user review; histories are not silently overwritten or merged. Local settings win by default; imported preferences are separately reviewable. Both success and failure preserve valid relationships and all-or-nothing behaviour. |
+| AC-037 | Decision 32 | Restore an encrypted archive with correct password, incorrect password and optional recovery key. | Correct credential restores; incorrect credential does not alter local data; recovery key works only when user previously created it. No silent encryption downgrade or bypass occurs. |
+
+## H. Widgets, Apple Watch, Live Activities and privacy
+
+| ID | Traceability | Scenario / action | Expected result |
+| --- | --- | --- | --- |
+| AC-038 | Decisions 41–46, 94, 99; CR-12 | Inspect home-screen widget while iPhone is unlocked, locked and immediately after reboot before first unlock. | Widget never displays amounts or notes. A neutral placeholder is shown while locked using the validated WidgetKit Data Protection/entitlement mechanism; if protection cannot be established, fail closed. **Platform validation required.** |
+| AC-039 | Decisions 47–59, 99; CR-12 | Inspect Watch app, complication and Smart Stack in visible and privacy-redacted Always-On/locked configurations. | Watch app never displays amounts or notes; locked-state behaviour is validated and not overpromised. Complication/Smart Stack redaction follows watchOS and user Hide Sensitive Complications settings. **Platform validation required.** |
+| AC-040 | Decisions 60–77, 99; CR-01, CR-12 | Begin accounting with Live Activities enabled, then disable, manually dismiss, leave app, hit system duration limit and resume session. | At most one session activity exists. It shows only period label, status and progress; never commitment names, amounts or notes. Manual dismissal is respected for that session except the explicitly accepted re-enable behaviour. Session remains usable in app if activity is unavailable or ends at platform limit. Locked/Always-On appearance is not promised beyond iOS controls. **Platform validation required.** |
+| AC-041 | Decisions 38, 99; CR-12 | Background the app from each primary screen with optional app lock both on and off. | App switcher snapshot is replaced/obscured by an app-enforced neutral privacy screen. No commitment names, amounts or notes appear. |
+| AC-042 | Decisions 49–56 | Disconnect iPhone from Watch or make refresh unavailable, then inspect Watch data and request manual refresh. | Watch remains view-only, shows cached information with a clear potentially-out-of-date indication, and refreshes when platform conditions permit. Complication refresh is not promised to be immediate. |
+
+## I. Accessibility, interaction and resilience
+
+| ID | Traceability | Scenario / action | Expected result |
+| --- | --- | --- | --- |
+| AC-043 | PRD §3, §8; platform validation | Complete add, edit, monthly account, history and settings journeys using VoiceOver. | Controls have meaningful accessible names, roles, values and logical focus order. Status and validation feedback are announced; no essential information is conveyed by colour alone. |
+| AC-044 | PRD §3, §8; platform validation | Increase Dynamic Type to the largest supported accessibility sizes and use longer names/notes. | Primary tasks remain operable; content does not clip or become unreachable. Scrolling/reflow is provided where required. |
+| AC-045 | PRD §8; platform validation | Exercise light/dark appearance, increased contrast, Reduce Motion and system text/colour settings. | Semantic colours remain legible, states are distinguishable without colour alone, and non-essential motion respects Reduce Motion. |
+| AC-046 | Decisions 36–38 | Enable app lock and exercise immediate, one-minute and five-minute lock timings, including authentication fallback. | Lock timing matches the selected setting; system biometric/passcode flow is used; no custom app passcode is introduced. App-switcher privacy remains active even when app lock is off. |
+| AC-047 | PRD §§4, 8–10 | Force-quit, relaunch, interrupt persistence operations and run without network access. | Local commitment/account data remains available offline; saved answers and immutable history are not lost or corrupted. Network-dependent exchange rates/backup show explicit unavailable states and do not fabricate success. |
+
+## J. Product and platform release evidence
+
+Before Phase 1 sign-off, the team must attach evidence for:
+
+1. **Traceability:** every normative PRD behaviour maps to one or more acceptance scenarios; every scenario maps to a planned test or documented reason it is manual.
+2. **Decision reconciliation:** all owner decisions 1–99 are represented accurately, with no contradictory primary requirement or stale privacy/backup/currency language.
+3. **Calendar correctness:** deterministic tests cover month-end, leap-year, time-zone/DST transitions, chosen accounting-day changes, recurrence anchors and pause intervals.
+4. **Data integrity:** persistence, interruption, migration, archive Replace/Merge rollback, immutable versions and backup retention are tested.
+5. **Financial correctness:** currency metadata, provider reliability, timestamps, direct/cross-rate paths, decimal arithmetic, rounding and partial totals are independently verified.
+6. **Apple platform feasibility:** selected minimum iOS/watchOS versions and each required widget, Watch, Live Activity, notification, authentication, privacy and background capability are verified on supported OS/device combinations.
+7. **Accessibility and design:** VoiceOver, Dynamic Type, contrast, hit targets, safe areas, navigation, loading/empty/error states and Reduce Motion are reviewed against the interaction specification.
+8. **Release evidence:** test results, known limitations, unresolved risks and explicit product-owner sign-off are recorded. Passing this document alone does not authorise implementation or release.
+
+## Open questions intentionally not decided by this draft
+
+The following require product or technical resolution before they can become final pass/fail criteria:
+
+- Exact ordering when two commitments have the same selected sort value and the deterministic tie-break rule.
+- Exact similarity threshold and matching method for possible-duplicate warnings.
+- Complete recurrence/time-zone semantics for travel, DST gaps/overlaps and device time-zone changes.
+- Exact effective-date and correction behaviour for editing due dates, recurrence anchors and activation dates during an open period.
+- How an unfinished monthly-account amendment is recovered if the app is deleted/reinstalled or the archive is restored.
+- Currency provider, supported currency metadata, rate base/quote semantics, cross-rate path selection and provider outage behaviour.
+- Per-entity Merge conflict presentation and the user's resolution choices, including commitment-linked historical answers.
+- Backup background scheduling guarantees and user-visible recovery/status copy.
+- Exact supported-device/OS matrix and verified privacy mechanism for each Apple surface.
+- Widget action set, confirmation UX, item overflow/order, stale-data behaviour and action conflict handling.
+- Watch cache freshness policy and conflict resolution when iPhone data changes while disconnected.
+- Final interaction, accessibility and visual design specifications.
+
+**Approval state:** Draft only. Owner review of this matrix, technical feasibility evidence, implementation test mapping and formal Phase 1 sign-off are still required.

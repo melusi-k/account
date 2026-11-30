@@ -1,7 +1,7 @@
 # Phase 1 — Acceptance Criteria and Edge-Case Matrix
 
 **Status:** Initial product-validation draft — proposed scenarios derived from PRD-001; not yet owner-approved as a complete acceptance baseline and not yet mapped to implementation tests.
-**Source of truth:** [PRD-001](./PRD-001-commitments-and-monthly-account.md), including owner decisions 1–99.
+**Source of truth:** [PRD-001](./PRD-001-commitments-and-monthly-account.md), including owner decisions 1–100.
 **Purpose:** Turn agreed product behaviour into observable pass/fail scenarios before implementation. This document does not authorise implementation or constitute Phase 1 sign-off.
 
 ## How to use this matrix
@@ -27,7 +27,7 @@
 | ID | Traceability | Scenario / action | Expected result |
 | --- | --- | --- | --- |
 | AC-005 | PRD §4; Decisions 5, 78 | Inspect categories on first launch, then save a commitment without a name, category or type and correct the fields. | The four starter categories are household, car, groceries and financial; users can add their own categories. Invalid save is blocked, entered values are retained, and the user can correct the form without re-entering valid data. |
-| AC-006 | Decisions 9, 78, 80 | Create a once-off commitment after its due date, where that due date belongs to a historical or currently open accounting period. | Eligibility is determined by the due date's accounting period, not the creation date. Historical completion rules remain intact; no completed account is silently rewritten. |
+| AC-006 | Decisions 9, 78, 80; owner-approved backdating rule (2026-11-30) | Create a once-off commitment after its due date, testing a due date in the current open period, an earlier unanswered period, a completed period and a future period. | Eligibility is determined by the due date's accounting period, not the creation date. Save commitments whose due dates fall in the current open period, an earlier unanswered period or a future period; make them available for accounting in the period containing the due date (when that period is open/available). If the due date belongs to an already completed period, block creation and explain that the period has been completed. Never move the commitment silently into a later period, rewrite a completed account, or automatically reopen a completed account. |
 | AC-007 | Decisions 9, 78 | Create a recurring commitment with activation date different from first due date. | Both dates are stored independently; recurrence is anchored to first due date and eligibility also respects activation date. |
 | AC-008 | Decision 79 | Enter a name identical or similar to an existing commitment and choose both warning outcomes in separate runs. | A possible-duplicate warning is shown. Continue creates a distinct record; cancel creates no record. No automatic merge occurs. |
 | AC-009 | Decisions 1, 81 | Save an amount that is blank, zero, and valid non-zero for the selected currency. | Blank remains absent, zero is preserved as an explicit amount, and valid non-zero amount is stored using that currency's supported precision. Invalid precision is rejected without losing input. |

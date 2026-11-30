@@ -44,7 +44,7 @@ Answer the remaining decisions one at a time. After each answer, update PRD-001 
 
 - [x] **D15 — iCloud backup lifecycle:** When opted in, back up changed data subject to a daily limit. Retain seven daily and four weekly backup versions. On a replacement device, let the user choose an available backup during setup; never silently overwrite existing data.
 - [x] **D16 — Home-screen widget scope:** Show only commitments eligible for the current accounting period. Keep quick actions to the selected actions already agreed, such as pausing/resuming recurring commitments; full creation and editing remain in the app.
-- [x] **D17 — Live Activity re-enablement:** Turning Live Activities back on during an accounting period immediately restarts the current period's single activity with the latest status and progress, where iOS permits. Explicit re-enablement overrides a prior manual dismissal for that period.
+- [x] **D17 — Live Activity re-enablement:** Turning Live Activities back on during an active monthly-accounting session restarts that session's single activity with the latest status and progress, where iOS permits. Explicit re-enablement overrides a prior manual dismissal for that session.
 
 ### Release boundary
 
@@ -82,7 +82,7 @@ These are delivery/acceptance tasks, not questions to keep extending the decisio
 
 - **Register:** [PHASE-1-REVIEW-REGISTER.md](./PHASE-1-REVIEW-REGISTER.md)
 - **Review findings:** Recorded on 2026-11-30. The owner accepted the recommended resolution approach, including the session-based Live Activity direction.
-- **Consistency review:** In progress; CR-01–CR-12 and documentation corrections remain to be incorporated and verified.
+- **Consistency review:** In progress; CR-01's primary lifecycle correction has been applied to PRD-001. Cross-reference validation remains open, and CR-02–CR-12 plus documentation corrections remain to be incorporated and verified.
 - **Acceptance criteria and edge-case matrices:** Not started.
 - **Interaction and accessibility specification:** Not started.
 - **Platform feasibility:** Not closed; validate all platform-dependent requirements against the agreed OS support policy.

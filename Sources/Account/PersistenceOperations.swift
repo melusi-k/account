@@ -128,11 +128,23 @@ enum AccountPersistenceOperations {
                 throw PersistenceOperationError.commitmentNotFound
             }
 
+            let inProgressDescriptor = FetchDescriptor<WorkingAccountRecord>(
+                predicate: #Predicate { $0.statusRawValue == "inProgress" }
+            )
+            let inProgressAccountIDs = Set(try context.fetch(inProgressDescriptor).map(\\.id))
             let entryDescriptor = FetchDescriptor<WorkingAccountEntryRecord>(
                 predicate: #Predicate { $0.commitmentID == id }
             )
-            for entry in try context.fetch(entryDescriptor) {
+            for entry in try context.fetch(entryDescriptor)
+            where inProgressAccountIDs.contains(entry.workingAccountID) {
                 context.delete(entry)
+            }
+
+            let pauseDescriptor = FetchDescriptor<CommitmentPauseIntervalRecord>(
+                predicate: #Predicate { $0.commitmentID == id }
+            )
+            for pause in try context.fetch(pauseDescriptor) {
+                context.delete(pause)
             }
             context.delete(commitment)
         }

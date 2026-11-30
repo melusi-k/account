@@ -9,8 +9,8 @@
 
 This checklist creates a finite finish line for Phase 1 product definition. It separates owner decisions that still need an answer from implementation, design and acceptance work that can be specified after the product scope is agreed.
 
-- **Recorded:** 89 owner decisions are captured in PRD-001 section 11.
-- **Remaining:** 6 owner decisions are listed below.
+- **Recorded:** 90 owner decisions are captured in PRD-001 section 11.
+- **Remaining:** 5 owner decisions are listed below.
 - **Implementation:** Not authorised until all checklist decisions are resolved, the PRD is reviewed, and the owner explicitly signs off.
 
 Answer the remaining decisions one at a time. After each answer, update PRD-001 section 11 and mark the corresponding item here complete. If an answer exposes a genuine new product gap, add it transparently and revise the remaining count rather than hiding it.
@@ -36,7 +36,7 @@ Answer the remaining decisions one at a time. After each answer, update PRD-001 
 
 ### Onboarding, reminders and currency
 
-- [ ] **D12 — Reminder defaults and changes:** Decide whether the month-end reminder starts on or off, and how changes to reminder time or accounting day affect already scheduled notifications.
+- [x] **D12 — Reminder defaults and changes:** Default the in-app monthly reminder preference to on, without requesting iOS notification permission during onboarding. Request permission only after onboarding when the user explicitly enables reminders. The reminder remains unavailable for scheduling until permission is granted.
 - [ ] **D13 — Onboarding requirements:** Decide which setup steps are required, which can be skipped, and when the user is asked about optional features such as iCloud backup.
 - [ ] **D14 — Exchange-rate source and transparency:** Decide the acceptable exchange-rate source and what source/date information users see alongside converted totals.
 

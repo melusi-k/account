@@ -9,8 +9,8 @@
 
 This checklist creates a finite finish line for Phase 1 product definition. It separates owner decisions that still need an answer from implementation, design and acceptance work that can be specified after the product scope is agreed.
 
-- **Recorded:** 77 owner decisions are already captured in PRD-001 section 11.
-- **Remaining:** 18 owner decisions are listed below.
+- **Recorded:** 78 owner decisions are captured in PRD-001 section 11.
+- **Remaining:** 17 owner decisions are listed below.
 - **Implementation:** Not authorised until all checklist decisions are resolved, the PRD is reviewed, and the owner explicitly signs off.
 
 Answer the remaining decisions one at a time. After each answer, update PRD-001 section 11 and mark the corresponding item here complete. If an answer exposes a genuine new product gap, add it transparently and revise the remaining count rather than hiding it.
@@ -19,7 +19,7 @@ Answer the remaining decisions one at a time. After each answer, update PRD-001 
 
 ### Commitments and list
 
-- [ ] **D01 — Required fields and validation:** Which commitment fields are mandatory for once-off and recurring commitments, and what validation should apply?
+- [x] **D01 — Required fields and validation:** Require name, category and commitment type for every commitment; once-off requires a due date; recurring requires activation start date and separate first due date. Amount and note are optional. Validate required values and dates without losing entered values.
 - [ ] **D02 — Duplicate commitments:** Should account allow commitments with the same or very similar names, warn about possible duplicates, or prevent duplicates?
 - [ ] **D03 — Once-off dates and eligibility:** What date information is required for a once-off commitment, and exactly which accounting period should include it?
 - [ ] **D04 — Amount entry rules:** How should account handle zero amounts, decimal precision and currency-specific input limits?

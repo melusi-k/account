@@ -143,13 +143,14 @@ final class WorkingAccountRecord {
         self.calendarIdentity = calendarIdentity
         self.periodStartDateISO = periodStartDateISO
         self.periodEndDateISO = periodEndDateISO
-        self.periodLineageKey = Self.makePeriodLineageKey(
+        let lineageKey = Self.makePeriodLineageKey(
             calendarIdentity: calendarIdentity,
             startDateISO: periodStartDateISO,
             endDateISO: periodEndDateISO
         )
+        self.periodLineageKey = lineageKey
         self.versionNumber = versionNumber
-        self.versionKey = "\(self.periodLineageKey)|v\(versionNumber)"
+        self.versionKey = "\(lineageKey)|v\(versionNumber)"
         self.statusRawValue = statusRawValue
         self.parentSnapshotID = parentSnapshotID
         self.startedAt = startedAt
@@ -225,13 +226,14 @@ final class CompletedAccountSnapshotRecord {
         self.calendarIdentity = calendarIdentity
         self.periodStartDateISO = periodStartDateISO
         self.periodEndDateISO = periodEndDateISO
-        self.periodLineageKey = WorkingAccountRecord.makePeriodLineageKey(
+        let lineageKey = WorkingAccountRecord.makePeriodLineageKey(
             calendarIdentity: calendarIdentity,
             startDateISO: periodStartDateISO,
             endDateISO: periodEndDateISO
         )
+        self.periodLineageKey = lineageKey
         self.versionNumber = versionNumber
-        self.versionKey = "\(self.periodLineageKey)|v\(versionNumber)"
+        self.versionKey = "\(lineageKey)|v\(versionNumber)"
         self.parentSnapshotID = parentSnapshotID
         self.completedAt = completedAt
         self.sourceWorkingAccountID = sourceWorkingAccountID

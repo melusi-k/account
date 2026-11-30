@@ -10,6 +10,7 @@ enum PersistenceOperationError: Error, Equatable {
     case workingEntryNotFound
     case workingAccountNotInProgress
     case invalidPeriodRange
+    case duplicateInProgressAccounts
 }
 
 struct PauseIntervalValue: Equatable, Sendable {
@@ -126,7 +127,11 @@ enum AccountPersistenceOperations {
                     $0.periodLineageKey == lineageKey && $0.statusRawValue == "inProgress"
                 }
             )
-            if let existing = try context.fetch(workingDescriptor).first {
+            let activeWorkingAccounts = try context.fetch(workingDescriptor)
+            guard activeWorkingAccounts.count <= 1 else {
+                throw PersistenceOperationError.duplicateInProgressAccounts
+            }
+            if let existing = activeWorkingAccounts.first {
                 try reconcileEntriesInCurrentTransaction(
                     for: existing,
                     eligibleCommitmentIDs: uniqueCommitmentIDs,

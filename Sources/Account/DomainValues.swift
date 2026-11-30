@@ -42,7 +42,27 @@ struct CivilDate: Codable, Hashable, Comparable, Sendable {
     }
 
     static func < (lhs: CivilDate, rhs: CivilDate) -> Bool {
-        (lhs.year, lhs.month, lhs.day) < (rhs.year, rhs.month, rhs.day)
+        if lhs.year != rhs.year { return lhs.year < rhs.year }
+        if lhs.month != rhs.month { return lhs.month < rhs.month }
+        return lhs.day < rhs.day
+    }
+
+    private enum CodingKeys: String, CodingKey { case year, month, day }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            year: values.decode(Int.self, forKey: .year),
+            month: values.decode(Int.self, forKey: .month),
+            day: values.decode(Int.self, forKey: .day)
+        )
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(year, forKey: .year)
+        try values.encode(month, forKey: .month)
+        try values.encode(day, forKey: .day)
     }
 
     private static func daysInMonth(month: Int, year: Int) -> Int {
@@ -113,8 +133,25 @@ struct DecimalAmount: Codable, Hashable, Sendable {
         return true
     }
 
+    private enum CodingKeys: String, CodingKey { case canonicalValue, currencyCode }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            value: values.decode(String.self, forKey: .canonicalValue),
+            currencyCode: values.decode(String.self, forKey: .currencyCode)
+        )
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(canonicalValue, forKey: .canonicalValue)
+        try values.encode(currencyCode, forKey: .currencyCode)
+    }
+
     var decimalValue: Decimal {
-        Decimal(string: canonicalValue, locale: Locale(identifier: "en_US_POSIX"))!
+        // Construction and decoding both validate this representation.
+        Decimal(string: canonicalValue, locale: Locale(identifier: "en_US_POSIX")) ?? .zero
     }
 }
 

@@ -110,7 +110,7 @@ These items should be resolved in the PRD or its linked acceptance criteria befo
 | Gate | Status | Evidence required to close |
 |---|---|---|
 | PRD consistency review | In progress | Validate the incorporated CR-01–CR-12 corrections across the full PRD, complete documentation cleanup and re-review for consistency. |
-| Acceptance criteria and edge-case matrices | Not started | Traceable criteria and test cases for agreed behaviours, including boundary/failure cases. |
+| Acceptance criteria and edge-case matrices | Initial draft in progress | Traceable criteria and test cases for agreed behaviours, including boundary/failure cases; owner review, coverage completion and implementation-test mapping still required. |
 | Interaction and accessibility specification | Not started | Screen/flow/state coverage; VoiceOver, Dynamic Type, contrast, 44pt targets, light/dark and privacy-state acceptance criteria. |
 | Platform feasibility | In progress / not closed | Validate each platform-specific feature against the agreed minimum OS releases and document constraints/evidence. |
 | Owner review and formal Phase 1 sign-off | Not reached | Present corrected PRD and closed gates; obtain explicit owner sign-off. |

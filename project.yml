@@ -1,0 +1,61 @@
+name: account
+
+options:
+  bundleIdPrefix: com.melusi.account
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    GENERATE_INFOPLIST_FILE: YES
+    SWIFT_STRICT_CONCURRENCY: complete
+    CODE_SIGNING_ALLOWED: NO
+
+targets:
+  Account:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources/Account
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.melusi.account
+        PRODUCT_NAME: account
+        INFOPLIST_KEY_CFBundleDisplayName: account
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+
+  AccountTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/AccountTests
+    dependencies:
+      - target: Account
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.melusi.account.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  Account:
+    build:
+      targets:
+        Account: all
+    test:
+      targets:
+        - AccountTests

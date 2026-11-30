@@ -331,3 +331,5 @@ Also decided: the product name is **account**, lowercase.
 88. **Do not require an account for periods with no eligible commitments.** Show the user that there is nothing to account for; do not create an empty account or leave the period pending for confirmation.
 
 87. **Automatically save and resume unfinished monthly accounts.** Persist each answer immediately, resume an unfinished account where the user left off, and allow answers to be changed until completion. Completed accounts remain subject to the existing explicit-reopening and edit-history safeguards.
+
+89. **Do not require an account for periods with no eligible commitments.** When an accounting period has zero eligible commitments, show that there is nothing to account for and do not create an empty account or leave the period pending for confirmation.

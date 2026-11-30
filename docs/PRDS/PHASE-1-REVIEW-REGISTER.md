@@ -1,0 +1,123 @@
+# Phase 1 — PRD consistency review register
+
+**Repository:** `melusi-k/account`  
+**Branch:** `product/phase-1-once-off-partial-decision`  
+**Related PR:** [#3](https://github.com/melusi-k/account/pull/3)  
+**Review date:** 2026-11-30  
+**Review status:** Findings recorded; owner accepted the recommended resolution approach. CR-01's primary PRD lifecycle correction is applied; cross-reference validation and remaining corrections/gates are still open.  
+**Formal Phase 1 sign-off:** **Not granted.** The owner’s acceptance in this review approves the proposed direction, not the unfinished PRD or implementation.
+
+## 1. Owner alignment recorded
+
+The owner accepted the review recommendations and the proposed sequence for closing Phase 1. In particular, the owner accepted redesigning Live Activities so they represent an active monthly accounting session rather than attempting to persist across the entire accounting period.
+
+The owner also accepted CR-08's immutable-version approach for completed monthly accounts: reopening creates a separate working version; completed versions remain unchanged; amendment timestamps and field-level before/after values are retained; the latest completed version is authoritative; and re-completion creates a new immutable version.
+
+### Accepted Live Activity direction
+- Keep the Live Activity visible if the user leaves the app while the accounting session remains incomplete, subject to iOS's maximum eight-hour active duration. If iOS ends it at that limit, do not automatically recreate it during the same session; the user can continue accounting in the app.
+
+The current PRD behaviour must be revised as follows:
+
+- Do not automatically start a Live Activity merely because a new accounting period opens.
+- Start the single account Live Activity when the user begins the monthly accounting session, subject to iOS permission and platform availability.
+- Show the accounting period, status and factual progress count only.
+- Update it as the user records accounting answers.
+- End it when the accounting session is completed, or when the system's maximum active duration is reached.
+- Do not automatically recreate it during the same session or period after a system duration expiry.
+- Retain the in-app on/off preference and manual dismissal concept, but reconcile their detailed rules with this session-based lifecycle.
+- If the user explicitly re-enables Live Activities during an active accounting session, the revised restart behaviour must be bounded by the same platform constraints and must not imply an unlimited-duration activity.
+- Keep monthly accounting fully usable without a Live Activity.
+
+**Platform evidence:** Apple's ActivityKit documentation states that a Live Activity can be active for up to eight hours. After that it is automatically ended and removed from the Dynamic Island; it may remain on the Lock Screen for up to four additional hours. Apple's HIG recommends Live Activities for tasks/events with a defined beginning and end and durations that do not exceed eight hours. Apple also documents that scheduled starts require an alert configuration, and that starting normally requires the app to be in the foreground unless an App Intent is used.  
+References:
+- https://developer.apple.com/documentation/activitykit/displaying-live-data-with-live-activities
+- https://developer.apple.com/design/human-interface-guidelines/live-activities
+- https://developer.apple.com/documentation/ActivityKit/activity
+
+## 2. Blocking consistency findings
+
+These findings must be resolved in PRD-001 before Phase 1 can be signed off.
+
+| ID | Area | Finding | Required resolution |
+|---|---|---|---|
+| CR-01 | Live Activity lifecycle | The original period-long lifecycle exceeded ActivityKit's eight-hour active limit and conflicted with Apple's guidance for short/medium duration tasks. | **PRD correction applied:** session-based start, completion, dismissal, re-enable and leave-app/eight-hour expiry rules now replace the period-long lifecycle. The owner selected A: keep the activity visible while the session is incomplete, subject to the eight-hour limit; do not recreate it after system expiry in the same session. **Still to verify:** consistency across all related decisions/surfaces, acceptance criteria and minimum-OS platform feasibility. |
+| CR-02 | Platform minimum | Section 10 said minimum iOS 18 while decision 96 sets a latest-plus-previous-major-release policy for iOS and watchOS. | **PRD correction applied:** Section 10 now follows decision 96, with iOS and watchOS release policies applied independently. Concrete deployment targets are to be selected and recorded at implementation kickoff; feature compatibility must be validated against both supported releases before implementation. **Still to verify:** platform feasibility for each planned capability and concrete targets before implementation. |
+| CR-03 | Amount semantics | Amounts are optional, but recurring amount meaning (per occurrence vs period total) was not defined. | **Owner decision: A — per occurrence. PRD correction applied:** each recurring amount is the amount for one scheduled occurrence; a period amount sums eligible occurrences falling in the accounting period while active and not paused. Existing recurrence calendar rules apply; no proration and no inclusion of paused/skipped occurrences. Once-off amount represents the single commitment. Weekly/fortnightly commitments still receive one overall period answer. **Still to verify:** totals, currency conversion, period-boundary and partial-period examples are consistent across all surfaces and acceptance criteria. |
+| CR-04 | Accounting boundaries | The configurable accounting day lacked a fully explicit period-boundary, period-label and inclusive/exclusive date rule. | **Owner accepted:** use the last valid day of a month when the selected accounting day does not exist; the next period begins on that adjusted date, and the preceding period ends the day before. **PRD correction applied:** periods are continuous, non-overlapping half-open date ranges [start, next start); start is inclusive and next start exclusive. Day 29–31 short-month adjustments and an illustrative day-31 sequence are specified. Accounting-day changes still take effect from the next period. **Owner decision: A — explicit date-range label. PRD correction applied:** label each period by its inclusive date range using abbreviated month names (for example, “31 Jan – 27 Feb”), not only its starting or ending calendar month. **Still to verify:** boundary examples across recurrence eligibility, reminders and historical navigation. |
+| CR-05 | Reminder permission | The default-on preference did not define the affirmative action that authorises the iOS permission prompt. | **Owner accepted:** explain the reminder during onboarding and require a clear affirmative in-app confirmation before requesting iOS permission; the confirmation triggers the system prompt immediately. The default-on preference alone never triggers it. If the user does not confirm, defer the request until they explicitly enable reminders in Settings. If iOS permission is denied or unavailable, retain the in-app preference but mark reminders unavailable, explain the iOS Settings path, and do not schedule notifications until permission is granted. **PRD correction applied** to the behaviour section and Decision 90. **Still to verify:** onboarding/settings interaction, permission-denied and restricted states, and rescheduling behaviour in acceptance criteria. |
+| CR-06 | Empty periods | The empty-period rule did not explicitly govern reminders and Live Activities, or explain what happens if a commitment becomes eligible later in the period. | **Owner accepted:** if a period has no eligible commitments, do not create an account or accounting session, start a Live Activity, or send the monthly accounting reminder; show a clear empty-period message. If a commitment becomes eligible later in the same period, make accounting available then and allow the user to begin a session under the normal Live Activity rules. **PRD correction applied** to the primary behavior, reminder rule and Decisions 65, 88 and 89. **Still to verify:** eligibility changes during an open period, reminder scheduling/cancellation and empty-state acceptance criteria. |
+| CR-07 | Pause/resume data | Pause/resume behaviour was decided, but stored pause intervals, effective-date semantics and interaction with ending were not sufficiently specified. | **Owner accepted:** keep dated pause history for each recurring commitment; pause start is inclusive and resume date is the exclusive end of the paused interval (active again on the resume date); open pauses remain in effect until resumed or ended; overlapping intervals are consolidated; recurrence cadence is preserved; historical account snapshots remain unchanged. **Owner accepted:** if a commitment is ended while paused, close the open pause interval on the commitment's effective end date; the commitment remains ended and no later occurrences are eligible. **PRD correction applied.** **Still to verify:** boundary examples and acceptance criteria. **PRD correction applied** to the recurring-commitment behaviour. **Still to verify:** examples across accounting-period boundaries, end/pause interactions and acceptance criteria. |
+| CR-08 | Historical immutability | Completed accounts are described as immutable, but may be reopened and edited. | **Owner accepted:** completed accounts remain immutable versions; reopening requires explicit confirmation and creates a separate working version; each completed version is preserved; amendments record timestamps and field-level before/after values; the latest completed version is authoritative and prior versions/history remain inspectable; re-completion creates another immutable version. **PRD correction applied** to the primary behaviour and Decision 27. **Still to verify:** unfinished-amendment recovery, version ordering/display, snapshot completeness and acceptance criteria. |
+| CR-09 | Backup lifecycle | Changed-data backups, a daily limit, seven daily and four weekly versions lack precise cadence and retention promotion rules. | Define snapshot scheduling, daily limit semantics, weekly version selection, retry, retention expiry and recovery selection. |
+| CR-10 | Archive Merge | Duplicate handling is defined for commitments but not fully for monthly accounts, settings, currency preferences, snapshots and other archive records. | Define Replace/Merge conflict rules for every archived entity and preserve referential integrity/history. |
+| CR-11 | Exchange-rate completion | Fresh retrieval, 24-hour cache age and snapshots are described, but failure-at-completion, partial totals, rounding and snapshot detail are incomplete. | Define rate selection/fallback, rounding, partial-total labelling and stored provider/base-currency/pair/date metadata. |
+| CR-12 | Privacy guarantees | Locked-device placeholders are promised across widgets, complications and Live Activities without separating app-enforced protections from OS/user-controlled settings. | Specify per-surface protection mechanisms and supported guarantees; validate lock, Always-On and redaction states on supported OS versions. |
+
+## 3. Further specification gaps to close
+
+These items should be resolved in the PRD or its linked acceptance criteria before implementation. Where a product trade-off is required, bring it to the owner rather than silently choosing.
+
+### Commitments and recurrence
+- Define handling of once-off commitments created after their due date or after their due period is complete.
+- Define edits to due dates, recurrence rules and first due dates during an open accounting period, including eligibility consequences.
+- Validate pause-history examples across accounting-period boundaries, including an open pause, overlapping pauses and ending while paused.
+- Define behaviour when the first due date precedes the activation date.
+- Define effective-date semantics when ending a recurring commitment.
+- Define what happens to answers in an unfinished account when a commitment is deleted.
+- Define visibility rules for active, ended and archived commitments and the meaning of the status filter.
+
+### Monthly accounting
+- Define exact pending, in-progress, completed and no-eligible-commitments states.
+- Define period naming when the accounting day is not the first of the month.
+- Define adding an eligible commitment after an unfinished account has started.
+- Define progress-count calculation when eligibility changes.
+- Define navigation and completion order for multiple unanswered historical periods.
+- Define reopening, editing and re-completing a historical account, including the authoritative version.
+
+### Currency
+- Define converted-amount rounding and currency precision.
+- Define how incomplete totals are labelled when some amounts cannot be converted.
+- Define the effect of changing primary display currency on completed accounts.
+- Define whether snapshots are stored by currency pair and how provider base currency is handled.
+
+### Backup and export
+- Define interrupted/partial backup handling and atomicity.
+- Define archive integrity/version compatibility validation and corrupted-archive handling.
+- Define wrong-password and wrong-recovery-key behaviour.
+- Define rollback if restore fails partway through.
+- Define settings conflict resolution during Merge.
+- Define how monthly account history is handled when a user chooses an existing commitment over an imported duplicate.
+
+### Widgets and Apple Watch
+- Define item overflow and ordering for every supported widget size.
+- Define how a pause quick action obtains a pause duration; it must not silently invent one.
+- Define authentication/confirmation behaviour for widget actions.
+- Define initial Watch cache population, staleness indication and conflict resolution.
+- Define commitment status presentation on Watch before the current-period answer is recorded.
+
+## 4. Documentation corrections
+
+- Correct decision numbering and remove the duplicate no-eligible-commitments decision; retain one canonical decision for that behaviour.
+- Remove or replace the unfinished `[measure]`, `[owner]` and `[date]` placeholders in capability targets.
+- Update repository context that is stale (including the statement that the repository contains only a README).
+- Make Feed Good references optional historical rationale, not prerequisites for understanding account requirements.
+- Replace non-testable navigation wording with concrete navigation expectations.
+- Reconcile repeated requirements across sections 4, 6 and 11 so there is one authoritative statement and summaries remain consistent.
+
+## 5. Completion gates and status
+
+| Gate | Status | Evidence required to close |
+|---|---|---|
+| PRD consistency review | In progress | Resolve CR-01–CR-12 and documentation corrections; re-review full PRD. |
+| Acceptance criteria and edge-case matrices | Not started | Traceable criteria and test cases for agreed behaviours, including boundary/failure cases. |
+| Interaction and accessibility specification | Not started | Screen/flow/state coverage; VoiceOver, Dynamic Type, contrast, 44pt targets, light/dark and privacy-state acceptance criteria. |
+| Platform feasibility | In progress / not closed | Validate each platform-specific feature against the agreed minimum OS releases and document constraints/evidence. |
+| Owner review and formal Phase 1 sign-off | Not reached | Present corrected PRD and closed gates; obtain explicit owner sign-off. |
+
+## 6. Sign-off control
+
+- The owner has accepted the recommended resolution approach recorded in this register.
+- This does **not** constitute formal Phase 1 sign-off.
+- All 18 finite owner-decision groups (D01–D18) remain recorded as answered; this does not close the separate completion gates.
+- No implementation is authorised until the consistency findings are resolved, acceptance/design/platform gates are addressed, the corrected PRD is reviewed, and the owner explicitly signs off.
+- This register is the review findings record. PRD-001 remains the product requirements source of truth; accepted changes must be incorporated into PRD-001 and the checklist before final sign-off.

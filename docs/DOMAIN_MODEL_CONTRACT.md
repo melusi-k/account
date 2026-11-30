@@ -1,8 +1,8 @@
 # BL-01 — Domain model and persistence contract
 
-**Status:** Proposed contract for owner review — 30 November 2026  
+**Status:** Owner-approved BL-01 V1 contract baseline — 30 November 2026  
 **Scope:** Local-first Phase 1 commitment, working-account and immutable-history persistence  
-**Implementation status:** Contract only. No SwiftData product entities or migrations are implemented by this document.
+**Implementation status:** Five owner decisions approved on 30 November 2026. SwiftData V1 implementation and persistence tests are now authorised within BL-01; implementation and CI evidence remain pending.
 
 ## 1. Design invariants
 
@@ -255,12 +255,14 @@ Indexes/uniqueness:
 - Widgets, Live Activities, Watch and app lock (BL-10–13).
 - Unresolved travel/time-zone/DST policy; do not silently choose a product rule here.
 
-## 10. Decisions requiring owner review before schema implementation
+## 10. Owner-approved V1 decisions
 
-1. **Ended commitment storage:** retain ended commitments as source records indefinitely in Phase 1, with active-list visibility filtered by status, or introduce a separate archive/purge lifecycle? Recommendation: retain ended records; avoid hard deletion except explicit user deletion, while snapshots remain independent.
-2. **Deletion of a commitment referenced by an unfinished account:** AC-010 says delete removes it from unfinished periods. Recommendation: remove its working entry in the same transaction, retain no hidden active reference, and rely on immutable completed snapshots for history. Confirm whether any separate audit tombstone is desired.
-3. **Period lineage identity:** use a stable period key derived from calendar identity + inclusive start/end dates, while each reopened version has a distinct working/snapshot UUID. Recommendation: yes; this gives a durable link across amendments without making a calculated period a persisted empty account.
-4. **Pause provenance:** normalize overlapping pause intervals for eligibility but preserve user action history if the product needs an audit trail. Recommendation: keep normalized intervals plus append-only pause action events only if the UI exposes pause history; otherwise normalized intervals suffice for current requirements.
-5. **Decimal canonical form:** persist canonical base-10 string + ISO currency code and parse to Decimal at calculation boundaries. Recommendation: yes; avoid floating point and preserve explicit zero.
+The owner explicitly approved all five recommendations on 30 November 2026. They are binding V1 modelling decisions:
 
-These recommendations do not silently close product decisions. Confirm or revise before adding the SwiftData V1 schema and models.
+1. **Ended commitments:** retain ended commitments as source records in Phase 1. Exclude them from active-list visibility by status/effective end date. Hard deletion remains an explicit user action; completed snapshots remain independent.
+2. **Deletion during unfinished accounting:** in the same logical transaction, delete the source commitment and remove its working-account entries. Do not retain a hidden active reference or add a deletion tombstone in V1. Completed snapshots remain self-contained and unchanged.
+3. **Period lineage identity:** use a stable period-lineage key derived from the single-user primary accounting-calendar identity and the inclusive period start/end dates. Each working-account and completed-snapshot version receives its own UUID; reopening increments the version within that lineage.
+4. **Pause provenance:** normalize overlapping/touching pause intervals for eligibility and persist the normalized intervals. Do not add separate append-only pause-action events in V1 because the current UI/acceptance baseline does not require a pause-action audit history. Revisit only if the product later exposes that history.
+5. **Decimal canonical form:** persist a canonical base-10 decimal string paired with an ISO 4217 currency code. Parse to Decimal only at calculation boundaries. Preserve absent amount distinctly from explicit zero; never use binary floating point for money.
+
+No separate deletion tombstone, pause-action event stream, archive/purge lifecycle, or per-occurrence financial answer is introduced by these decisions. These decisions approve the V1 contract baseline; they do not close the explicitly listed calendar/time-zone policy or later currency-provider gates.

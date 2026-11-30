@@ -82,7 +82,7 @@ These are delivery/acceptance tasks, not questions to keep extending the decisio
 
 - **Register:** [PHASE-1-REVIEW-REGISTER.md](./PHASE-1-REVIEW-REGISTER.md)
 - **Review findings:** Recorded on 2026-11-30. The owner accepted the recommended resolution approach, including the session-based Live Activity direction.
-- **Consistency review:** In progress; CR-01's primary lifecycle correction has been applied to PRD-001. Cross-reference validation remains open, and CR-02–CR-12 plus documentation corrections remain to be incorporated and verified.
+- **Consistency review:** In progress; CR-01's primary lifecycle correction has been applied to PRD-001, including the owner's choice to keep the activity visible after leaving the app while the session is incomplete, subject to the eight-hour iOS limit, with no automatic recreation after expiry. Cross-reference validation remains open, and CR-02–CR-12 plus documentation corrections remain to be incorporated and verified.
 - **Acceptance criteria and edge-case matrices:** Not started.
 - **Interaction and accessibility specification:** Not started.
 - **Platform feasibility:** Not closed; validate all platform-dependent requirements against the agreed OS support policy.

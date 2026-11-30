@@ -1,3 +1,5 @@
+import Foundation
+import SwiftData
 import Testing
 @testable import Account
 
@@ -5,5 +7,149 @@ struct AccountAppTests {
     @Test
     func productNameIsStable() {
         #expect(AccountAppMetadata.productName == "account")
+    }
+
+    @Test
+    func civilDateValidatesLeapDaysAndOrdersCalendarDates() throws {
+        let leapDay = try CivilDate(iso8601: "2024-02-29")
+        let followingDay = try CivilDate(iso8601: "2024-03-01")
+
+        #expect(leapDay.iso8601 == "2024-02-29")
+        #expect(leapDay < followingDay)
+        #expect(throws: DomainValueError.invalidCivilDate) {
+            try CivilDate(iso8601: "2025-02-29")
+        }
+        #expect(throws: DomainValueError.invalidCivilDate) {
+            try CivilDate(iso8601: "2024-2-09")
+        }
+    }
+
+    @Test
+    func decimalAmountCanonicalizesWithoutLosingZeroOrCurrency() throws {
+        let amount = try DecimalAmount(value: "00012.3400", currencyCode: "ZAR")
+        let explicitZero = try DecimalAmount(value: "-0.00", currencyCode: "ZAR")
+        let absent: DecimalAmount? = nil
+
+        #expect(amount.canonicalValue == "12.34")
+        #expect(amount.currencyCode == "ZAR")
+        #expect(amount.decimalValue == Decimal(string: "12.34"))
+        #expect(explicitZero.canonicalValue == "0")
+        #expect(absent == nil)
+        #expect(throws: DomainValueError.invalidCurrencyCode) {
+            try DecimalAmount(value: "10", currencyCode: "zar")
+        }
+        #expect(throws: DomainValueError.invalidDecimal) {
+            try DecimalAmount(value: "1e3", currencyCode: "ZAR")
+        }
+    }
+
+    @Test
+    func schemaV1PersistsSourceAndImmutableSnapshotSeparately() throws {
+        let configuration = ModelConfiguration(isStoredInMemoryOnly: true)
+        let container = try ModelContainer(
+            for: AccountSchemaV1.self,
+            migrationPlan: AccountMigrationPlan.self,
+            configurations: configuration
+        )
+        let context = container.mainContext
+
+        let categoryID = UUID()
+        let commitmentID = UUID()
+        let workingAccountID = UUID()
+        let snapshotID = UUID()
+
+        let category = CategoryRecord(
+            id: categoryID,
+            kindRawValue: "starter",
+            canonicalKey: "household",
+            name: "Household"
+        )
+        let commitment = CommitmentRecord(
+            id: commitmentID,
+            name: "Rent",
+            categoryID: categoryID,
+            kindRawValue: CommitmentKind.onceOff.rawValue,
+            dueDateISO: "2026-11-01",
+            amountCanonical: "8500",
+            currencyCode: "ZAR"
+        )
+        let workingAccount = WorkingAccountRecord(
+            id: workingAccountID,
+            periodStartDateISO: "2026-11-01",
+            periodEndDateISO: "2026-11-30"
+        )
+        let entry = WorkingAccountEntryRecord(
+            workingAccountID: workingAccountID,
+            commitmentID: commitmentID,
+            answerRawValue: AccountAnswer.kept.rawValue,
+            note: "Paid in full"
+        )
+        let snapshot = CompletedAccountSnapshotRecord(
+            id: snapshotID,
+            periodStartDateISO: "2026-11-01",
+            periodEndDateISO: "2026-11-30",
+            versionNumber: 1,
+            sourceWorkingAccountID: workingAccountID
+        )
+        let snapshotEntry = CompletedAccountEntrySnapshotRecord(
+            snapshotID: snapshotID,
+            originalCommitmentID: commitmentID,
+            commitmentName: "Rent",
+            commitmentKindRawValue: CommitmentKind.onceOff.rawValue,
+            categoryID: categoryID,
+            categoryLabel: "Household",
+            dueDateISO: "2026-11-01",
+            eligibleOccurrenceDatesJSON: "[\\"2026-11-01\\"]",
+            amountCanonical: "8500",
+            currencyCode: "ZAR",
+            answerRawValue: AccountAnswer.kept.rawValue,
+            note: "Paid in full"
+        )
+
+        context.insert(category)
+        context.insert(commitment)
+        context.insert(workingAccount)
+        context.insert(entry)
+        context.insert(snapshot)
+        context.insert(snapshotEntry)
+        try context.save()
+
+        commitment.name = "Updated rent"
+        try context.save()
+
+        let fetchedCommitment = try #require(
+            context.fetch(FetchDescriptor<CommitmentRecord>()).first
+        )
+        let fetchedSnapshotEntry = try #require(
+            context.fetch(FetchDescriptor<CompletedAccountEntrySnapshotRecord>()).first
+        )
+        let fetchedWorkingEntry = try #require(
+            context.fetch(FetchDescriptor<WorkingAccountEntryRecord>()).first
+        )
+
+        #expect(fetchedCommitment.name == "Updated rent")
+        #expect(fetchedSnapshotEntry.commitmentName == "Rent")
+        #expect(fetchedSnapshotEntry.note == "Paid in full")
+        #expect(fetchedWorkingEntry.answerRawValue == AccountAnswer.kept.rawValue)
+        #expect(fetchedWorkingEntry.entryKey == "\(workingAccountID.uuidString)|\(commitmentID.uuidString)")
+    }
+
+    @Test
+    func periodLineageIsStableAcrossDistinctVersionIDs() throws {
+        let first = WorkingAccountRecord(
+            periodStartDateISO: "2026-11-01",
+            periodEndDateISO: "2026-11-30",
+            versionNumber: 1
+        )
+        let reopened = WorkingAccountRecord(
+            periodStartDateISO: "2026-11-01",
+            periodEndDateISO: "2026-11-30",
+            versionNumber: 2,
+            parentSnapshotID: UUID()
+        )
+
+        #expect(first.periodLineageKey == reopened.periodLineageKey)
+        #expect(first.versionKey != reopened.versionKey)
+        #expect(first.id != reopened.id)
     }
 }

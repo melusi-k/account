@@ -1,0 +1,83 @@
+# Phase 1 — Product decision checklist
+
+**Status:** In progress  
+**Source of truth:** PRD-001 — Commitments and Monthly Account  
+**Decision register:** PRD-001 section 11  
+**Last reviewed:** 2026-11-30
+
+## Purpose
+
+This checklist creates a finite finish line for Phase 1 product definition. It separates owner decisions that still need an answer from implementation, design and acceptance work that can be specified after the product scope is agreed.
+
+- **Recorded:** 77 owner decisions are already captured in PRD-001 section 11.
+- **Remaining:** 18 owner decisions are listed below.
+- **Implementation:** Not authorised until all checklist decisions are resolved, the PRD is reviewed, and the owner explicitly signs off.
+
+Answer the remaining decisions one at a time. After each answer, update PRD-001 section 11 and mark the corresponding item here complete. If an answer exposes a genuine new product gap, add it transparently and revise the remaining count rather than hiding it.
+
+## Remaining owner decisions
+
+### Commitments and list
+
+- [ ] **D01 — Required fields and validation:** Which commitment fields are mandatory for once-off and recurring commitments, and what validation should apply?
+- [ ] **D02 — Duplicate commitments:** Should account allow commitments with the same or very similar names, warn about possible duplicates, or prevent duplicates?
+- [ ] **D03 — Once-off dates and eligibility:** What date information is required for a once-off commitment, and exactly which accounting period should include it?
+- [ ] **D04 — Amount entry rules:** How should account handle zero amounts, decimal precision and currency-specific input limits?
+- [ ] **D05 — Category maintenance:** What can users do to rename or delete custom categories, and what happens to commitments assigned to a deleted category?
+- [ ] **D06 — List organisation:** What is the default grouping and ordering of active commitments, and can users change it?
+- [ ] **D07 — Findability:** Does the MVP need search and/or filters on the commitments list?
+
+### Recurrence and monthly accounting
+
+- [ ] **D08 — Calendar edge cases:** Define monthly and yearly recurrence behaviour for dates such as the 29th, 30th, 31st and 29 February.
+- [ ] **D09 — Account walkthrough order:** Define the order in which eligible commitments appear during monthly accounting and how users move through the review.
+- [ ] **D10 — In-progress account recovery:** Define save/resume behaviour when a user leaves an unfinished monthly account, including whether and how an answer can be changed before completion.
+- [ ] **D11 — Period with no eligible commitments:** Define what happens when an accounting period opens with zero eligible commitments and whether the user must complete an empty account.
+
+### Onboarding, reminders and currency
+
+- [ ] **D12 — Reminder defaults and changes:** Decide whether the month-end reminder starts on or off, and how changes to reminder time or accounting day affect already scheduled notifications.
+- [ ] **D13 — Onboarding requirements:** Decide which setup steps are required, which can be skipped, and when the user is asked about optional features such as iCloud backup.
+- [ ] **D14 — Exchange-rate source and transparency:** Decide the acceptable exchange-rate source and what source/date information users see alongside converted totals.
+
+### Backup and companion surfaces
+
+- [ ] **D15 — iCloud backup lifecycle:** Define backup timing, retention/rotation, and what happens when a user installs account on a replacement device or restores from iCloud.
+- [ ] **D16 — Home-screen widget scope:** Finalise which commitments the widget displays and the exact quick actions supported in the MVP.
+- [ ] **D17 — Live Activity re-enablement:** If a user turns Live Activities back on during an accounting period, decide whether the current period's activity starts immediately or waits until the next period.
+
+### Release boundary
+
+- [ ] **D18 — Minimum platform scope:** Set the minimum supported iOS and watchOS versions, including whether watchOS companion features require a paired supported iPhone version.
+
+## Already decided — do not reopen unless the owner asks
+
+PRD-001 section 11 already records decisions covering:
+
+- Core product principle, categories, optional amounts, primary currency default and multi-currency conversion.
+- Accounting day, monthly review cadence, kept/not kept/partly kept answers, missed periods and historical-account integrity.
+- Once-off partly-kept carry-forward; recurring frequencies, activation/due dates, eligibility, pause/resume and period-boundary behaviour.
+- Commitment editing/deletion, completed-account reopening and edit history.
+- Exchange-rate refresh and age limits, plus completion-time rate snapshots.
+- Reminder-time selection, notification-permission timing and denied-permission guidance.
+- Full encrypted/unencrypted archive export, recovery key option, Replace/Merge restore and duplicate resolution.
+- Opt-in private iCloud backup, backup failure handling and deletion guidance.
+- Optional app lock, device-passcode fallback and app-switcher privacy.
+- Single-user/single-profile MVP and no sharing.
+- Interactive home-screen widgets, selected quick actions, displayed information, lock privacy and multiple widget instances.
+- Apple Watch companion scope, view-only behaviour, current-period progress, cache/refresh, complication and Smart Stack behaviour and privacy.
+- iPhone Live Activity content, privacy, refresh, lifecycle, dismissal, automatic start, in-app control, immediate shutdown, saved preference, availability explanation, preview and iOS Settings guidance.
+
+## Separate completion gates — not additional owner decisions
+
+These are delivery/acceptance tasks, not questions to keep extending the decision count:
+
+- Complete the PRD consistency review and resolve contradictions or duplicated wording.
+- Define acceptance criteria and edge-case test matrices for all agreed behaviours.
+- Specify interaction design, accessibility, VoiceOver, Dynamic Type, colour contrast, touch targets, light/dark appearance and privacy states.
+- Validate platform-specific feasibility and document any constraints before implementation.
+- Review the complete PRD with the owner and obtain explicit Phase 1 sign-off.
+
+## Completion rule
+
+Phase 1 is complete only when D01–D18 are resolved, the separate completion gates are addressed to the owner's satisfaction, PRD-001 is internally consistent, and the owner explicitly signs off. No implementation begins before that sign-off.

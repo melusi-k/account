@@ -142,7 +142,7 @@ Free, local-first initial release. No subscription, account or network service i
 These are the core fundamentals the review of melusi-k/Feed-Good surfaced. They are the starting rules for this repo, not aspirations.
 
 **Architecture**
-- SwiftUI + SwiftData, local-first, minimum iOS 18. No backend; no third-party dependency without the owner's explicit approval.
+- SwiftUI + SwiftData, local-first. **Minimum OS support follows decision 96:** at implementation kickoff, select the latest and immediately preceding major iOS releases, and independently the latest and immediately preceding major watchOS releases. Record the resulting concrete deployment targets in the project configuration and validate every planned capability against both supported releases before implementation. The Apple Watch companion requires a paired iPhone running a supported iOS release. No backend; no third-party dependency without the owner's explicit approval.
 - XcodeGen generates the project: change `project.yml`, never edit the `.xcodeproj`.
 - Feature-folder layout (`App`, `Design`, `Features/...`, `Models`, `Services`); one primary type per file; thin views with logic in testable services, models and drafts.
 

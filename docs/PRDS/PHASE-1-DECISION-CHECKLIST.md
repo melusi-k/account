@@ -9,8 +9,8 @@
 
 This checklist creates a finite finish line for Phase 1 product definition. It separates owner decisions that still need an answer from implementation, design and acceptance work that can be specified after the product scope is agreed.
 
-- **Recorded:** 85 owner decisions are captured in PRD-001 section 11.
-- **Remaining:** 10 owner decisions are listed below.
+- **Recorded:** 86 owner decisions are captured in PRD-001 section 11.
+- **Remaining:** 9 owner decisions are listed below.
 - **Implementation:** Not authorised until all checklist decisions are resolved, the PRD is reviewed, and the owner explicitly signs off.
 
 Answer the remaining decisions one at a time. After each answer, update PRD-001 section 11 and mark the corresponding item here complete. If an answer exposes a genuine new product gap, add it transparently and revise the remaining count rather than hiding it.
@@ -30,7 +30,7 @@ Answer the remaining decisions one at a time. After each answer, update PRD-001 
 ### Recurrence and monthly accounting
 
 - [x] **D08 — Calendar edge cases:** When a scheduled day does not exist, use the last valid day of that month. A yearly 29 February commitment occurs on 28 February in non-leap years. Preserve the original recurrence anchor so adjusted dates do not shift the ongoing schedule.
-- [ ] **D09 — Account walkthrough order:** Define the order in which eligible commitments appear during monthly accounting and how users move through the review.
+- [x] **D09 — Account walkthrough order:** Present eligible commitments using the same grouping and sorting preferences selected for the commitments list.
 - [ ] **D10 — In-progress account recovery:** Define save/resume behaviour when a user leaves an unfinished monthly account, including whether and how an answer can be changed before completion.
 - [ ] **D11 — Period with no eligible commitments:** Define what happens when an accounting period opens with zero eligible commitments and whether the user must complete an empty account.
 

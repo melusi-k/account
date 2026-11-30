@@ -111,7 +111,7 @@ These items should be resolved in the PRD or its linked acceptance criteria befo
 |---|---|---|
 | PRD consistency review | In progress | Validate the incorporated CR-01–CR-12 corrections across the full PRD, complete documentation cleanup and re-review for consistency. |
 | Acceptance criteria and edge-case matrices | Initial draft created — owner review pending | 47 traceable scenarios across onboarding, commitments, recurrence, periods, accounting history, currency, backup/restore, Apple surfaces, privacy, accessibility and resilience; reconcile full PRD coverage, resolve open questions and map scenarios to implementation tests. |
-| Interaction and accessibility specification | Not started | Screen/flow/state coverage; VoiceOver, Dynamic Type, contrast, 44pt targets, light/dark and privacy-state acceptance criteria. |
+| Interaction and accessibility specification | Initial draft created — owner review pending | Screen inventory, navigation, interaction patterns, global states, VoiceOver, Dynamic Type, contrast, 44 × 44 pt targets, safe areas, privacy-state and Apple-surface constraints; final design choices and device validation remain open. |
 | Platform feasibility | In progress / not closed | Validate each platform-specific feature against the agreed minimum OS releases and document constraints/evidence. |
 | Owner review and formal Phase 1 sign-off | Not reached | Present corrected PRD and closed gates; obtain explicit owner sign-off. |
 

@@ -9,8 +9,8 @@
 
 This checklist creates a finite finish line for Phase 1 product definition. It separates owner decisions that still need an answer from implementation, design and acceptance work that can be specified after the product scope is agreed.
 
-- **Recorded:** 81 owner decisions are captured in PRD-001 section 11.
-- **Remaining:** 14 owner decisions are listed below.
+- **Recorded:** 82 owner decisions are captured in PRD-001 section 11.
+- **Remaining:** 13 owner decisions are listed below.
 - **Implementation:** Not authorised until all checklist decisions are resolved, the PRD is reviewed, and the owner explicitly signs off.
 
 Answer the remaining decisions one at a time. After each answer, update PRD-001 section 11 and mark the corresponding item here complete. If an answer exposes a genuine new product gap, add it transparently and revise the remaining count rather than hiding it.
@@ -23,7 +23,7 @@ Answer the remaining decisions one at a time. After each answer, update PRD-001 
 - [x] **D02 — Duplicate commitments:** Warn when a new commitment has the same or a very similar name as an existing one, but let the user continue or cancel. Do not block creation or automatically merge records.
 - [x] **D03 — Once-off dates and eligibility:** Require a due date; include the once-off commitment in the accounting period containing that due date, regardless of its creation date.
 - [x] **D04 — Amount entry rules:** Amounts are optional; an explicitly entered zero is valid and distinct from blank. Apply decimal precision and input limits appropriate to the selected currency.
-- [ ] **D05 — Category maintenance:** What can users do to rename or delete custom categories, and what happens to commitments assigned to a deleted category?
+- [x] **D05 — Category maintenance:** Allow custom categories to be renamed and deleted. Before deletion, require active commitments to be reassigned to another category. Preserve historical category names in completed accounts.
 - [ ] **D06 — List organisation:** What is the default grouping and ordering of active commitments, and can users change it?
 - [ ] **D07 — Findability:** Does the MVP need search and/or filters on the commitments list?
 

@@ -9,7 +9,7 @@
 
 This checklist creates a finite finish line for Phase 1 product definition. It separates owner decisions that still need an answer from implementation, design and acceptance work that can be specified after the product scope is agreed.
 
-- **Recorded:** 99 owner decisions are captured in PRD-001 section 11.
+- **Recorded:** 100 owner decisions are captured in PRD-001 section 11.
 - **Remaining:** 0 owner decisions are listed below.
 - **Implementation:** Not authorised until all checklist decisions are resolved, the PRD is reviewed, and the owner explicitly signs off.
 
@@ -94,3 +94,7 @@ The review register records findings and accepted resolution direction. PRD-001 
 ## Completion rule
 
 Phase 1 is complete only when D01–D18 are resolved, the separate completion gates are addressed to the owner's satisfaction, PRD-001 is internally consistent, and the owner explicitly signs off. No implementation begins before that sign-off.
+
+
+### Newly recorded owner decision
+- [x] **Decision 100 — Live Activity post-completion dismissal:** End the activity promptly and dismiss its Lock Screen presentation after 15 minutes; Dynamic Island presentation is removed when the activity ends. Platform/API and real-device validation remain open.

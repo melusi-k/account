@@ -9,7 +9,7 @@
 
 ## Architecture
 - SwiftUI is the presentation layer. Keep accounting rules in deterministic, independently testable domain types/services.
-- SwiftData is the planned local persistence layer. Define entities, relationships, delete rules and migrations in BL-01 before adding persisted product models.
+- SwiftData is the local persistence layer. Persisted product models live in the explicit AccountSchemaV1 schema and migration plan; follow the owner-approved BL-01 contract for stable IDs, source/history separation, deletion semantics and migrations.
 - Keep source commitments separate from immutable completed-account snapshots.
 - Use stable identifiers and explicit versioned schema/migration discipline from the first persisted model.
 - Represent money with decimal-safe values and preserve original currency/amount. Never use binary floating point for financial calculations.

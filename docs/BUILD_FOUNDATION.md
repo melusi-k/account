@@ -30,3 +30,11 @@ The workflow records the runner's macOS version, Xcode version and installed SDK
 - `review-rules`: verify patch integrity and require issue plus AC traceability in PR descriptions.
 
 A workflow definition is not evidence of a passing check. Record each result against the exact commit SHA after GitHub Actions has run. Do not add branch protection or change required-check settings without explicit authorisation.
+
+
+## Verification status
+
+- Bootstrap files are committed on `product/phase-1-once-off-partial-decision` and included in PR #5.
+- Tracking: [BL-00 #7](https://github.com/melusi-k/account/issues/7); PR references #6 and #7.
+- The initial workflow run is pending inspection. Do not treat project generation, compilation, unit tests, Thread Sanitizer or the deployment target as validated until the corresponding exact-head CI evidence is recorded.
+- The first successful CI run must supply the actual Xcode version, iOS SDK versions and simulator runtime. If the runner cannot validate the iOS 26 deployment target or latest-plus-previous support policy, adjust the runner/toolchain or document the limitation before proceeding.

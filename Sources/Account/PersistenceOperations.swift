@@ -24,6 +24,10 @@ struct PauseIntervalValue: Equatable, Sendable {
         if let endDate, endDate <= startDate {
             throw PersistenceOperationError.invalidPauseInterval
         }
+        self.init(uncheckedID: id, startDate: startDate, endDate: endDate)
+    }
+
+    fileprivate init(uncheckedID id: UUID, startDate: CivilDate, endDate: CivilDate?) {
         self.id = id
         self.startDate = startDate
         self.endDate = endDate
@@ -57,8 +61,12 @@ enum PauseIntervalNormalizer {
                 continue
             }
 
-            let overlapsOrTouches = current.endDate == nil
-                || next.startDate <= current.endDate!
+            let overlapsOrTouches: Bool
+            if let currentEnd = current.endDate {
+                overlapsOrTouches = next.startDate <= currentEnd
+            } else {
+                overlapsOrTouches = true
+            }
             guard overlapsOrTouches else {
                 result.append(next)
                 continue
@@ -72,8 +80,8 @@ enum PauseIntervalNormalizer {
                 mergedEnd = max(currentEnd, nextEnd)
             }
 
-            result[result.count - 1] = try! PauseIntervalValue(
-                id: current.id,
+            result[result.count - 1] = PauseIntervalValue(
+                uncheckedID: current.id,
                 startDate: current.startDate,
                 endDate: mergedEnd
             )

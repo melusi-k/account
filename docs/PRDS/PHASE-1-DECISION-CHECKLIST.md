@@ -56,7 +56,7 @@ PRD-001 section 11 already records decisions covering:
 
 - Core product principle, categories, optional amounts, primary currency default and multi-currency conversion.
 - Accounting day, monthly review cadence, kept/not kept/partly kept answers, missed periods and historical-account integrity.
-- Once-off partly-kept carry-forward; recurring frequencies, activation/due dates, eligibility, dated pause/resume history (inclusive pause start, exclusive resume boundary, consolidated overlaps/touching intervals, end-while-paused handling) and period-boundary behaviour.
+- Once-off partly-kept carry-forward; recurring frequencies, activation/due dates, eligibility, dated pause/resume history (inclusive pause start, exclusive resume boundary, consolidated overlapping intervals, end-while-paused handling) and period-boundary behaviour.
 - Commitment editing/deletion, completed-account reopening and edit history.
 - Exchange-rate refresh and age limits, plus completion-time rate snapshots.
 - Reminder-time selection, notification-permission timing and denied-permission guidance.

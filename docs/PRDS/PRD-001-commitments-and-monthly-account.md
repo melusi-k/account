@@ -204,7 +204,7 @@ Also decided: the product name is **account**, lowercase.
 
 21. **Primary currency defaults from the device region.** On first launch, use the currency associated with the iPhone's device region as the primary display currency. The user can change it at any time in Settings.
 
-22. **Exchange rates refresh automatically when online.** Refresh rates periodically while the app is online and attempt a fresh retrieval when the user completes a monthly account. Cached rates may be used only when they are no more than 24 hours old; older rates are not eligible for conversion. The rates and converted amounts used are snapshotted at account completion.
+22. **Exchange rates refresh automatically when online.** Refresh rates periodically while the app is online and attempt a fresh retrieval when the user completes a monthly account. A cached rate may be used only when the provider-supplied effective timestamp is no more than 24 hours old at completion; older rates are not eligible for conversion. The rates and converted amounts used are snapshotted at account completion.
 
 23. **Maximum cached exchange-rate age: 24 hours.** A cached rate is eligible for conversion only when the provider-supplied effective timestamp is no more than 24 hours old at monthly-account completion. If it is older, show the original-currency amount and exclude it from converted totals, with the applicable partial/unavailable total state and exclusion reason.
 

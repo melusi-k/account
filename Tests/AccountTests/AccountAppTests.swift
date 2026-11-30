@@ -175,7 +175,7 @@ struct AccountAppTests {
     @Test
     func deletingCommitmentRemovesWorkingEntriesButPreservesCompletedSnapshot() throws {
         let container = try ModelContainer(
-            for: AccountSchemaV1.self,
+            for: Schema(versionedSchema: AccountSchemaV1.self),
             migrationPlan: AccountMigrationPlan.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )
@@ -395,7 +395,7 @@ struct AccountAppTests {
     @Test
     func savingAnswerPersistsAnswerAndNoteTogether() throws {
         let container = try ModelContainer(
-            for: AccountSchemaV1.self,
+            for: Schema(versionedSchema: AccountSchemaV1.self),
             migrationPlan: AccountMigrationPlan.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )
@@ -427,7 +427,7 @@ struct AccountAppTests {
     @Test
     func categoryDeletionIsBlockedWhileAnActiveCommitmentReferencesIt() throws {
         let container = try ModelContainer(
-            for: AccountSchemaV1.self,
+            for: Schema(versionedSchema: AccountSchemaV1.self),
             migrationPlan: AccountMigrationPlan.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )

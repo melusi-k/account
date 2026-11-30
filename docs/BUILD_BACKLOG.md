@@ -1,8 +1,8 @@
 # account — Phase 1 Build Backlog
 
-**Status:** Proposed implementation backlog — 30 November 2026  
-**Requirements baseline:** PRD-001 and the owner-approved 62-scenario Phase 1 acceptance matrix  
-**Branch:** product/phase-1-once-off-partial-decision  
+**Status:** Proposed implementation backlog — 30 November 2026
+**Requirements baseline:** PRD-001 and the owner-approved 62-scenario Phase 1 acceptance matrix
+**Branch:** product/phase-1-once-off-partial-decision
 **Implementation status:** Not started. This document is planning only; implementation authorisation, PR merge and Phase 1 sign-off are separate decisions.
 
 ## 1. Delivery objective

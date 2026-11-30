@@ -73,7 +73,7 @@ PRD-001 section 11 already records decisions covering:
 These are delivery/acceptance tasks, not questions to keep extending the decision count:
 
 - Complete the PRD consistency review and resolve contradictions or duplicated wording.
-- **Initial draft:** [PHASE-1-ACCEPTANCE-CRITERIA.md](./PHASE-1-ACCEPTANCE-CRITERIA.md) — proposed traceable acceptance scenarios are being assembled; owner review, coverage completion and test implementation mapping remain open.
+- **Initial draft created:** [PHASE-1-ACCEPTANCE-CRITERIA.md](./PHASE-1-ACCEPTANCE-CRITERIA.md) — 47 proposed traceable scenarios; owner review, full PRD coverage, open-question resolution and test implementation mapping remain open.
 - Specify interaction design, accessibility, VoiceOver, Dynamic Type, colour contrast, touch targets, light/dark appearance and privacy states.
 - Validate platform-specific feasibility and document any constraints before implementation.
 - Review the complete PRD with the owner and obtain explicit Phase 1 sign-off.

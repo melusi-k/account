@@ -249,6 +249,150 @@ struct AccountAppTests {
 
     @MainActor
     @Test
+    func emptyPeriodsDoNotCreateAccountsAndResumeReconcilesEntries() throws {
+        let container = try ModelContainer(
+            for: Schema(versionedSchema: AccountSchemaV1.self),
+            migrationPlan: AccountMigrationPlan.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let context = container.mainContext
+        let start = try CivilDate(iso8601: "2026-11-01")
+        let end = try CivilDate(iso8601: "2026-11-30")
+
+        let emptyResult = try AccountPersistenceOperations.startOrResumeWorkingAccount(
+            periodStartDate: start,
+            periodEndDate: end,
+            eligibleCommitmentIDs: [],
+            in: context
+        )
+        #expect(emptyResult == nil)
+        #expect(try context.fetch(FetchDescriptor<WorkingAccountRecord>()).isEmpty)
+
+        let firstCommitmentID = UUID()
+        let lateCommitmentID = UUID()
+        let first = try #require(
+            AccountPersistenceOperations.startOrResumeWorkingAccount(
+                periodStartDate: start,
+                periodEndDate: end,
+                eligibleCommitmentIDs: [firstCommitmentID],
+                in: context
+            )
+        )
+        let firstEntry = try #require(
+            context.fetch(FetchDescriptor<WorkingAccountEntryRecord>())
+                .first(where: { $0.commitmentID == firstCommitmentID })
+        )
+        try AccountPersistenceOperations.saveAnswer(
+            entryID: firstEntry.id,
+            answer: .kept,
+            note: "Paid",
+            in: context
+        )
+
+        let resumed = try #require(
+            AccountPersistenceOperations.startOrResumeWorkingAccount(
+                periodStartDate: start,
+                periodEndDate: end,
+                eligibleCommitmentIDs: [firstCommitmentID, lateCommitmentID],
+                in: context
+            )
+        )
+        let entries = try context.fetch(FetchDescriptor<WorkingAccountEntryRecord>())
+        let retainedEntry = try #require(entries.first(where: { $0.commitmentID == firstCommitmentID }))
+        let lateEntry = try #require(entries.first(where: { $0.commitmentID == lateCommitmentID }))
+
+        #expect(resumed.id == first.id)
+        #expect(entries.count == 2)
+        #expect(retainedEntry.answerRawValue == AccountAnswer.kept.rawValue)
+        #expect(retainedEntry.note == "Paid")
+        #expect(lateEntry.answerRawValue == nil)
+
+        try AccountPersistenceOperations.reconcileEntries(
+            for: resumed,
+            eligibleCommitmentIDs: [lateCommitmentID],
+            in: context
+        )
+        let reconciled = try context.fetch(FetchDescriptor<WorkingAccountEntryRecord>())
+        #expect(reconciled.count == 1)
+        #expect(reconciled.first?.commitmentID == lateCommitmentID)
+    }
+
+    @MainActor
+    @Test
+    func reopeningAfterSnapshotCreatesNextVersionInSameLineage() throws {
+        let container = try ModelContainer(
+            for: Schema(versionedSchema: AccountSchemaV1.self),
+            migrationPlan: AccountMigrationPlan.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let context = container.mainContext
+        let start = try CivilDate(iso8601: "2026-11-01")
+        let end = try CivilDate(iso8601: "2026-11-30")
+        let priorSnapshotID = UUID()
+        let sourceWorkingID = UUID()
+        context.insert(CompletedAccountSnapshotRecord(
+            id: priorSnapshotID,
+            periodStartDateISO: start.iso8601,
+            periodEndDateISO: end.iso8601,
+            versionNumber: 1,
+            sourceWorkingAccountID: sourceWorkingID
+        ))
+        try context.save()
+
+        let reopened = try #require(
+            AccountPersistenceOperations.startOrResumeWorkingAccount(
+                periodStartDate: start,
+                periodEndDate: end,
+                eligibleCommitmentIDs: [UUID()],
+                in: context
+            )
+        )
+
+        #expect(reopened.versionNumber == 2)
+        #expect(reopened.parentSnapshotID == priorSnapshotID)
+        #expect(reopened.periodLineageKey == WorkingAccountRecord.makePeriodLineageKey(
+            calendarIdentity: "primary",
+            startDateISO: start.iso8601,
+            endDateISO: end.iso8601
+        ))
+    }
+
+    @MainActor
+    @Test
+    func savingAnswerCannotMutateCompletedWorkingAccount() throws {
+        let container = try ModelContainer(
+            for: Schema(versionedSchema: AccountSchemaV1.self),
+            migrationPlan: AccountMigrationPlan.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let context = container.mainContext
+        let workingID = UUID()
+        let entryID = UUID()
+        context.insert(WorkingAccountRecord(
+            id: workingID,
+            periodStartDateISO: "2026-10-01",
+            periodEndDateISO: "2026-10-31",
+            statusRawValue: "completed"
+        ))
+        context.insert(WorkingAccountEntryRecord(
+            id: entryID,
+            workingAccountID: workingID,
+            commitmentID: UUID()
+        ))
+        try context.save()
+
+        #expect(throws: PersistenceOperationError.workingAccountNotInProgress) {
+            try AccountPersistenceOperations.saveAnswer(
+                entryID: entryID,
+                answer: .notKept,
+                note: nil,
+                in: context
+            )
+        }
+    }
+
+    @MainActor
+    @Test
     func savingAnswerPersistsAnswerAndNoteTogether() throws {
         let container = try ModelContainer(
             for: AccountSchemaV1.self,

@@ -17,16 +17,16 @@
 
 | ID | Traceability | Scenario / action | Expected result |
 | --- | --- | --- | --- |
-| AC-001 | PRD §4; Decisions 90–91 | Complete onboarding with the default monthly reminder preference enabled, but do not affirm the in-app permission explanation. | The preference may remain enabled, but iOS notification permission is not requested and no notification is scheduled. User can finish onboarding and record commitments. |
-| AC-002 | PRD §4; Decision 90 | Affirmatively confirm the reminder explanation during onboarding. | The app requests iOS notification permission immediately after confirmation. Scheduling occurs only if permission is granted. |
-| AC-003 | Decision 90 | Deny notification permission, then open reminder settings. | Reminder preference remains visible; status explains that reminders are unavailable and provides the iOS Settings path. No notifications are scheduled while permission is denied. |
-| AC-004 | Decisions 34–35, 91, 93 | Decline iCloud backup during onboarding, then use core app features. | No backup is created; local use and explicit export remain available. Backup can be enabled later through an explained, affirmative opt-in. |
+| AC-001 | PRD §4; Decisions 24–25, 90–91 | During onboarding, choose a local monthly reminder time and leave the reminder explanation unconfirmed. | The selected local time is saved and can later be changed in Settings. The default-on preference may remain enabled, but iOS notification permission is not requested and no notification is scheduled. User can finish onboarding and record commitments. |
+| AC-002 | PRD §4; Decisions 24–25, 90 | Affirmatively confirm the reminder explanation during onboarding. | The app requests iOS notification permission immediately after confirmation. Scheduling occurs only if permission is granted and uses the selected local reminder time. |
+| AC-003 | Decisions 25–26, 90 | Deny notification permission, then open reminder settings. | Reminder preference remains visible; status explains that reminders are unavailable and provides the iOS Settings path. No notifications are scheduled while permission is denied; no persistent in-app reminder is substituted. |
+| AC-004 | Decisions 33–35, 91, 93 | Decline iCloud backup during onboarding, then use core app features and inspect backup/deletion guidance. | No backup is created; local use and explicit export remain available. The user is told what iCloud backup stores and that deleting the app without a usable backup/export may cause data loss. Backup can be enabled later through an explained, affirmative opt-in. |
 
 ## B. Commitment creation, validation and lifecycle
 
 | ID | Traceability | Scenario / action | Expected result |
 | --- | --- | --- | --- |
-| AC-005 | PRD §4; Decision 78 | Save a commitment without a name, category or type; then correct the fields. | Invalid save is blocked, entered values are retained, and the user can correct the form without re-entering valid data. |
+| AC-005 | PRD §4; Decisions 5, 78 | Inspect categories on first launch, then save a commitment without a name, category or type and correct the fields. | The four starter categories are household, car, groceries and financial; users can add their own categories. Invalid save is blocked, entered values are retained, and the user can correct the form without re-entering valid data. |
 | AC-006 | Decisions 9, 78, 80 | Create a once-off commitment after its due date, where that due date belongs to a historical or currently open accounting period. | Eligibility is determined by the due date's accounting period, not the creation date. Historical completion rules remain intact; no completed account is silently rewritten. |
 | AC-007 | Decisions 9, 78 | Create a recurring commitment with activation date different from first due date. | Both dates are stored independently; recurrence is anchored to first due date and eligibility also respects activation date. |
 | AC-008 | Decision 79 | Enter a name identical or similar to an existing commitment and choose both warning outcomes in separate runs. | A possible-duplicate warning is shown. Continue creates a distinct record; cancel creates no record. No automatic merge occurs. |
@@ -121,6 +121,7 @@
 | AC-058 | PRD §3, §8; interaction/accessibility specification | Inspect all primary controls and common actions on iPhone and Watch at standard and accessibility display settings. | Interactive targets meet the agreed minimum target size (44 × 44 pt where applicable) or have a documented platform-appropriate exception; hit areas do not overlap or cause accidental actions. |
 | AC-059 | PRD §8; interaction/accessibility specification | Inspect primary screens around notches, Dynamic Island, home indicator, Watch rounded display and system bars. | Content and controls respect safe areas and system chrome; scrolling content remains reachable and no critical action is obscured. |
 | AC-060 | Decisions 41–59; interaction/accessibility specification | Populate widgets, Watch lists and Smart Stack with more eligible commitments or longer names than the presentation can display. | Overflow and truncation follow a documented, consistent priority/order rule; no commitment is silently represented as accounted for or omitted from the underlying total. Exact visible-item count and overflow affordance remain a design decision. |
+| AC-061 | Decisions 39–40 | Inspect the MVP for profile switching, multiple household/business spaces, invitations, collaboration and sharing controls. | The MVP presents one private user profile, one commitment list and one monthly account per installation. No sharing, invitations, collaborative lists or shared access are available. |
 
 ## J. Product and platform release evidence
 

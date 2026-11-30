@@ -54,7 +54,7 @@ The final tab/sidebar/navigation-control choice is a visual-design decision. The
 | Home-screen Widget | Current-period eligible commitments, names/status only and selected quick actions. | Locked-device neutral placeholder must fail closed. Quick actions use authoritative data and required confirmations. Overflow and stale-state behaviour require final design. |
 | Apple Watch App | Current-period eligible commitments, account status and factual progress count. | View-only. Cached data is labelled potentially out of date; manual refresh is available. No amounts or notes. |
 | Watch Complication / Smart Stack | Compact current-period account status and progress count only. | Privacy-sensitive redaction follows watchOS/user settings. Refresh is opportunistic; do not promise immediate updates. |
-| iPhone Live Activity | Period label, account status and progress count only. | View-only, one per active session, starts when user begins accounting, ends promptly on completion, and follows ActivityKit limits/dismissal rules. No commitment names, amounts or notes. |
+| iPhone Live Activity | Period label, account status and progress count only. | View-only, one per active session, starts when user begins accounting, and ends promptly on completion. Dynamic Island presentation is removed on ending; the completed Lock Screen summary is dismissed after 15 minutes (Decision 100), subject to ActivityKit validation. No commitment names, amounts or notes. |
 
 ## 4. Global interaction patterns
 
@@ -181,3 +181,7 @@ The following remain open and must be resolved in design review before implement
 - [ ] Product owner reviews and explicitly accepts the interaction/accessibility specification.
 
 **Approval state:** Draft only. This specification does not constitute Phase 1 sign-off or authorise implementation.
+
+
+### Live Activity completion feedback
+After the user completes the monthly account, show the final status and progress briefly in the ended Lock Screen presentation for the selected 15-minute dismissal window. Do not imply the activity remains active during this period. The Dynamic Island presentation ends when the activity is ended. Validate VoiceOver announcement and presentation transitions on supported devices; do not make the user depend on the Live Activity to access the completed account.

@@ -43,6 +43,7 @@ struct AccountAppTests {
         }
     }
 
+    @MainActor
     @Test
     func schemaV1PersistsSourceAndImmutableSnapshotSeparately() throws {
         let configuration = ModelConfiguration(isStoredInMemoryOnly: true)
@@ -134,6 +135,155 @@ struct AccountAppTests {
         #expect(fetchedWorkingEntry.entryKey == "\(workingAccountID.uuidString)|\(commitmentID.uuidString)")
     }
 
+
+    @Test
+    func pauseNormalizerMergesOverlappingAndTouchingIntervals() throws {
+        let intervals = [
+            try PauseIntervalValue(
+                startDate: CivilDate(iso8601: "2026-01-01"),
+                endDate: CivilDate(iso8601: "2026-01-05")
+            ),
+            try PauseIntervalValue(
+                startDate: CivilDate(iso8601: "2026-01-05"),
+                endDate: CivilDate(iso8601: "2026-01-08")
+            ),
+            try PauseIntervalValue(
+                startDate: CivilDate(iso8601: "2026-01-10")
+            ),
+            try PauseIntervalValue(
+                startDate: CivilDate(iso8601: "2026-01-11"),
+                endDate: CivilDate(iso8601: "2026-01-12")
+            )
+        ]
+
+        let normalized = PauseIntervalNormalizer.normalize(intervals)
+
+        #expect(normalized.count == 2)
+        #expect(normalized[0].startDate.iso8601 == "2026-01-01")
+        #expect(normalized[0].endDate?.iso8601 == "2026-01-08")
+        #expect(normalized[1].startDate.iso8601 == "2026-01-10")
+        #expect(normalized[1].endDate == nil)
+        #expect(throws: PersistenceOperationError.invalidPauseInterval) {
+            try PauseIntervalValue(
+                startDate: CivilDate(iso8601: "2026-01-05"),
+                endDate: CivilDate(iso8601: "2026-01-05")
+            )
+        }
+    }
+
+    @MainActor
+    @Test
+    func deletingCommitmentRemovesWorkingEntriesButPreservesCompletedSnapshot() throws {
+        let container = try ModelContainer(
+            for: AccountSchemaV1.self,
+            migrationPlan: AccountMigrationPlan.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let context = container.mainContext
+        let categoryID = UUID()
+        let commitmentID = UUID()
+        let workingID = UUID()
+        let snapshotID = UUID()
+
+        context.insert(CategoryRecord(id: categoryID, kindRawValue: "starter", canonicalKey: "car", name: "Car"))
+        context.insert(CommitmentRecord(
+            id: commitmentID,
+            name: "Insurance",
+            categoryID: categoryID,
+            kindRawValue: CommitmentKind.onceOff.rawValue
+        ))
+        context.insert(WorkingAccountRecord(
+            id: workingID,
+            periodStartDateISO: "2026-11-01",
+            periodEndDateISO: "2026-11-30"
+        ))
+        context.insert(WorkingAccountEntryRecord(
+            workingAccountID: workingID,
+            commitmentID: commitmentID
+        ))
+        context.insert(CompletedAccountSnapshotRecord(
+            id: snapshotID,
+            periodStartDateISO: "2026-10-01",
+            periodEndDateISO: "2026-10-31",
+            versionNumber: 1,
+            sourceWorkingAccountID: UUID()
+        ))
+        context.insert(CompletedAccountEntrySnapshotRecord(
+            snapshotID: snapshotID,
+            originalCommitmentID: commitmentID,
+            commitmentName: "Insurance",
+            commitmentKindRawValue: CommitmentKind.onceOff.rawValue,
+            categoryID: categoryID,
+            categoryLabel: "Car",
+            answerRawValue: AccountAnswer.kept.rawValue
+        ))
+        try context.save()
+
+        try AccountPersistenceOperations.deleteCommitment(id: commitmentID, in: context)
+
+        #expect(try context.fetch(FetchDescriptor<CommitmentRecord>()).isEmpty)
+        #expect(try context.fetch(FetchDescriptor<WorkingAccountEntryRecord>()).isEmpty)
+        #expect(try context.fetch(FetchDescriptor<CompletedAccountSnapshotRecord>()).count == 1)
+        #expect(try context.fetch(FetchDescriptor<CompletedAccountEntrySnapshotRecord>()).first?.commitmentName == "Insurance")
+    }
+
+    @MainActor
+    @Test
+    func savingAnswerPersistsAnswerAndNoteTogether() throws {
+        let container = try ModelContainer(
+            for: AccountSchemaV1.self,
+            migrationPlan: AccountMigrationPlan.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let context = container.mainContext
+        let entryID = UUID()
+        context.insert(WorkingAccountEntryRecord(
+            id: entryID,
+            workingAccountID: UUID(),
+            commitmentID: UUID()
+        ))
+        try context.save()
+
+        let savedAt = Date(timeIntervalSince1970: 1_795_000_000)
+        try AccountPersistenceOperations.saveAnswer(
+            entryID: entryID,
+            answer: .partlyKept,
+            note: "Part paid",
+            in: context,
+            savedAt: savedAt
+        )
+
+        let entry = try #require(context.fetch(FetchDescriptor<WorkingAccountEntryRecord>()).first)
+        #expect(entry.answerRawValue == AccountAnswer.partlyKept.rawValue)
+        #expect(entry.note == "Part paid")
+        #expect(entry.lastSavedAt == savedAt)
+    }
+
+    @MainActor
+    @Test
+    func categoryDeletionIsBlockedWhileAnActiveCommitmentReferencesIt() throws {
+        let container = try ModelContainer(
+            for: AccountSchemaV1.self,
+            migrationPlan: AccountMigrationPlan.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let context = container.mainContext
+        let categoryID = UUID()
+        context.insert(CategoryRecord(id: categoryID, kindRawValue: "custom", name: "Subscriptions"))
+        context.insert(CommitmentRecord(
+            name: "Internet",
+            categoryID: categoryID,
+            kindRawValue: CommitmentKind.recurring.rawValue
+        ))
+        try context.save()
+
+        #expect(throws: PersistenceOperationError.categoryHasActiveCommitments) {
+            try AccountPersistenceOperations.deleteCategory(id: categoryID, in: context)
+        }
+        #expect(try context.fetch(FetchDescriptor<CategoryRecord>()).count == 1)
+    }
+
+    @MainActor
     @Test
     func periodLineageIsStableAcrossDistinctVersionIDs() throws {
         let first = WorkingAccountRecord(

@@ -1,7 +1,9 @@
 # Claims and Evidence
 
-**Purpose:** Make engineering and product-delivery statements independently verifiable.  
-**Applies to:** Human contributors, coding agents, review agents and automated workflows.  
+**Purpose:** Make engineering and product-delivery statements independently verifiable.
+
+**Applies to:** Human contributors, coding agents, review agents and automated workflows.
+
 **Authority:** This document supplements `AGENTS.md`, the product requirements, the acceptance matrix and the repository's Definition of Done. It does not override them.
 
 ## 1. Core rule

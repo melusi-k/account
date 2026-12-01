@@ -50,6 +50,19 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.melusi.account.tests
         GENERATE_INFOPLIST_FILE: YES
 
+  AccountUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: Tests/AccountUITests
+    dependencies:
+      - target: Account
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.melusi.account.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Account
+
 schemes:
   Account:
     build:
@@ -58,3 +71,14 @@ schemes:
     test:
       targets:
         - AccountTests
+
+  # Screenshot capture only: launches the seeded app in the simulator and records one
+  # image per screen. The build-and-test and thread-sanitizer jobs keep using the
+  # Account scheme, so unit-test CI is untouched.
+  AccountScreenshots:
+    build:
+      targets:
+        Account: all
+    test:
+      targets:
+        - AccountUITests

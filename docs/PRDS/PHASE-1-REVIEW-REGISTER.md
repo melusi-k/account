@@ -111,7 +111,7 @@ These items should be resolved in the PRD or its linked acceptance criteria befo
 | Gate | Status | Evidence required to close |
 |---|---|---|
 | PRD consistency review | In progress | Validate the incorporated CR-01–CR-12 corrections across the full PRD, complete documentation cleanup and re-review for consistency. |
-| Acceptance criteria and edge-case matrices | Initial draft created — owner review pending | 47 traceable scenarios across onboarding, commitments, recurrence, periods, accounting history, currency, backup/restore, Apple surfaces, privacy, accessibility and resilience; reconcile full PRD coverage, resolve open questions and map scenarios to implementation tests. |
+| Acceptance criteria and edge-case matrices | Approved baseline — owner-delegated review completed 2026-11-30 | 62 scenarios across onboarding, commitments, recurrence, periods, accounting history, currency, backup/restore, Apple surfaces, privacy, accessibility and resilience; reconcile full PRD coverage, resolve open questions and map scenarios to implementation tests. |
 | Interaction and accessibility specification | Initial draft created — owner review pending | Screen inventory, navigation, interaction patterns, global states, VoiceOver, Dynamic Type, contrast, 44 × 44 pt targets, safe areas, privacy-state and Apple-surface constraints; final design choices and device validation remain open. |
 | Platform feasibility | Initial Apple evidence assessment created — implementation/device validation pending | [PHASE-1-PLATFORM-FEASIBILITY.md](./PHASE-1-PLATFORM-FEASIBILITY.md) records documented capabilities and constraints; verify exact entitlements, locked-state behaviour, background scheduling and feature availability on the selected minimum OS/device matrix. Validate the 15-minute Live Activity dismissal API on supported OS/device combinations and resolve the Watch locked-state question. |
 | Owner review and formal Phase 1 sign-off | Not reached | Present corrected PRD and closed gates; obtain explicit owner sign-off. |
@@ -120,8 +120,8 @@ These items should be resolved in the PRD or its linked acceptance criteria befo
 
 - The owner has accepted the recommended resolution approach recorded in this register.
 - This does **not** constitute formal Phase 1 sign-off.
-- All 18 finite owner-decision groups (D01–D18) remain recorded as answered; this does not close the separate completion gates.
-- No implementation is authorised until the consistency findings are resolved, acceptance/design/platform gates are addressed, the corrected PRD is reviewed, and the owner explicitly signs off.
+- The 62-scenario acceptance baseline is approved under owner-delegated authority; this does not close the separate consistency, design, platform, implementation-evidence or release gates.
+- The initial iOS foundation was separately authorised and is in progress. Broader feature implementation and release approval remain subject to their own gates and explicit owner authorisation.
 - This register is the review findings record. PRD-001 remains the product requirements source of truth; accepted changes must be incorporated into PRD-001 and the checklist before final sign-off.
 
 
@@ -136,5 +136,5 @@ These items should be resolved in the PRD or its linked acceptance criteria befo
 
 - **Decision numbering:** corrected the missing Decision 100 entry in PRD-001 section 11. The PRD now contains 100 sequential, unique numbered decisions; the header and checklist count agree.
 - **Live Activity lifecycle:** aligned the 15-minute post-completion policy across the PRD primary requirement, Decision 66, Decision 100, AC-040, AC-054, interaction specification and platform assessment. AC-040 and AC-054 now test independent lifecycle paths rather than impossible sequential combinations. The acceptance open-question list now treats the product choice as settled and leaves API/device feasibility as validation.
-- **Acceptance traceability:** a scan of the 60 original scenarios found seven owner decisions without an explicit acceptance-criteria reference (Decisions 5, 24–26, 33, 39–40). Added coverage for the four starter categories, reminder-time selection and permission states, backup/deletion guidance, and the single-profile/no-sharing MVP boundary. The matrix now has 61 sequential scenarios (AC-001–AC-061).
-- **Still open:** full owner review of all 61 scenarios; completeness of detailed behavioural coverage; technical feasibility, exact OS/device targets and real-device tests; final interaction/accessibility review; and formal Phase 1 sign-off. This pass improves traceability but does not certify every requirement as fully tested.
+- **Acceptance traceability:** a scan of the 60 original scenarios found seven owner decisions without an explicit acceptance-criteria reference (Decisions 5, 24–26, 33, 39–40). Added coverage for the four starter categories, reminder-time selection and permission states, backup/deletion guidance, and the single-profile/no-sharing MVP boundary. The matrix now has 62 scenarios (AC-001–AC-062), with AC-021 split into AC-021a and AC-021b.
+- **Still open:** implementation test mapping and evidence for all 62 approved scenarios; technical feasibility, exact OS/device targets and real-device tests; final interaction/accessibility review; and formal Phase 1 sign-off. This pass improves traceability but does not certify every requirement as fully tested.

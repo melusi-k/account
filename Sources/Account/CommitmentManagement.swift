@@ -68,6 +68,9 @@ enum CommitmentManagement {
 
     /// Creates a commitment atomically. A once-off due date inside an already completed
     /// period is rejected (AC-006); possible duplicates warn but never block (AC-008).
+    /// The record and the reconciliation of unfinished accounts commit in ONE
+    /// transaction, so a failed reconciliation rolls the creation back too: the caller
+    /// can never report a failure after the commitment has already persisted.
     @discardableResult
     static func createCommitment(
         _ validated: ValidatedCommitment,
@@ -98,22 +101,23 @@ enum CommitmentManagement {
             )
             apply(validated, to: record)
             context.insert(record)
+            // A commitment that is already eligible in an open period joins that period's
+            // unfinished account as an unanswered entry (Decision 10, AC-021a case 3).
+            try reconcileInProgressAccountsInCurrentTransaction(for: record, pauses: [], in: context)
             created = record
         }
         guard let created else {
             throw CommitmentManagementError.invalidDraft
         }
-        // A commitment that is already eligible in an open period joins that period's
-        // unfinished account as an unanswered entry (Decision 10, AC-021a case 3).
-        try reconcileInProgressAccounts(forCommitmentID: created.id, in: context)
         return created
     }
 
     // MARK: Edit
 
-    /// Applies validated edits atomically, then reconciles unfinished accounts so an
-    /// edit that removes eligibility removes the working entry while answers and notes
-    /// on still-eligible entries are preserved (AC-010).
+    /// Applies validated edits and reconciles unfinished accounts in one transaction,
+    /// so an edit that removes eligibility removes the working entry while answers and
+    /// notes on still-eligible entries are preserved (AC-010), and a failed
+    /// reconciliation rolls the edit back with it.
     static func updateCommitment(
         id: UUID,
         with validated: ValidatedCommitment,
@@ -129,8 +133,12 @@ enum CommitmentManagement {
             }
         }
 
+        // Reconciliation uses the pause values in effect after the edit: converting to
+        // a once-off deletes the pause history, so its schedule sees none.
+        let pausesAfterEdit = validated.kind == .onceOff
+            ? []
+            : try storedPauseValues(for: id, in: context)
         let commitmentID = id
-        var found = false
         try context.transaction {
             let descriptor = FetchDescriptor<CommitmentRecord>(
                 predicate: #Predicate { $0.id == commitmentID }
@@ -149,10 +157,10 @@ enum CommitmentManagement {
                     context.delete(pause)
                 }
             }
-            found = true
+            // The edit and the reconciliation of unfinished accounts commit together
+            // (AC-010, AC-021a): if reconciliation fails, the edit rolls back too.
+            try reconcileInProgressAccountsInCurrentTransaction(for: record, pauses: pausesAfterEdit, in: context)
         }
-        guard found else { return }
-        try reconcileInProgressAccounts(forCommitmentID: id, in: context)
     }
 
     // MARK: End
@@ -168,8 +176,6 @@ enum CommitmentManagement {
         now: Date = .now
     ) throws {
         let commitmentID = id
-        let endISO = effectiveEndDate.iso8601
-        var found = false
         try context.transaction {
             let descriptor = FetchDescriptor<CommitmentRecord>(
                 predicate: #Predicate { $0.id == commitmentID }
@@ -177,23 +183,115 @@ enum CommitmentManagement {
             guard let record = try context.fetch(descriptor).first else {
                 throw CommitmentManagementError.commitmentNotFound
             }
-            record.effectiveEndDateISO = endISO
-            record.updatedAt = now
-
-            let pauseDescriptor = FetchDescriptor<CommitmentPauseIntervalRecord>(
-                predicate: #Predicate { $0.commitmentID == commitmentID }
+            let pauses = try applyEndInCurrentTransaction(
+                record,
+                effectiveEndDate: effectiveEndDate,
+                in: context,
+                now: now
             )
-            for pause in try context.fetch(pauseDescriptor) where pause.endDateISO == nil {
+            // Ending and the reconciliation of unfinished accounts commit together
+            // (AC-016): if reconciliation fails, the commitment stays active.
+            try reconcileInProgressAccountsInCurrentTransaction(for: record, pauses: pauses, in: context)
+        }
+    }
+
+    /// Creates the user-confirmed carry-forward replacement and ends the original in ONE
+    /// transaction (Decision 6, AC-023): both commit or neither persists, so a failure
+    /// can never leave the replacement active next to an original the user believes was
+    /// closed. Both records' reconciliations ride in the same transaction.
+    @discardableResult
+    static func carryForwardCommitment(
+        _ validated: ValidatedCommitment,
+        allowDuplicate: Bool = false,
+        endingOriginalID: UUID,
+        originalEffectiveEndDate: CivilDate,
+        accountingDay: Int,
+        in context: ModelContext,
+        now: Date = .now
+    ) throws -> CommitmentRecord {
+        try requireCategory(id: validated.categoryID, in: context)
+        if !allowDuplicate {
+            let duplicates = try activeDuplicateNames(matching: validated.name, excluding: endingOriginalID, in: context)
+            if !duplicates.isEmpty {
+                throw CommitmentManagementError.possibleDuplicate(existingNames: duplicates)
+            }
+        }
+        if validated.kind == .onceOff {
+            try requireOpenPeriod(forDueDate: validated.dueDate, accountingDay: accountingDay, in: context)
+        }
+
+        let originalID = endingOriginalID
+        var created: CommitmentRecord?
+        try context.transaction {
+            let originalDescriptor = FetchDescriptor<CommitmentRecord>(
+                predicate: #Predicate { $0.id == originalID }
+            )
+            guard let original = try context.fetch(originalDescriptor).first else {
+                throw CommitmentManagementError.commitmentNotFound
+            }
+            let record = CommitmentRecord(
+                name: validated.name,
+                categoryID: validated.categoryID,
+                kindRawValue: validated.kind.rawValue,
+                createdAt: now,
+                updatedAt: now
+            )
+            apply(validated, to: record)
+            context.insert(record)
+            let originalPauses = try applyEndInCurrentTransaction(
+                original,
+                effectiveEndDate: originalEffectiveEndDate,
+                in: context,
+                now: now
+            )
+            try reconcileInProgressAccountsInCurrentTransaction(for: record, pauses: [], in: context)
+            try reconcileInProgressAccountsInCurrentTransaction(for: original, pauses: originalPauses, in: context)
+            created = record
+        }
+        guard let created else {
+            throw CommitmentManagementError.invalidDraft
+        }
+        return created
+    }
+
+    /// Ends the record and settles its pauses inside the caller's transaction, returning
+    /// the pause values in effect after the change: an open pause closes at the end date
+    /// (AC-015); a pause starting on or after the end date can never affect eligibility
+    /// and is removed.
+    private static func applyEndInCurrentTransaction(
+        _ record: CommitmentRecord,
+        effectiveEndDate: CivilDate,
+        in context: ModelContext,
+        now: Date
+    ) throws -> [PauseIntervalValue] {
+        let endISO = effectiveEndDate.iso8601
+        record.effectiveEndDateISO = endISO
+        record.updatedAt = now
+
+        let commitmentID = record.id
+        let pauseDescriptor = FetchDescriptor<CommitmentPauseIntervalRecord>(
+            predicate: #Predicate { $0.commitmentID == commitmentID }
+        )
+        var pauses: [PauseIntervalValue] = []
+        for pause in try context.fetch(pauseDescriptor) {
+            if pause.endDateISO == nil {
                 if let start = try? CivilDate(iso8601: pause.startDateISO), start < effectiveEndDate {
                     pause.endDateISO = endISO
                 } else {
                     context.delete(pause)
+                    continue
                 }
             }
-            found = true
+            if let start = try? CivilDate(iso8601: pause.startDateISO),
+               let value = try? PauseIntervalValue(
+                   id: pause.id,
+                   startDate: start,
+                   endDate: pause.endDateISO.flatMap { try? CivilDate(iso8601: $0) }
+               ) {
+                pauses.append(value)
+            }
         }
-        guard found else { return }
-        try reconcileInProgressAccounts(forCommitmentID: id, in: context)
+        return pauses
     }
 
     // MARK: Categories
@@ -284,38 +382,49 @@ enum CommitmentManagement {
             throw CommitmentManagementError.commitmentNotFound
         }
         let pauses = try storedPauseValues(for: id, in: context)
-        let schedule = scheduleValue(for: commitment, pauses: pauses)
-
         try context.transaction {
-            let inProgressDescriptor = FetchDescriptor<WorkingAccountRecord>(
-                predicate: #Predicate { $0.statusRawValue == "inProgress" }
-            )
-            for account in try context.fetch(inProgressDescriptor) {
-                guard let start = try? CivilDate(iso8601: account.periodStartDateISO),
-                      let end = try? CivilDate(iso8601: account.periodEndDateISO),
-                      let period = try? AccountingPeriod(startDate: start, endDate: end) else {
-                    continue
-                }
-                let eligibleDates = try schedule
-                    .flatMap { try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: $0, in: period) } ?? []
+            try reconcileInProgressAccountsInCurrentTransaction(for: commitment, pauses: pauses, in: context)
+        }
+    }
 
-                let accountID = account.id
-                let entryDescriptor = FetchDescriptor<WorkingAccountEntryRecord>(
-                    predicate: #Predicate {
-                        $0.workingAccountID == accountID && $0.commitmentID == commitmentID
-                    }
-                )
-                let entries = try context.fetch(entryDescriptor)
-                if eligibleDates.isEmpty {
-                    for entry in entries {
-                        context.delete(entry)
-                    }
-                } else if entries.isEmpty {
-                    context.insert(WorkingAccountEntryRecord(
-                        workingAccountID: account.id,
-                        commitmentID: commitment.id
-                    ))
+    /// The reconciliation body, run inside the caller's transaction so a source change
+    /// and its account reconciliation always commit or roll back together. `pauses`
+    /// must be the values in effect after that change.
+    private static func reconcileInProgressAccountsInCurrentTransaction(
+        for commitment: CommitmentRecord,
+        pauses: [PauseIntervalValue],
+        in context: ModelContext
+    ) throws {
+        let commitmentID = commitment.id
+        let schedule = scheduleValue(for: commitment, pauses: pauses)
+        let inProgressDescriptor = FetchDescriptor<WorkingAccountRecord>(
+            predicate: #Predicate { $0.statusRawValue == "inProgress" }
+        )
+        for account in try context.fetch(inProgressDescriptor) {
+            guard let start = try? CivilDate(iso8601: account.periodStartDateISO),
+                  let end = try? CivilDate(iso8601: account.periodEndDateISO),
+                  let period = try? AccountingPeriod(startDate: start, endDate: end) else {
+                continue
+            }
+            let eligibleDates = try schedule
+                .flatMap { try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: $0, in: period) } ?? []
+
+            let accountID = account.id
+            let entryDescriptor = FetchDescriptor<WorkingAccountEntryRecord>(
+                predicate: #Predicate {
+                    $0.workingAccountID == accountID && $0.commitmentID == commitmentID
                 }
+            )
+            let entries = try context.fetch(entryDescriptor)
+            if eligibleDates.isEmpty {
+                for entry in entries {
+                    context.delete(entry)
+                }
+            } else if entries.isEmpty {
+                context.insert(WorkingAccountEntryRecord(
+                    workingAccountID: account.id,
+                    commitmentID: commitment.id
+                ))
             }
         }
     }

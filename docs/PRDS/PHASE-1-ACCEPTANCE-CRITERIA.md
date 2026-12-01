@@ -181,4 +181,4 @@ Resolved 2026-12-01: tie-break (Decision 104), DST (Decision 102), time zones (D
 No unresolved item above authorises silently weakening the requirement. If a platform constraint makes a requirement impossible, record the limitation and return it for an explicit product decision rather than marking the criterion passed.
 - Final interaction, accessibility and visual design specifications.
 
-**Approval state:** Draft only. Owner review of this matrix, technical feasibility evidence, implementation test mapping and formal Phase 1 sign-off are still required.
+**Approval state:** Approved as the Phase 1 acceptance baseline by owner-delegated review on 2026-11-30. This approval does not certify implementation, technical/platform feasibility, release readiness or formal Phase 1 sign-off. Test mapping and implementation evidence remain outstanding.

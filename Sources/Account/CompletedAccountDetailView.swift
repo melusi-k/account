@@ -143,8 +143,12 @@ struct CompletedAccountDetailView: View {
                 NavigationLink("Amendment history") {
                     AmendmentHistoryView(lineageKey: snapshot.periodLineageKey)
                 }
-                Button("Amend this account") {
-                    confirmingReopen = true
+                // Only the latest completed version may be amended; the store refuses
+                // older versions too, so no path can fork the version lineage.
+                if snapshot.versionNumber == latestVersion {
+                    Button("Amend this account") {
+                        confirmingReopen = true
+                    }
                 }
             }
         }

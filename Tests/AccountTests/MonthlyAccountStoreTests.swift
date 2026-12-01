@@ -292,7 +292,7 @@ struct MonthlyAccountStoreTests {
         // The original is missing, so the carry must fail. The replacement must NOT
         // persist on its own: under the old two-step flow it was created first and
         // survived the failure, leaving an active replacement the user never confirmed.
-        #expect(throws: MonthlyAccountStoreError.originalCommitmentNotFound) {
+        #expect(throws: CommitmentManagementError.commitmentNotFound) {
             try MonthlyAccountStore.carryForwardOnceOff(
                 replacement: validated,
                 endingOriginalID: UUID(),
@@ -302,6 +302,52 @@ struct MonthlyAccountStoreTests {
         }
         #expect(try context.fetch(FetchDescriptor<CommitmentRecord>()).isEmpty)
         #expect(try context.fetch(FetchDescriptor<WorkingAccountRecord>()).isEmpty)
+    }
+
+    @MainActor
+    @Test("AC-023: a failure partway through the carry transaction rolls the replacement back")
+    func carryForwardRollsBackWhenOriginalCannotClose() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let category = try category(container)
+
+        // The original is RECURRING: carry-forward is a once-off concept (Decision 6),
+        // and the once-off check runs inside the transaction, after the replacement
+        // insert. The throw therefore happens partway through, and the transaction must
+        // roll the inserted replacement back with it.
+        var recurringDraft = CommitmentDraft()
+        recurringDraft.name = "Rent"
+        recurringDraft.categoryID = category.id
+        recurringDraft.kind = .recurring
+        recurringDraft.recurringActivationDate = try date("2027-01-01")
+        recurringDraft.recurringFirstDueDate = try date("2027-01-31")
+        recurringDraft.recurringFrequency = .monthly
+        let recurringValidated = try #require(CommitmentDraftValidation.validated(recurringDraft))
+        let original = try CommitmentManagement.createCommitment(recurringValidated, accountingDay: 1, in: context)
+
+        var draft = CommitmentDraft()
+        draft.name = "Rent top-up"
+        draft.categoryID = category.id
+        draft.kind = .onceOff
+        draft.onceOffDueDate = try date("2027-02-10")
+        let validated = try #require(CommitmentDraftValidation.validated(draft))
+
+        #expect(throws: CommitmentManagementError.carryForwardRequiresOnceOffOriginal) {
+            try MonthlyAccountStore.carryForwardOnceOff(
+                replacement: validated,
+                endingOriginalID: original.id,
+                accountingDay: 1,
+                in: context
+            )
+        }
+
+        // Rollback proof: no replacement persisted, and the original is untouched.
+        let all = try context.fetch(FetchDescriptor<CommitmentRecord>())
+        #expect(all.count == 1)
+        #expect(all.first?.id == original.id)
+        #expect(all.first?.effectiveEndDateISO == nil)
+        #expect(try context.fetch(FetchDescriptor<WorkingAccountRecord>()).isEmpty)
+        #expect(try context.fetch(FetchDescriptor<WorkingAccountEntryRecord>()).isEmpty)
     }
 
     @MainActor

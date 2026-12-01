@@ -6,6 +6,7 @@ enum AccountHistoryStoreError: Error, Equatable {
     case snapshotNotFound
     case unansweredEntriesRemaining(Int)
     case accountAlreadyCompletedWithoutSnapshot
+    case notLatestCompletedVersion(latestVersion: Int)
 }
 
 /// One row of Past Accounts: a period lineage's authoritative state.
@@ -136,10 +137,13 @@ enum AccountHistoryStore {
     // MARK: Reopen
 
     /// Creates or resumes the single unfinished amendment for a completed version
-    /// (Decision 27, AC-025, contract section 2.4). Repeated taps and retries return the
-    /// same working amendment; the completed snapshot is never mutated. Working entries
-    /// are seeded from the snapshot's answers and notes so the amendment starts from the
-    /// recorded state.
+    /// (Decision 27, AC-025, contract section 2.4). Only the LATEST completed version of
+    /// a lineage may be amended: reopening an older version is refused here in the store,
+    /// so no path can fork the version lineage (a Version 1 reopen after Version 2 exists
+    /// would otherwise try to create another Version 2). Repeated taps and retries return
+    /// the same working amendment; the completed snapshot is never mutated. Working
+    /// entries are seeded from the snapshot's answers and notes so the amendment starts
+    /// from the recorded state.
     @discardableResult
     static func reopen(
         snapshotID: UUID,
@@ -151,6 +155,15 @@ enum AccountHistoryStore {
         }
         let lineageKey = snapshot.periodLineageKey
         let parentSnapshotID = snapshot.id
+
+        let key = lineageKey
+        let lineageVersions = try context.fetch(FetchDescriptor<CompletedAccountSnapshotRecord>(
+            predicate: #Predicate { $0.periodLineageKey == key }
+        ))
+        let latestVersion = lineageVersions.map(\.versionNumber).max() ?? snapshot.versionNumber
+        guard snapshot.versionNumber >= latestVersion else {
+            throw AccountHistoryStoreError.notLatestCompletedVersion(latestVersion: latestVersion)
+        }
 
         var resolvedAmendment: WorkingAccountRecord?
         try context.transaction {
@@ -305,11 +318,11 @@ enum AccountHistoryStore {
     private static func snapshotEntryValues(
         snapshotID: UUID,
         in context: ModelContext
-    ) throws -> [(commitmentID: UUID, answer: AccountAnswer, note: String?)] {
+    ) throws -> [(commitmentID: UUID, name: String, answer: AccountAnswer, note: String?)] {
         let rows = try snapshotEntries(snapshotID: snapshotID, in: context)
         return rows.compactMap { row in
             guard let answer = AccountAnswer(rawValue: row.answerRawValue) else { return nil }
-            return (row.originalCommitmentID, answer, row.note)
+            return (row.originalCommitmentID, row.commitmentName, answer, row.note)
         }
     }
 

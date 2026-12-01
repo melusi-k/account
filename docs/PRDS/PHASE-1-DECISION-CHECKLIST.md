@@ -9,7 +9,7 @@
 
 This checklist creates a finite finish line for Phase 1 product definition. It separates owner decisions that still need an answer from implementation, design and acceptance work that can be specified after the product scope is agreed.
 
-- **Recorded:** 101 owner decisions are captured in PRD-001 section 11.
+- **Recorded:** 104 owner decisions are captured in PRD-001 section 11.
 - **Remaining:** 0 owner decisions are listed below.
 - **Implementation:** Not authorised until all checklist decisions are resolved, the PRD is reviewed, and the owner explicitly signs off.
 
@@ -99,3 +99,6 @@ Phase 1 is complete only when D01–D18 are resolved, the separate completion ga
 ### Newly recorded owner decision
 - [x] **Decision 100 — Live Activity post-completion dismissal:** End the activity promptly and dismiss its Lock Screen presentation after 15 minutes; Dynamic Island presentation is removed when the activity ends. Platform/API and real-device validation remain open.
 - [x] **Decision 101 — Three-tab primary navigation:** The iPhone app's root navigation is a tab bar with three tabs: Commitments, Account and Settings. Recorded 2026-12-01; covers tab navigation only, not the proposed three-step onboarding.
+- [x] **Decision 102 — Daylight saving has no effect on dates:** Due dates, recurrence occurrences and accounting-period boundaries are civil calendar dates with no time of day, so a clock change never moves them. No separate daylight-saving rule is needed; deterministic tests stay as a regression check. Recorded 2026-12-01.
+- [x] **Decision 103 — Same calendar date across time zones:** A due date or accounting period keeps its calendar date when the device time zone changes. Only "today" (which period is current) follows the device's time zone. Recorded 2026-12-01.
+- [x] **Decision 104 — Tie-break for sorted lists:** Items with equal values for the selected sort key are ordered by name A to Z ignoring case, then oldest-added first, in the Commitments list and the monthly walkthrough. Recorded 2026-12-01.

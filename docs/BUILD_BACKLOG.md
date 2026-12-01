@@ -11,6 +11,8 @@ Deliver a local-first iPhone app that lets one person record once-off and recurr
 
 **Product principle:** Accountability without judgement.
 
+> **Staged roadmap:** See [docs/ENHANCEMENT_BACKLOG.md](./ENHANCEMENT_BACKLOG.md) for the concise five-stage delivery plan and linked GitHub issues (#16–#20). The stage issues group the existing BL work packages; they do not replace their detailed scope or acceptance criteria.
+
 ## 2. Backlog rules
 
 1. Implement the core commitment-to-account journey before optional Apple surfaces and advanced recovery features.

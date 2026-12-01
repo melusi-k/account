@@ -1,6 +1,6 @@
 # BL-05 — Past Accounts and amendment wireframe refinements
 
-**Status:** Required low-fidelity design refinements — 1 December 2026  
+**Status:** Required low-fidelity design refinements — 1 December 2026
 **Purpose:** Translate the approved history/amendment interaction contract into explicit screen-level changes. This is a design specification, not implementation authorisation.
 
 **Traceability:** PRD-001 history/version behaviour; AC-010, AC-022–AC-026 and applicable AC-047–AC-048; `docs/BL-05-HISTORY-AND-AMENDMENT-FLOW.md`; BL-05 #12.

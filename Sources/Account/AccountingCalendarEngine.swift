@@ -58,7 +58,13 @@ enum AccountingCalendarEngine {
         let newAnchor = candidate < nextStart
             ? boundary(year: nextStart.year, month: nextStart.month, day: accountingDay, monthOffset: 1)
             : candidate
-        let end = addDays(newAnchor, -1)
+        // If the new anchor lands exactly on the next start, this is already a
+        // regular period and must run through the day before the following anchor.
+        // Otherwise this is the one-off bridge period ending immediately before it.
+        let endBoundary = newAnchor == nextStart
+            ? boundary(year: newAnchor.year, month: newAnchor.month, day: accountingDay, monthOffset: 1)
+            : newAnchor
+        let end = addDays(endBoundary, -1)
         return try AccountingPeriod(startDate: nextStart, endDate: end)
     }
 

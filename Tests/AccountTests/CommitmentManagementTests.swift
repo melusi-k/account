@@ -127,13 +127,14 @@ struct CommitmentManagementTests {
         #expect(try context.fetch(FetchDescriptor<CommitmentRecord>()).isEmpty)
 
         // An earlier unanswered period and a future period both allow creation.
+        // Distinct names keep AC-008's duplicate rule out of this AC-006 scenario.
         _ = try CommitmentManagement.createCommitment(
-            onceOffDraft(categoryID: category.id, due: "2026-10-15"),
+            onceOffDraft(name: "October rates", categoryID: category.id, due: "2026-10-15"),
             accountingDay: 1,
             in: context
         )
         _ = try CommitmentManagement.createCommitment(
-            onceOffDraft(categoryID: category.id, due: "2027-03-15"),
+            onceOffDraft(name: "March licence", categoryID: category.id, due: "2027-03-15"),
             accountingDay: 1,
             in: context
         )

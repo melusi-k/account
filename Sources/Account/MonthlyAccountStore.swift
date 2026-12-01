@@ -173,6 +173,10 @@ enum MonthlyAccountStore {
         for entry in entries {
             let liveCommitment = commitmentsByID[entry.commitmentID]
             if isAmendment, let frozen = frozenByCommitment[entry.commitmentID] {
+                // Every displayed detail is frozen, including the ended state recorded
+                // at completion: ending or deleting the source commitment afterwards
+                // changes nothing here. Only createdAt, which the snapshot does not
+                // record, still resolves live.
                 mapped.append(WalkthroughEntry(
                     id: entry.id,
                     commitmentID: entry.commitmentID,
@@ -185,7 +189,7 @@ enum MonthlyAccountStore {
                     eligibleOccurrenceDates: frozenOccurrenceDates(frozen.eligibleOccurrenceDatesJSON),
                     amountCanonical: frozen.amountCanonical,
                     currencyCode: frozen.currencyCode,
-                    isEnded: liveCommitment?.isEnded ?? true,
+                    isEnded: frozen.sourceWasEndedAtCompletion,
                     answer: entry.answerRawValue.flatMap { AccountAnswer(rawValue: $0) },
                     note: entry.note,
                     lastSavedAt: entry.lastSavedAt
@@ -297,12 +301,10 @@ enum MonthlyAccountStore {
         in context: ModelContext,
         now: Date = .now
     ) throws -> CommitmentRecord {
-        let dueDate = try requireDueDate(commitmentID: endingOriginalID, in: context)
-        return try CommitmentManagement.carryForwardCommitment(
+        try CommitmentManagement.carryForwardCommitment(
             replacement,
             allowDuplicate: true,
             endingOriginalID: endingOriginalID,
-            originalEffectiveEndDate: dueDate,
             accountingDay: accountingDay,
             in: context,
             now: now

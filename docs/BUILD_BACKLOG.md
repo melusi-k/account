@@ -1,7 +1,7 @@
 # account — Phase 1 Build Backlog
 
 **Status:** Active delivery backlog and evidence record — reconciled 1 December 2026
-**Requirements baseline:** PRD-001 and the owner-approved 62-scenario Phase 1 acceptance matrix
+**Requirements baseline:** PRD-001 and the owner-approved 62-scenario Phase 1 acceptance matrix; criterion-level results are recorded in [docs/PHASE-1-ACCEPTANCE-EVIDENCE.md](./PHASE-1-ACCEPTANCE-EVIDENCE.md)
 **Active delivery:** PR #5 merged to main; feature work is present in BL-02–BL-05. PR #21 is open for history transaction-context isolation.
 **Implementation status:** The iOS foundation, calendar/eligibility, commitment management, monthly account and history/amendment code are present, with focused tests. This is not proof that every acceptance scenario passes. Exact-head CI, criterion-level mapping, interruption/relaunch coverage and real-device acceptance remain separate evidence gates. No Phase 1 sign-off or release approval is implied.
 
@@ -223,7 +223,7 @@ These gates affect their respective work packages. They do not block BL-00 throu
 | BL-12 Live Activities | Conditional / gated |
 | BL-13 Apple Watch companion | Conditional / gated |
 
-**Next action:** validate the initial BL-02 calendar/eligibility implementation on the exact PR head and expand its AC-006–AC-019 / AC-021a–AC-021b matrix. BL-01's exact-head build, 12 simulator tests, Thread Sanitizer and review rules passed on 594e5b02d2a48862c47382e368fba772b0a6e0a0; failure-recovery and relationship/uniqueness integrity coverage remain. IPA packaging is a separate signing/export gate and is not part of simulator CI. No PR merge or Phase 1 sign-off is implied.
+**Next action (Stage 1 / Issue #16):** obtain exact-head CI for [PR #21](https://github.com/melusi-k/account/pull/21), resolve any failures, then expand the persistence/history failure, interruption, idempotency and relaunch evidence. In parallel, map existing BL-02–BL-05 tests to the 62 scenario rows in the evidence tracker and identify gaps. BL-01's exact-head build, 12 simulator tests, Thread Sanitizer and review rules passed on 594e5b02d2a48862c47382e368fba772b0a6e0a0; failure-recovery and relationship/uniqueness integrity coverage remain. IPA packaging is a separate signing/export gate and is not part of simulator CI. No PR merge or Phase 1 sign-off is implied.
 
 ## 10. BL-05 design review update — 1 December 2026
 

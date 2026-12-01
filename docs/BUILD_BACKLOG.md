@@ -208,7 +208,7 @@ These gates affect their respective work packages. They do not block BL-00 throu
 | --- | --- |
 | BL-00 Build foundation and discovery | Complete — XcodeGen project generation, simulator selection, hosted build/test and CI review rules verified on macOS/Linux runners |
 | BL-01 Domain model and persistence contract | Owner-approved V1 contract; SwiftData V1 schema and initial persistence tests implemented; exact-head build, 12 simulator tests, Thread Sanitizer and review rules passed; failure-recovery and integrity coverage remain |
-| BL-02 Calendar and eligibility engine | Not started |
+| BL-02 Calendar and eligibility engine | In progress — initial pure Gregorian period/recurrence/eligibility engine and focused tests added; exact-head CI and full acceptance matrix pending |
 | BL-03 Commitment creation and list | Not started |
 | BL-04 Monthly account walkthrough | Not started |
 | BL-05 Completion and immutable history | Not started |
@@ -221,4 +221,4 @@ These gates affect their respective work packages. They do not block BL-00 throu
 | BL-12 Live Activities | Conditional / gated |
 | BL-13 Apple Watch companion | Conditional / gated |
 
-**Next action:** complete BL-01 failure-recovery/rollback and relationship/uniqueness integrity coverage. Exact-head CI is green on 594e5b02d2a48862d9109ca34a3a360c12c501ec (12 simulator tests; build, Thread Sanitizer and review rules passed). A schema upgrade test becomes actionable when a prior schema version exists. BL-02 follows with deterministic calendar/eligibility logic. No PR merge or Phase 1 sign-off is implied.
+**Next action:** validate the initial BL-02 calendar/eligibility implementation on the exact PR head and expand its AC-006–AC-019 / AC-021a–AC-021b matrix. BL-01's exact-head build, 12 simulator tests, Thread Sanitizer and review rules passed on 594e5b02d2a48862c47382e368fba772b0a6e0a0; failure-recovery and relationship/uniqueness integrity coverage remain. IPA packaging is a separate signing/export gate and is not part of simulator CI. No PR merge or Phase 1 sign-off is implied.

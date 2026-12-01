@@ -25,7 +25,7 @@ struct AmendmentHistoryView: View {
                     let changes = (try? AccountHistoryEngine.decodeFieldChanges(event.fieldChangesJSON)) ?? []
                     ForEach(changes, id: \.fieldKey) { change in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(change.fieldLabel)
+                            Text("\(change.commitmentName) · \(change.fieldLabel)")
                                 .font(.subheadline)
                             Text("\(change.before ?? "None") → \(change.after ?? "None")")
                                 .font(.footnote)

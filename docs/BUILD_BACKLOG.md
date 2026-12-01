@@ -211,7 +211,7 @@ These gates affect their respective work packages. They do not block BL-00 throu
 | BL-02 Calendar and eligibility engine | In progress — initial pure Gregorian period/recurrence/eligibility engine and focused tests added; exact-head CI and full acceptance matrix pending |
 | BL-03 Commitment creation and list | Not started |
 | BL-04 Monthly account walkthrough | Not started |
-| BL-05 Completion and immutable history | Not started |
+| BL-05 Completion and immutable history | Design reviewed and accepted against the seven amendment-state panels; implementation not started and remains separately gated |
 | BL-06 Onboarding, settings and reminders | Not started |
 | BL-07 Accessibility and interaction quality | Not started |
 | BL-08 Currency conversion | Conditional / gated |
@@ -232,5 +232,6 @@ These gates affect their respective work packages. They do not block BL-00 throu
 - Linked the interaction contract from the wireframe README. The existing low-fidelity image has not been redrawn; the contract supplements it and records the required screen-state refinements.
 - Added [docs/BL-05-WIREFRAME-REFINEMENTS.md](./BL-05-WIREFRAME-REFINEMENTS.md) with explicit panel-level requirements for the Past Accounts list, read-only completed detail, reopen confirmation, amendment-in-progress state, field-level history, successful completion and recoverable failure.
 - The screen specification explicitly separates latest completed authority from one unfinished amendment, requires resume/idempotency, blocks completion with unanswered items and preserves the prior authoritative snapshot after failure. Amount/other fields appear in event history only where they are part of the amendable account snapshot.
-- Updated the wireframe README to link both BL-05 contracts. The existing PNG has **not** been redrawn; the new screen specification is a redraw brief, not evidence of visual completion.
-- BL-05 remains **design refinement / not implementation-ready** until a revised wireframe image visibly covers these states and is reviewed. Implementation remains subject to explicit owner authorisation.
+- Updated the wireframe README to link both BL-05 contracts and the revision image. Reviewed the committed revision `phase-1-wireframes-5-amendment-states.png` (blob `2724ebb72dd907c01ec2804b1bddfd16db5b61f9`) against all seven required states. Panel 5.5a now correctly reads **Amendment Version 3 · Changes from Version 2**.
+- **Design review accepted.** The revision visibly covers the Past Accounts split, read-only completed detail, reopen confirmation, working amendment, field-level history, successful completion and failure/interruption recovery. This is design acceptance only; implementation and its atomicity/recovery tests remain outstanding.
+- BL-05 implementation remains gated by BL-01–BL-04 dependencies and explicit owner build authorisation. PR merge and Phase 1 sign-off remain separate.

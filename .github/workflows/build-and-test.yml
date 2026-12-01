@@ -158,6 +158,9 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Generate iOS app icon
+        run: bash scripts/generate-app-icon.sh
+
       - name: Install XcodeGen
         run: brew install xcodegen
 

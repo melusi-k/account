@@ -222,8 +222,9 @@ struct MonthlyAccountStoreTests {
 
         try MonthlyAccountStore.closeOnceOff(commitmentID: commitment.id, in: context)
 
+        let commitmentID = commitment.id
         let record = try #require(context.fetch(FetchDescriptor<CommitmentRecord>(
-            predicate: #Predicate { $0.id == commitment.id }
+            predicate: #Predicate { $0.id == commitmentID }
         )).first)
         #expect(record.effectiveEndDateISO == "2027-01-20")
 

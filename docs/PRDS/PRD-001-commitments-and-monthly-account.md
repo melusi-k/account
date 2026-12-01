@@ -1,6 +1,6 @@
 # PRD-001 — Commitments and Monthly Account
 
-**Status:** Draft for product review — 100 owner decisions recorded through 2026-11-30; consistency, acceptance, interaction/accessibility and platform-feasibility gates remain open; implementation not authorised
+**Status:** Draft for product review — 101 owner decisions recorded through 2026-12-01; consistency, acceptance, interaction/accessibility and platform-feasibility gates remain open; implementation not authorised
 **Product name:** account (lowercase; decided by the owner 2026-11-29)
 **Release:** Initial release / MVP
 **Primary surface:** Commitments list, Add Commitment, Monthly Account
@@ -160,7 +160,7 @@ These are the core fundamentals the review of melusi-k/Feed-Good surfaced. They 
 - Honest derived data only; useful empty states; no guilt mechanics.
 - AGENTS.md at repo root encoding the ground truth (deployment target, SwiftData rules, concurrency and accessibility review gates) so agent-built changes land clean the first time.
 
-## 11. Decisions (owner, recorded through 2026-11-30)
+## 11. Decisions (owner, recorded through 2026-12-01)
 
 The initial five open questions from the first draft were put to the owner one at a time and resolved. Further decisions were recorded during Phase 1.
 

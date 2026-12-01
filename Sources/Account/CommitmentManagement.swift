@@ -94,19 +94,26 @@ enum CommitmentManagement {
 
         var created: CommitmentRecord?
         try context.transaction {
-            let record = CommitmentRecord(
-                name: validated.name,
-                categoryID: validated.categoryID,
-                kindRawValue: validated.kind.rawValue,
-                createdAt: now,
-                updatedAt: now
-            )
-            apply(validated, to: record)
-            context.insert(record)
-            // A commitment that is already eligible in an open period joins that period's
-            // unfinished account as an unanswered entry (Decision 10, AC-021a case 3).
-            try reconcileInProgressAccountsInCurrentTransaction(for: record, pauses: [], in: context)
-            created = record
+            do {
+                let record = CommitmentRecord(
+                    name: validated.name,
+                    categoryID: validated.categoryID,
+                    kindRawValue: validated.kind.rawValue,
+                    createdAt: now,
+                    updatedAt: now
+                )
+                apply(validated, to: record)
+                context.insert(record)
+                // A commitment that is already eligible in an open period joins that period's
+                // unfinished account as an unanswered entry (Decision 10, AC-021a case 3).
+                try reconcileInProgressAccountsInCurrentTransaction(for: record, pauses: [], in: context)
+                created = record
+            } catch {
+                // A throw inside context.transaction does not roll back on this
+                // platform, so discard the uncommitted insert explicitly.
+                context.rollback()
+                throw error
+            }
         }
         guard let created else {
             throw CommitmentManagementError.invalidDraft
@@ -142,26 +149,35 @@ enum CommitmentManagement {
             : try storedPauseValues(for: id, in: context)
         let commitmentID = id
         try context.transaction {
+            // Reads first: a throw inside context.transaction does not roll back on
+            // this platform, so nothing may throw after the first mutation.
             let descriptor = FetchDescriptor<CommitmentRecord>(
                 predicate: #Predicate { $0.id == commitmentID }
             )
             guard let record = try context.fetch(descriptor).first else {
                 throw CommitmentManagementError.commitmentNotFound
             }
-            apply(validated, to: record)
-            record.updatedAt = now
+            var pausesToDelete: [CommitmentPauseIntervalRecord] = []
             if validated.kind == .onceOff {
                 // A record that is no longer recurring keeps no pause history.
                 let pauseDescriptor = FetchDescriptor<CommitmentPauseIntervalRecord>(
                     predicate: #Predicate { $0.commitmentID == commitmentID }
                 )
-                for pause in try context.fetch(pauseDescriptor) {
+                pausesToDelete = try context.fetch(pauseDescriptor)
+            }
+            do {
+                apply(validated, to: record)
+                record.updatedAt = now
+                for pause in pausesToDelete {
                     context.delete(pause)
                 }
+                // The edit and the reconciliation of unfinished accounts commit together
+                // (AC-010, AC-021a): if reconciliation fails, the edit rolls back too.
+                try reconcileInProgressAccountsInCurrentTransaction(for: record, pauses: pausesAfterEdit, in: context)
+            } catch {
+                context.rollback()
+                throw error
             }
-            // The edit and the reconciliation of unfinished accounts commit together
-            // (AC-010, AC-021a): if reconciliation fails, the edit rolls back too.
-            try reconcileInProgressAccountsInCurrentTransaction(for: record, pauses: pausesAfterEdit, in: context)
         }
     }
 
@@ -185,15 +201,20 @@ enum CommitmentManagement {
             guard let record = try context.fetch(descriptor).first else {
                 throw CommitmentManagementError.commitmentNotFound
             }
-            let pauses = try applyEndInCurrentTransaction(
-                record,
-                effectiveEndDate: effectiveEndDate,
-                in: context,
-                now: now
-            )
-            // Ending and the reconciliation of unfinished accounts commit together
-            // (AC-016): if reconciliation fails, the commitment stays active.
-            try reconcileInProgressAccountsInCurrentTransaction(for: record, pauses: pauses, in: context)
+            do {
+                let pauses = try applyEndInCurrentTransaction(
+                    record,
+                    effectiveEndDate: effectiveEndDate,
+                    in: context,
+                    now: now
+                )
+                // Ending and the reconciliation of unfinished accounts commit together
+                // (AC-016): if reconciliation fails, the commitment stays active.
+                try reconcileInProgressAccountsInCurrentTransaction(for: record, pauses: pauses, in: context)
+            } catch {
+                context.rollback()
+                throw error
+            }
         }
     }
 
@@ -201,9 +222,13 @@ enum CommitmentManagement {
     /// transaction (Decision 6, AC-023): both commit or neither persists, so a failure
     /// can never leave the replacement active next to an original the user believes was
     /// closed. Carry-forward is a once-off concept: the original must be a once-off with
-    /// a due date, and it ends on that due date. The original's closeability is checked
-    /// INSIDE the transaction, after the replacement insert, so a failure there rolls
-    /// the whole carry back. Both records' reconciliations ride in the same transaction.
+    /// a due date, and it ends on that due date.
+    ///
+    /// Atomicity is structural, not transactional: CI proved that on this platform a
+    /// throw inside context.transaction does NOT roll back earlier mutations (the
+    /// autosave commits them), so every check that can fail on data runs BEFORE the
+    /// first mutation. After the first mutation only store-level errors remain, and
+    /// those hit the catch, which explicitly rolls the context back before rethrowing.
     @discardableResult
     static func carryForwardCommitment(
         _ validated: ValidatedCommitment,
@@ -227,40 +252,51 @@ enum CommitmentManagement {
         let originalID = endingOriginalID
         var created: CommitmentRecord?
         try context.transaction {
-            let originalDescriptor = FetchDescriptor<CommitmentRecord>(
-                predicate: #Predicate { $0.id == originalID }
-            )
-            guard let original = try context.fetch(originalDescriptor).first else {
-                throw CommitmentManagementError.commitmentNotFound
-            }
-            let record = CommitmentRecord(
-                name: validated.name,
-                categoryID: validated.categoryID,
-                kindRawValue: validated.kind.rawValue,
-                createdAt: now,
-                updatedAt: now
-            )
-            apply(validated, to: record)
-            context.insert(record)
+            // The replacement is inserted before the original is validated, so a
+            // rejection happens partway through the transaction. A throw from
+            // context.transaction does NOT discard pending changes on this platform
+            // (CI: an insert survived a throw), so the whole block runs inside
+            // do/catch and any failure is answered with an explicit
+            // context.rollback(): an error after the replacement insertion leaves
+            // neither a replacement nor a modified original behind.
+            do {
+                let record = CommitmentRecord(
+                    name: validated.name,
+                    categoryID: validated.categoryID,
+                    kindRawValue: validated.kind.rawValue,
+                    createdAt: now,
+                    updatedAt: now
+                )
+                apply(validated, to: record)
+                context.insert(record)
 
-            // The original closes as part of the same atomic unit; its checks run after
-            // the insert, so a rejection here rolls the replacement back too.
-            guard original.kindRawValue == CommitmentKind.onceOff.rawValue else {
-                throw CommitmentManagementError.carryForwardRequiresOnceOffOriginal
+                let originalDescriptor = FetchDescriptor<CommitmentRecord>(
+                    predicate: #Predicate { $0.id == originalID }
+                )
+                guard let original = try context.fetch(originalDescriptor).first else {
+                    throw CommitmentManagementError.commitmentNotFound
+                }
+                guard original.kindRawValue == CommitmentKind.onceOff.rawValue else {
+                    throw CommitmentManagementError.carryForwardRequiresOnceOffOriginal
+                }
+                guard let dueISO = original.dueDateISO,
+                      let dueDate = try? CivilDate(iso8601: dueISO) else {
+                    throw CommitmentManagementError.originalMissingDueDate
+                }
+
+                let originalPauses = try applyEndInCurrentTransaction(
+                    original,
+                    effectiveEndDate: dueDate,
+                    in: context,
+                    now: now
+                )
+                try reconcileInProgressAccountsInCurrentTransaction(for: record, pauses: [], in: context)
+                try reconcileInProgressAccountsInCurrentTransaction(for: original, pauses: originalPauses, in: context)
+                created = record
+            } catch {
+                context.rollback()
+                throw error
             }
-            guard let dueISO = original.dueDateISO,
-                  let dueDate = try? CivilDate(iso8601: dueISO) else {
-                throw CommitmentManagementError.originalMissingDueDate
-            }
-            let originalPauses = try applyEndInCurrentTransaction(
-                original,
-                effectiveEndDate: dueDate,
-                in: context,
-                now: now
-            )
-            try reconcileInProgressAccountsInCurrentTransaction(for: record, pauses: [], in: context)
-            try reconcileInProgressAccountsInCurrentTransaction(for: original, pauses: originalPauses, in: context)
-            created = record
         }
         guard let created else {
             throw CommitmentManagementError.invalidDraft
@@ -279,15 +315,18 @@ enum CommitmentManagement {
         now: Date
     ) throws -> [PauseIntervalValue] {
         let endISO = effectiveEndDate.iso8601
-        record.effectiveEndDateISO = endISO
-        record.updatedAt = now
-
         let commitmentID = record.id
+        // Read the pauses before mutating anything: a throw after the first mutation
+        // cannot be rolled back by context.transaction on this platform.
         let pauseDescriptor = FetchDescriptor<CommitmentPauseIntervalRecord>(
             predicate: #Predicate { $0.commitmentID == commitmentID }
         )
+        let storedPauses = try context.fetch(pauseDescriptor)
+        record.effectiveEndDateISO = endISO
+        record.updatedAt = now
+
         var pauses: [PauseIntervalValue] = []
-        for pause in try context.fetch(pauseDescriptor) {
+        for pause in storedPauses {
             if pause.endDateISO == nil {
                 if let start = try? CivilDate(iso8601: pause.startDateISO), start < effectiveEndDate {
                     pause.endDateISO = endISO

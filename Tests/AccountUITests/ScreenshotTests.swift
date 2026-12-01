@@ -88,10 +88,12 @@ final class ScreenshotTests: XCTestCase {
         // "Kept" never raises the partly-kept carry/close prompt, so this is a
         // straight walk to the last page, whose bottom button is "Review".
         var steps = 0
-        while app.buttons["Next"].firstMatch.exists && steps < 6 {
+        while steps < 6 {
+            let next = app.buttons["Next"].firstMatch
+            guard next.waitForExistence(timeout: 2) else { break }
             let kept = app.buttons["Kept"].firstMatch
             if kept.exists && kept.isHittable { kept.tap() }
-            app.buttons["Next"].firstMatch.tap()
+            next.tap()
             steps += 1
         }
         let keptOnLastPage = app.buttons["Kept"].firstMatch
@@ -156,12 +158,22 @@ final class ScreenshotTests: XCTestCase {
     }
 
     /// Scrolls the frontmost list until `element` exists and is hittable. Returns
-    /// false when it stays out of reach after `maxSwipes` upward swipes.
+    /// false when it stays out of reach after `maxSwipes` upward swipes. iOS 26
+    /// exposes SwiftUI Lists as collection views, not scroll views, so fall back
+    /// through the container types and finally swipe the app window itself.
     @discardableResult
     private func reveal(_ element: XCUIElement, maxSwipes: Int = 6) -> Bool {
         for _ in 0...maxSwipes {
             if element.exists && element.isHittable { return true }
-            app.scrollViews.firstMatch.swipeUp()
+            let scroller: XCUIElement
+            if app.scrollViews.firstMatch.exists {
+                scroller = app.scrollViews.firstMatch
+            } else if app.collectionViews.firstMatch.exists {
+                scroller = app.collectionViews.firstMatch
+            } else {
+                scroller = app
+            }
+            scroller.swipeUp()
         }
         return element.exists && element.isHittable
     }

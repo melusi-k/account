@@ -405,18 +405,12 @@ struct MonthlyAccountStoreTests {
     }
 
     @MainActor
-    @Test("AC-023: a failed carry-forward preserves unrelated pending changes in the shared context")
-    func carryForwardFailurePreservesUnrelatedPendingChanges() throws {
+    @Test("AC-023: a write rejects an unsaved shared context without saving or discarding user edits")
+    func carryForwardRejectsUnrelatedPendingChanges() throws {
         let container = try makeContainer()
         let context = container.mainContext
         let category = try category(container)
 
-        // The app writes through ONE shared ModelContext, and context.rollback()
-        // discards every change since the last save - not just this operation's.
-        // The write paths therefore save before their transaction, scoping the
-        // rollback to their own writes. This test keeps an unrelated UNSAVED
-        // commitment in the context across a failed carry-forward to prove the
-        // failure path cannot take it down.
         var recurringDraft = CommitmentDraft()
         recurringDraft.name = "Rent"
         recurringDraft.categoryID = category.id
@@ -427,7 +421,6 @@ struct MonthlyAccountStoreTests {
         let recurringValidated = try #require(CommitmentDraftValidation.validated(recurringDraft))
         let original = try CommitmentManagement.createCommitment(recurringValidated, accountingDay: 1, in: context)
 
-        // Unrelated pending change: inserted into the shared context, never saved.
         let unrelated = CommitmentRecord(
             name: "Gym",
             categoryID: category.id,
@@ -444,7 +437,7 @@ struct MonthlyAccountStoreTests {
         draft.onceOffDueDate = try date("2027-02-10")
         let validated = try #require(CommitmentDraftValidation.validated(draft))
 
-        #expect(throws: CommitmentManagementError.carryForwardRequiresOnceOffOriginal) {
+        #expect(throws: CommitmentManagementError.unsavedChangesMustBeSaved) {
             try MonthlyAccountStore.carryForwardOnceOff(
                 replacement: validated,
                 endingOriginalID: original.id,
@@ -453,12 +446,17 @@ struct MonthlyAccountStoreTests {
             )
         }
 
-        // The unrelated pending change survived; the replacement did not.
-        let all = try context.fetch(FetchDescriptor<CommitmentRecord>())
-        #expect(all.count == 2)
-        #expect(all.contains { $0.id == original.id })
-        #expect(all.contains { $0.id == unrelated.id })
-        #expect(all.first { $0.id == original.id }?.effectiveEndDateISO == nil)
+        #expect(context.hasChanges)
+        let inMemory = try context.fetch(FetchDescriptor<CommitmentRecord>())
+        #expect(inMemory.count == 2)
+        #expect(inMemory.contains { $0.id == original.id })
+        #expect(inMemory.contains { $0.id == unrelated.id })
+        #expect(inMemory.first { $0.id == original.id }?.effectiveEndDateISO == nil)
+
+        let freshContext = ModelContext(container)
+        let persisted = try freshContext.fetch(FetchDescriptor<CommitmentRecord>())
+        #expect(persisted.count == 1)
+        #expect(persisted.first?.id == original.id)
     }
 
     @MainActor

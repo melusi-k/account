@@ -152,6 +152,11 @@ struct CompletedAccountDetailView: View {
                 }
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            // iOS 26's floating tab bar overlaps the bottom of the list; keep the
+            // amend controls clear of it.
+            Color.clear.frame(height: 64)
+        }
     }
 
     private func reopen() {

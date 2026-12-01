@@ -1,0 +1,83 @@
+name: Sideloadly IPA
+
+on:
+  push:
+    branches:
+      - product/phase-1-once-off-partial-decision
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sideloadly-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package-unsigned-ipa:
+    name: package-unsigned-ipa
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Record runner toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Archive Release app without signing
+        run: |
+          xcodebuild archive \
+            -project account.xcodeproj \
+            -scheme Account \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/account.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO
+
+      - name: Package unsigned IPA for Sideloadly
+        run: |
+          APP_PATH="$RUNNER_TEMP/account.xcarchive/Products/Applications/Account.app"
+          test -d "$APP_PATH"
+          OUTPUT_DIR="$RUNNER_TEMP/sideloadly-output"
+          mkdir -p "$OUTPUT_DIR/Payload"
+          ditto "$APP_PATH" "$OUTPUT_DIR/Payload/Account.app"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$OUTPUT_DIR/Payload/Account.app/Info.plist"
+          ditto -c -k --sequesterRsrc --keepParent "$OUTPUT_DIR/Payload" "$OUTPUT_DIR/account-sideloadly-unsigned.ipa"
+          unzip -t "$OUTPUT_DIR/account-sideloadly-unsigned.ipa"
+
+          cat > "$OUTPUT_DIR/INSTALL-SIDELOADLY.txt" <<'EOF'
+          account — Sideloadly test build
+
+          This IPA is intentionally unsigned. Import it into Sideloadly and let Sideloadly sign it with your own Apple ID for your connected test device.
+
+          1. Download and install Sideloadly from its official website.
+          2. Connect and trust your iPhone/iPad, then select it in Sideloadly.
+          3. Drag account-sideloadly-unsigned.ipa into Sideloadly.
+          4. Sign in to your Apple ID in Sideloadly when prompted, then start the sideload.
+          5. If iOS requires it, enable Developer Mode and trust the developer profile under Settings.
+
+          A free Apple ID signing profile is temporary (typically 7 days) and subject to Apple's free provisioning limits. A paid Apple Developer account generally provides a longer provisioning period. Sideloadly handles signing locally; no Apple ID credentials belong in this repository or GitHub Actions.
+
+          This is a development/test build, not an App Store or TestFlight distribution build.
+          EOF
+
+      - name: Upload Sideloadly IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: account-sideloadly-unsigned-ipa
+          path: |
+            ${{ runner.temp }}/sideloadly-output/account-sideloadly-unsigned.ipa
+            ${{ runner.temp }}/sideloadly-output/INSTALL-SIDELOADLY.txt
+          if-no-files-found: error
+          retention-days: 14

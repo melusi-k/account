@@ -61,6 +61,8 @@ Record:
 
 A green check on an earlier commit does not verify a later PR head. If the head changes, rerun affected checks and refresh the evidence. Do not hide failures, weaken tests, or retry only to manufacture a green result.
 
+For pull requests, confirm that the expected workflow actually ran for the current PR head. A workflow run on `main`, a different branch, or an earlier SHA is not PR-head evidence. An empty check list or missing run is **not a pass**; report it as missing evidence and resolve the trigger/configuration gap before treating the gate as satisfied.
+
 ### Manual and device evidence
 
 Record the device/simulator model, OS version, setup, steps, expected result, actual result, date and tester. Attach screenshots, recordings or logs only when they add useful evidence and contain no secrets or unnecessary personal data.

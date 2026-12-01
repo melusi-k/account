@@ -124,9 +124,12 @@ enum MonthlyAccountStore {
         )
     }
 
-    /// Entries in walkthrough order (Decision 86, Decision 104 tie-break). Displayed
-    /// commitment details resolve from the live source records while the account is
-    /// unfinished; the immutable copy for completed history is BL-05's snapshot.
+    /// Entries in walkthrough order (Decision 86, Decision 104 tie-break). A first-run
+    /// account resolves displayed commitment details from the live source records. An
+    /// amendment (an account with a parent snapshot) shows the parent snapshot's frozen
+    /// details for every entry it recorded, so a later source-commitment edit can never
+    /// rewrite what the historical account shows; only entries added to the amendment
+    /// after reopening resolve live (BL-05 contract section 5).
     static func walkthroughEntries(
         for accountID: UUID,
         sort: CommitmentSortPreference,
@@ -152,9 +155,9 @@ enum MonthlyAccountStore {
         let categoryNames = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0.name) })
         let schedules = try schedulesByCommitment(in: context)
 
-        // Amendment fallback: a source commitment deleted after completion still needs
-        // its frozen snapshot details so the amendment stays reviewable (BL-05 contract
-        // section 5; completed history never depends on live records).
+        // Amendment entries come from the parent snapshot's frozen rows, so the
+        // historical account is insulated from later source-commitment edits, endings
+        // and deletions (BL-05 contract section 5).
         var frozenByCommitment: [UUID: CompletedAccountEntrySnapshotRecord] = [:]
         if let parentID = account.parentSnapshotID {
             let frozenRows = try context.fetch(FetchDescriptor<CompletedAccountEntrySnapshotRecord>(
@@ -164,29 +167,32 @@ enum MonthlyAccountStore {
                 ($0.originalCommitmentID, $0)
             })
         }
+        let isAmendment = account.parentSnapshotID != nil
 
         var mapped: [WalkthroughEntry] = []
         for entry in entries {
-            guard let commitment = commitmentsByID[entry.commitmentID] else {
-                if let frozen = frozenByCommitment[entry.commitmentID] {
-                    mapped.append(WalkthroughEntry(
-                        id: entry.id,
-                        commitmentID: entry.commitmentID,
-                        name: frozen.commitmentName,
-                        categoryID: frozen.categoryID,
-                        categoryName: frozen.categoryLabel,
-                        kind: CommitmentKind(rawValue: frozen.commitmentKindRawValue) ?? .onceOff,
-                        createdAt: account.startedAt,
-                        dueDate: frozen.dueDateISO.flatMap { try? CivilDate(iso8601: $0) },
-                        eligibleOccurrenceDates: [],
-                        amountCanonical: frozen.amountCanonical,
-                        currencyCode: frozen.currencyCode,
-                        isEnded: true,
-                        answer: entry.answerRawValue.flatMap { AccountAnswer(rawValue: $0) },
-                        note: entry.note,
-                        lastSavedAt: entry.lastSavedAt
-                    ))
-                }
+            let liveCommitment = commitmentsByID[entry.commitmentID]
+            if isAmendment, let frozen = frozenByCommitment[entry.commitmentID] {
+                mapped.append(WalkthroughEntry(
+                    id: entry.id,
+                    commitmentID: entry.commitmentID,
+                    name: frozen.commitmentName,
+                    categoryID: frozen.categoryID,
+                    categoryName: frozen.categoryLabel,
+                    kind: CommitmentKind(rawValue: frozen.commitmentKindRawValue) ?? .onceOff,
+                    createdAt: liveCommitment?.createdAt ?? account.startedAt,
+                    dueDate: frozen.dueDateISO.flatMap { try? CivilDate(iso8601: $0) },
+                    eligibleOccurrenceDates: frozenOccurrenceDates(frozen.eligibleOccurrenceDatesJSON),
+                    amountCanonical: frozen.amountCanonical,
+                    currencyCode: frozen.currencyCode,
+                    isEnded: liveCommitment?.isEnded ?? true,
+                    answer: entry.answerRawValue.flatMap { AccountAnswer(rawValue: $0) },
+                    note: entry.note,
+                    lastSavedAt: entry.lastSavedAt
+                ))
+                continue
+            }
+            guard let commitment = liveCommitment else {
                 continue
             }
             let occurrenceDates = schedules[entry.commitmentID]
@@ -278,30 +284,39 @@ enum MonthlyAccountStore {
 
     /// Carries a partly-kept once-off forward (Decision 6, AC-023). The replacement is
     /// created only from the user-confirmed draft; no remainder is calculated or assumed
-    /// from the original amount. The original then ends on its due date. allowDuplicate
-    /// because the carried name often matches the still-active original and the user
-    /// explicitly confirmed the carry.
+    /// from the original amount. Replacement creation and the original's closure are ONE
+    /// transaction: both commit or neither persists, and a failure surfaces to the
+    /// caller instead of silently leaving a partial carry. allowDuplicate because the
+    /// carried name often matches the still-active original and the user explicitly
+    /// confirmed the carry.
+    @discardableResult
     static func carryForwardOnceOff(
         replacement: ValidatedCommitment,
         endingOriginalID: UUID,
         accountingDay: Int,
         in context: ModelContext,
         now: Date = .now
-    ) throws {
-        _ = try CommitmentManagement.createCommitment(
+    ) throws -> CommitmentRecord {
+        let dueDate = try requireDueDate(commitmentID: endingOriginalID, in: context)
+        return try CommitmentManagement.carryForwardCommitment(
             replacement,
             allowDuplicate: true,
+            endingOriginalID: endingOriginalID,
+            originalEffectiveEndDate: dueDate,
             accountingDay: accountingDay,
             in: context,
             now: now
         )
-        let dueDate = try requireDueDate(commitmentID: endingOriginalID, in: context)
-        try CommitmentManagement.endCommitment(
-            id: endingOriginalID,
-            effectiveEndDate: dueDate,
-            in: context,
-            now: now
-        )
+    }
+
+    /// Decodes a snapshot row's frozen eligible-occurrence list; unreadable data yields
+    /// no dates rather than a failed load.
+    private static func frozenOccurrenceDates(_ json: String) -> [CivilDate] {
+        guard let data = json.data(using: .utf8),
+              let isoDates = try? JSONDecoder().decode([String].self, from: data) else {
+            return []
+        }
+        return isoDates.compactMap { try? CivilDate(iso8601: $0) }
     }
 
     private static func requireDueDate(commitmentID: UUID, in context: ModelContext) throws -> CivilDate {

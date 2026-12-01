@@ -1,6 +1,6 @@
 # BL-05 — History and amendment interaction contract
 
-**Status:** Product/design refinement recorded 1 December 2026. This document clarifies the existing approved history/version rules; it does not authorise BL-05 implementation or Phase 1 sign-off.
+**Status:** Product/design refinement accepted 1 December 2026; partial BL-05 implementation is present in the repository. This contract remains the expected interaction/behaviour baseline; code presence is not proof of full verification, acceptance or Phase 1 sign-off.
 
 **Traceability:** PRD-001 history/version behaviour; AC-010, AC-022–AC-026 and applicable AC-047–AC-048; domain model contract; BL-05 issue #12.
 
@@ -92,4 +92,4 @@ This contract clarifies presentation and expected lifecycle behaviour; it does n
 
 The existing acceptance criteria remain authoritative. If the wireframe image and this interaction contract differ, follow the approved PRD/acceptance criteria and record any unresolved conflict rather than silently changing product behaviour.
 
-**Implementation status:** Not started. Design refinement only; no feature code or test evidence is claimed.
+**Implementation status (reconciled 1 December 2026):** Partial implementation is present in AccountHistoryEngine, AccountHistoryStore, Past Accounts/completed-detail/amendment-history views and focused AccountHistoryTests. The store supports immutable completed snapshots and a separate reopen/amendment path. The exact implementation must still be checked against every requirement in this contract; no claim is made that all lifecycle, failure, interruption, idempotency or relaunch cases pass. PR #21 adds two context-isolation regression tests for AC-025/026; it remains open and its exact-head build-and-test and Thread Sanitizer jobs are pending. See [Phase 1 evidence tracker](./PHASE-1-ACCEPTANCE-EVIDENCE.md). No real-device acceptance or Phase 1 sign-off is claimed.

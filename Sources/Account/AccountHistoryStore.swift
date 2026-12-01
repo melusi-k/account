@@ -152,7 +152,8 @@ enum AccountHistoryStore {
         let lineageKey = snapshot.periodLineageKey
         let parentSnapshotID = snapshot.id
 
-        return try context.transaction {
+        var resolvedAmendment: WorkingAccountRecord?
+        try context.transaction {
             let inProgress = try context.fetch(FetchDescriptor<WorkingAccountRecord>(
                 predicate: #Predicate {
                     $0.periodLineageKey == lineageKey && $0.statusRawValue == "inProgress"
@@ -162,7 +163,8 @@ enum AccountHistoryStore {
                 throw PersistenceOperationError.duplicateInProgressAccounts
             }
             if let existing = inProgress.first {
-                return existing
+                resolvedAmendment = existing
+                return
             }
 
             let amendment = WorkingAccountRecord(
@@ -189,8 +191,12 @@ enum AccountHistoryStore {
                     lastSavedAt: now
                 ))
             }
-            return amendment
+            resolvedAmendment = amendment
         }
+        guard let amendment = resolvedAmendment else {
+            throw AccountHistoryStoreError.workingAccountNotFound
+        }
+        return amendment
     }
 
     // MARK: Past Accounts
@@ -233,8 +239,9 @@ enum AccountHistoryStore {
         lineageKey: String,
         in context: ModelContext
     ) throws -> [CompletedAccountSnapshotRecord] {
-        try context.fetch(FetchDescriptor<CompletedAccountSnapshotRecord>(
-            predicate: #Predicate { $0.periodLineageKey == lineageKey }
+        let key = lineageKey
+        return try context.fetch(FetchDescriptor<CompletedAccountSnapshotRecord>(
+            predicate: #Predicate { $0.periodLineageKey == key }
         )).sorted { $0.versionNumber > $1.versionNumber }
     }
 
@@ -256,8 +263,9 @@ enum AccountHistoryStore {
         lineageKey: String,
         in context: ModelContext
     ) throws -> [AmendmentEventRecord] {
-        try context.fetch(FetchDescriptor<AmendmentEventRecord>(
-            predicate: #Predicate { $0.periodLineageKey == lineageKey }
+        let key = lineageKey
+        return try context.fetch(FetchDescriptor<AmendmentEventRecord>(
+            predicate: #Predicate { $0.periodLineageKey == key }
         )).sorted { $0.occurredAt < $1.occurredAt }
     }
 

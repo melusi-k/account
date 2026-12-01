@@ -10,6 +10,7 @@ enum CommitmentManagementError: Error, Equatable {
     case dueDateInCompletedPeriod(periodStartISO: String, periodEndISO: String)
     case carryForwardRequiresOnceOffOriginal
     case originalMissingDueDate
+    case unsavedChangesMustBeSaved
 }
 
 /// The four fixed starter categories, seeded deterministically (AC-005).
@@ -92,10 +93,7 @@ enum CommitmentManagement {
             try requireOpenPeriod(forDueDate: validated.dueDate, accountingDay: accountingDay, in: context)
         }
 
-        // Save first: the rollback inside discards every change since the last
-        // save, so saving scopes it to this operation and unrelated pending
-        // changes in the shared context survive a failed create.
-        try context.save()
+        try requireCleanContext(context)
         var created: CommitmentRecord?
         try context.transaction {
             do {
@@ -151,10 +149,7 @@ enum CommitmentManagement {
         let pausesAfterEdit = validated.kind == .onceOff
             ? []
             : try storedPauseValues(for: id, in: context)
-        // Save first: the rollback inside discards every change since the last
-        // save, so saving scopes it to this operation and unrelated pending
-        // changes in the shared context survive a failed edit.
-        try context.save()
+        try requireCleanContext(context)
         let commitmentID = id
         try context.transaction {
             // Reads first: a throw inside context.transaction does not discard
@@ -202,10 +197,7 @@ enum CommitmentManagement {
         in context: ModelContext,
         now: Date = .now
     ) throws {
-        // Save first: the rollback inside discards every change since the last
-        // save, so saving scopes it to this operation and unrelated pending
-        // changes in the shared context survive a failed end.
-        try context.save()
+        try requireCleanContext(context)
         let commitmentID = id
         try context.transaction {
             let descriptor = FetchDescriptor<CommitmentRecord>(
@@ -237,17 +229,10 @@ enum CommitmentManagement {
     /// closed. Carry-forward is a once-off concept: the original must be a once-off with
     /// a due date, and it ends on that due date.
     ///
-    /// Atomicity is structural, not transactional: CI proved that on this platform a
-    /// throw inside context.transaction does NOT discard pending changes, so the
-    /// transaction body runs in do/catch and any failure is answered with an explicit
-    /// context.rollback() before rethrowing. The replacement is inserted BEFORE the
-    /// original is fetched and validated, so a missing or recurring original throws
-    /// partway through, after the insertion; the rollback discards the pending
-    /// replacement and any change to the original, so an error after the insertion
-    /// leaves neither a replacement nor a modified original behind. Because
-    /// context.rollback() discards every change since the last save, the context is
-    /// saved first: the rollback then covers only this operation and unrelated
-    /// pending changes in the shared context survive a failed carry-forward.
+    /// SwiftData's transaction closure alone does not discard pending changes on
+    /// failure on the supported CI runtime. Require a clean context before mutation;
+    /// reject rather than save or discard unrelated pending user edits. Explicit
+    /// rollback then applies only to changes made by this operation.
     @discardableResult
     static func carryForwardCommitment(
         _ validated: ValidatedCommitment,
@@ -268,20 +253,12 @@ enum CommitmentManagement {
             try requireOpenPeriod(forDueDate: validated.dueDate, accountingDay: accountingDay, in: context)
         }
 
-        // Save first: the rollback inside discards every change since the last
-        // save, so saving scopes it to this operation and unrelated pending
-        // changes in the shared context survive a failed carry-forward.
-        try context.save()
+        try requireCleanContext(context)
         let originalID = endingOriginalID
         var created: CommitmentRecord?
         try context.transaction {
-            // The replacement is inserted before the original is validated, so a
-            // rejection happens partway through the transaction. A throw from
-            // context.transaction does NOT discard pending changes on this platform
-            // (CI: an insert survived a throw), so the whole block runs inside
-            // do/catch and any failure is answered with an explicit
-            // context.rollback(): an error after the replacement insertion leaves
-            // neither a replacement nor a modified original behind.
+            // The clean-context precondition ensures rollback cannot discard
+            // unrelated edits.
             do {
                 let record = CommitmentRecord(
                     name: validated.name,
@@ -561,6 +538,14 @@ enum CommitmentManagement {
             predicate: #Predicate { $0.id == categoryID }
         )
         return try context.fetch(descriptor).first
+    }
+
+    /// SwiftData rollback is context-wide. Never silently save or discard pending
+    /// edits belonging to another screen or operation.
+    private static func requireCleanContext(_ context: ModelContext) throws {
+        guard !context.hasChanges else {
+            throw CommitmentManagementError.unsavedChangesMustBeSaved
+        }
     }
 
     private static func requireCategory(id: UUID, in context: ModelContext) throws {

@@ -1,0 +1,311 @@
+import Foundation
+import SwiftData
+
+enum AccountHistoryStoreError: Error, Equatable {
+    case workingAccountNotFound
+    case snapshotNotFound
+    case unansweredEntriesRemaining(Int)
+    case accountAlreadyCompletedWithoutSnapshot
+}
+
+/// One row of Past Accounts: a period lineage's authoritative state.
+struct PastAccountOverview: Equatable, Sendable, Identifiable {
+    let id: UUID
+    let periodLabel: String
+    let periodStartDateISO: String
+    let latestSnapshotID: UUID
+    let latestVersionNumber: Int
+    let completedAt: Date
+    let amendmentInProgressAccountID: UUID?
+    let amendmentInProgressVersion: Int?
+}
+
+/// Completed snapshots, version authority and amendment events (BL-05). Every write is
+/// one SwiftData transaction: a completed version and its history become visible only
+/// after the commit succeeds, so an interruption can never present a partially written
+/// version as completed (contract section 4).
+@MainActor
+enum AccountHistoryStore {
+
+    // MARK: Completion
+
+    /// Atomically completes a working account into an immutable snapshot (AC-022,
+    /// AC-025, AC-026). Blocked while any entry is unanswered. Idempotent: a retry after
+    /// an interruption resolves to the already-created snapshot and never duplicates
+    /// completion (contract section 4.7).
+    @discardableResult
+    static func complete(
+        accountID: UUID,
+        in context: ModelContext,
+        now: Date = .now
+    ) throws -> CompletedAccountSnapshotRecord {
+        let id = accountID
+        let accounts = try context.fetch(FetchDescriptor<WorkingAccountRecord>(
+            predicate: #Predicate { $0.id == id }
+        ))
+        guard let account = accounts.first else {
+            throw AccountHistoryStoreError.workingAccountNotFound
+        }
+
+        // Idempotent retry: completion already committed.
+        if let snapshotID = account.completedSnapshotID,
+           let existing = try fetchSnapshot(id: snapshotID, in: context) {
+            return existing
+        }
+        guard account.statusRawValue == "inProgress" else {
+            throw AccountHistoryStoreError.accountAlreadyCompletedWithoutSnapshot
+        }
+
+        let entries = try MonthlyAccountStore.walkthroughEntries(
+            for: accountID,
+            sort: .alphabetical,
+            in: context
+        )
+        let unanswered = entries.count(where: { $0.answer == nil })
+        guard unanswered == 0 else {
+            throw AccountHistoryStoreError.unansweredEntriesRemaining(unanswered)
+        }
+
+        let snapshotID = UUID()
+        var parentEntryRows: [(commitmentID: UUID, answer: AccountAnswer, note: String?)] = []
+        if let parentID = account.parentSnapshotID, let parent = try fetchSnapshot(id: parentID, in: context) {
+            parentEntryRows = try snapshotEntryValues(snapshotID: parent.id, in: context)
+        }
+
+        try context.transaction {
+            let snapshot = CompletedAccountSnapshotRecord(
+                id: snapshotID,
+                calendarIdentity: account.calendarIdentity,
+                periodStartDateISO: account.periodStartDateISO,
+                periodEndDateISO: account.periodEndDateISO,
+                versionNumber: account.versionNumber,
+                parentSnapshotID: account.parentSnapshotID,
+                completedAt: now,
+                sourceWorkingAccountID: account.id
+            )
+            context.insert(snapshot)
+
+            for entry in entries {
+                guard let answer = entry.answer else { continue }
+                context.insert(CompletedAccountEntrySnapshotRecord(
+                    snapshotID: snapshotID,
+                    originalCommitmentID: entry.commitmentID,
+                    commitmentName: entry.name,
+                    commitmentKindRawValue: entry.kind.rawValue,
+                    categoryID: entry.categoryID,
+                    categoryLabel: entry.categoryName,
+                    dueDateISO: entry.dueDate?.iso8601,
+                    eligibleOccurrenceDatesJSON: occurrenceDatesJSON(entry.eligibleOccurrenceDates),
+                    amountCanonical: entry.amountCanonical,
+                    currencyCode: entry.currencyCode,
+                    answerRawValue: answer.rawValue,
+                    note: entry.note
+                ))
+            }
+
+            // Field-level amendment history, committed atomically with the new version.
+            if !parentEntryRows.isEmpty {
+                let workingRows = entries.map { ($0.commitmentID, $0.answer, $0.note) }
+                let changes = AccountHistoryEngine.diff(
+                    snapshotEntries: parentEntryRows,
+                    workingEntries: workingRows
+                )
+                if !changes.isEmpty {
+                    context.insert(AmendmentEventRecord(
+                        periodLineageKey: account.periodLineageKey,
+                        fromSnapshotID: account.parentSnapshotID,
+                        toSnapshotID: snapshotID,
+                        workingAccountID: account.id,
+                        occurredAt: now,
+                        fieldChangesJSON: try AccountHistoryEngine.encodeFieldChanges(changes)
+                    ))
+                }
+            }
+
+            account.statusRawValue = "completed"
+            account.completedSnapshotID = snapshotID
+            account.updatedAt = now
+        }
+
+        guard let snapshot = try fetchSnapshot(id: snapshotID, in: context) else {
+            throw AccountHistoryStoreError.snapshotNotFound
+        }
+        return snapshot
+    }
+
+    // MARK: Reopen
+
+    /// Creates or resumes the single unfinished amendment for a completed version
+    /// (Decision 27, AC-025, contract section 2.4). Repeated taps and retries return the
+    /// same working amendment; the completed snapshot is never mutated. Working entries
+    /// are seeded from the snapshot's answers and notes so the amendment starts from the
+    /// recorded state.
+    @discardableResult
+    static func reopen(
+        snapshotID: UUID,
+        in context: ModelContext,
+        now: Date = .now
+    ) throws -> WorkingAccountRecord {
+        guard let snapshot = try fetchSnapshot(id: snapshotID, in: context) else {
+            throw AccountHistoryStoreError.snapshotNotFound
+        }
+        let lineageKey = snapshot.periodLineageKey
+        let parentSnapshotID = snapshot.id
+
+        return try context.transaction {
+            let inProgress = try context.fetch(FetchDescriptor<WorkingAccountRecord>(
+                predicate: #Predicate {
+                    $0.periodLineageKey == lineageKey && $0.statusRawValue == "inProgress"
+                }
+            ))
+            if inProgress.count > 1 {
+                throw PersistenceOperationError.duplicateInProgressAccounts
+            }
+            if let existing = inProgress.first {
+                return existing
+            }
+
+            let amendment = WorkingAccountRecord(
+                calendarIdentity: snapshot.calendarIdentity,
+                periodStartDateISO: snapshot.periodStartDateISO,
+                periodEndDateISO: snapshot.periodEndDateISO,
+                versionNumber: snapshot.versionNumber + 1,
+                statusRawValue: "inProgress",
+                parentSnapshotID: snapshot.id,
+                startedAt: now,
+                updatedAt: now
+            )
+            context.insert(amendment)
+
+            let parentEntries = try context.fetch(FetchDescriptor<CompletedAccountEntrySnapshotRecord>(
+                predicate: #Predicate { $0.snapshotID == parentSnapshotID }
+            ))
+            for parentEntry in parentEntries {
+                context.insert(WorkingAccountEntryRecord(
+                    workingAccountID: amendment.id,
+                    commitmentID: parentEntry.originalCommitmentID,
+                    answerRawValue: parentEntry.answerRawValue,
+                    note: parentEntry.note,
+                    lastSavedAt: now
+                ))
+            }
+            return amendment
+        }
+    }
+
+    // MARK: Past Accounts
+
+    /// One row per period lineage that has at least one completed version. The latest
+    /// completed version stays identified as authoritative even while an amendment is
+    /// unfinished; the amendment is surfaced separately (contract sections 1 and 5).
+    static func pastAccountOverviews(in context: ModelContext) throws -> [PastAccountOverview] {
+        let snapshots = try context.fetch(FetchDescriptor<CompletedAccountSnapshotRecord>())
+        let byLineage = Dictionary(grouping: snapshots, by: \.periodLineageKey)
+        var overviews: [PastAccountOverview] = []
+        for (lineageKey, lineageSnapshots) in byLineage {
+            guard let latest = lineageSnapshots.max(by: { $0.versionNumber < $1.versionNumber }),
+                  let start = try? CivilDate(iso8601: latest.periodStartDateISO),
+                  let end = try? CivilDate(iso8601: latest.periodEndDateISO),
+                  let period = try? AccountingPeriod(startDate: start, endDate: end) else {
+                continue
+            }
+            let amendment = try context.fetch(FetchDescriptor<WorkingAccountRecord>(
+                predicate: #Predicate {
+                    $0.periodLineageKey == lineageKey && $0.statusRawValue == "inProgress"
+                }
+            )).first
+            overviews.append(PastAccountOverview(
+                id: latest.id,
+                periodLabel: MonthlyAccountEngine.periodLabel(period),
+                periodStartDateISO: latest.periodStartDateISO,
+                latestSnapshotID: latest.id,
+                latestVersionNumber: latest.versionNumber,
+                completedAt: latest.completedAt,
+                amendmentInProgressAccountID: amendment?.id,
+                amendmentInProgressVersion: amendment?.versionNumber
+            ))
+        }
+        return overviews.sorted { $0.periodStartDateISO > $1.periodStartDateISO }
+    }
+
+    /// All completed versions of a lineage, newest first, for version history.
+    static func completedVersions(
+        lineageKey: String,
+        in context: ModelContext
+    ) throws -> [CompletedAccountSnapshotRecord] {
+        try context.fetch(FetchDescriptor<CompletedAccountSnapshotRecord>(
+            predicate: #Predicate { $0.periodLineageKey == lineageKey }
+        )).sorted { $0.versionNumber > $1.versionNumber }
+    }
+
+    static func snapshotEntries(
+        snapshotID: UUID,
+        in context: ModelContext
+    ) throws -> [CompletedAccountEntrySnapshotRecord] {
+        let id = snapshotID
+        return try context.fetch(FetchDescriptor<CompletedAccountEntrySnapshotRecord>(
+            predicate: #Predicate { $0.snapshotID == id }
+        )).sorted {
+            $0.commitmentName.compare($1.commitmentName, options: [.caseInsensitive]) == .orderedAscending
+        }
+    }
+
+    // MARK: Amendment history
+
+    static func amendmentEvents(
+        lineageKey: String,
+        in context: ModelContext
+    ) throws -> [AmendmentEventRecord] {
+        try context.fetch(FetchDescriptor<AmendmentEventRecord>(
+            predicate: #Predicate { $0.periodLineageKey == lineageKey }
+        )).sorted { $0.occurredAt < $1.occurredAt }
+    }
+
+    /// The working amendment's current changes versus its parent snapshot, for the
+    /// review step (contract section 4.2). Unsaved edits are never recorded as events.
+    static func pendingChanges(
+        workingAccountID: UUID,
+        in context: ModelContext
+    ) throws -> [AmendmentFieldChange] {
+        let id = workingAccountID
+        let accounts = try context.fetch(FetchDescriptor<WorkingAccountRecord>(
+            predicate: #Predicate { $0.id == id }
+        ))
+        guard let account = accounts.first, let parentID = account.parentSnapshotID else {
+            return []
+        }
+        let parentRows = try snapshotEntryValues(snapshotID: parentID, in: context)
+        let entries = try MonthlyAccountStore.walkthroughEntries(for: id, sort: .alphabetical, in: context)
+        return AccountHistoryEngine.diff(
+            snapshotEntries: parentRows,
+            workingEntries: entries.map { ($0.commitmentID, $0.answer, $0.note) }
+        )
+    }
+
+    // MARK: Helpers
+
+    static func fetchSnapshot(
+        id: UUID,
+        in context: ModelContext
+    ) throws -> CompletedAccountSnapshotRecord? {
+        let snapshotID = id
+        return try context.fetch(FetchDescriptor<CompletedAccountSnapshotRecord>(
+            predicate: #Predicate { $0.id == snapshotID }
+        )).first
+    }
+
+    private static func snapshotEntryValues(
+        snapshotID: UUID,
+        in context: ModelContext
+    ) throws -> [(commitmentID: UUID, answer: AccountAnswer, note: String?)] {
+        let rows = try snapshotEntries(snapshotID: snapshotID, in: context)
+        return rows.compactMap { row in
+            guard let answer = AccountAnswer(rawValue: row.answerRawValue) else { return nil }
+            return (row.originalCommitmentID, answer, row.note)
+        }
+    }
+
+    private static func occurrenceDatesJSON(_ dates: [CivilDate]) -> String {
+        "[" + dates.map { "\"\($0.iso8601)\"" }.joined(separator: ",") + "]"
+    }
+}

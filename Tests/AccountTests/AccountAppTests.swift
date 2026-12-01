@@ -473,4 +473,169 @@ struct AccountAppTests {
         #expect(first.versionKey != reopened.versionKey)
         #expect(first.id != reopened.id)
     }
+
+
+    @Test
+    func accountingPeriodsClampMonthEndsAndRemainContinuous() throws {
+        let january = try AccountingCalendarEngine.period(
+            containing: CivilDate(iso8601: "2027-01-31"),
+            accountingDay: 31
+        )
+        let february = try AccountingCalendarEngine.period(
+            containing: CivilDate(iso8601: "2027-02-28"),
+            accountingDay: 31
+        )
+        let march = try AccountingCalendarEngine.period(
+            containing: CivilDate(iso8601: "2027-03-31"),
+            accountingDay: 31
+        )
+
+        #expect(january.startDate.iso8601 == "2027-01-31")
+        #expect(january.endDate.iso8601 == "2027-02-27")
+        #expect(february.startDate.iso8601 == "2027-02-28")
+        #expect(february.endDate.iso8601 == "2027-03-30")
+        #expect(march.startDate.iso8601 == "2027-03-31")
+        #expect(march.endDate.iso8601 == "2027-04-29")
+
+        let leapYear = try AccountingCalendarEngine.period(
+            containing: CivilDate(iso8601: "2028-02-29"),
+            accountingDay: 31
+        )
+        #expect(leapYear.startDate.iso8601 == "2028-02-29")
+        #expect(leapYear.endDate.iso8601 == "2028-03-30")
+    }
+
+    @Test
+    func accountingDayChangeCreatesContinuousTransitionPeriod() throws {
+        let current = try AccountingPeriod(
+            startDate: CivilDate(iso8601: "2027-01-25"),
+            endDate: CivilDate(iso8601: "2027-02-24")
+        )
+        let transition = try AccountingCalendarEngine.nextPeriod(
+            after: current,
+            accountingDay: 10
+        )
+        let regular = try AccountingCalendarEngine.nextPeriod(
+            after: transition,
+            accountingDay: 10
+        )
+
+        #expect(transition.startDate.iso8601 == "2027-02-25")
+        #expect(transition.endDate.iso8601 == "2027-03-09")
+        #expect(regular.startDate.iso8601 == "2027-03-10")
+        #expect(regular.endDate.iso8601 == "2027-04-09")
+    }
+
+    @Test
+    func monthlyAndYearlyRecurrenceRetainOriginalAnchorAfterClamping() throws {
+        let monthlyPeriod = try AccountingPeriod(
+            startDate: CivilDate(iso8601: "2027-01-01"),
+            endDate: CivilDate(iso8601: "2027-03-31")
+        )
+        let monthly = CommitmentSchedule(
+            kind: .recurring(
+                anchorDate: CivilDate(iso8601: "2027-01-31"),
+                frequency: .monthly,
+                interval: 1,
+                activationDate: CivilDate(iso8601: "2027-01-01")
+            )
+        )
+        let monthlyDates = try CommitmentEligibilityEngine.eligibleOccurrenceDates(
+            for: monthly,
+            in: monthlyPeriod
+        )
+        #expect(monthlyDates.map(\\.iso8601) == ["2027-01-31", "2027-02-28", "2027-03-31"])
+
+        let yearlyPeriod = try AccountingPeriod(
+            startDate: CivilDate(iso8601: "2027-01-01"),
+            endDate: CivilDate(iso8601: "2028-12-31")
+        )
+        let yearly = CommitmentSchedule(
+            kind: .recurring(
+                anchorDate: CivilDate(iso8601: "2024-02-29"),
+                frequency: .yearly,
+                interval: 1,
+                activationDate: CivilDate(iso8601: "2024-01-01")
+            )
+        )
+        let yearlyDates = try CommitmentEligibilityEngine.eligibleOccurrenceDates(
+            for: yearly,
+            in: yearlyPeriod
+        )
+        #expect(yearlyDates.map(\\.iso8601) == ["2027-02-28", "2028-02-29"])
+    }
+
+    @Test
+    func weeklyEligibilityHonoursInclusivePauseAndExclusiveResume() throws {
+        let period = try AccountingPeriod(
+            startDate: CivilDate(iso8601: "2027-01-01"),
+            endDate: CivilDate(iso8601: "2027-01-31")
+        )
+        let pause = try PauseIntervalValue(
+            startDate: CivilDate(iso8601: "2027-01-12"),
+            endDate: CivilDate(iso8601: "2027-01-26")
+        )
+        let schedule = CommitmentSchedule(
+            kind: .recurring(
+                anchorDate: CivilDate(iso8601: "2027-01-05"),
+                frequency: .weekly,
+                interval: 1,
+                activationDate: CivilDate(iso8601: "2027-01-01")
+            ),
+            pauses: [pause]
+        )
+        let dates = try CommitmentEligibilityEngine.eligibleOccurrenceDates(
+            for: schedule,
+            in: period
+        )
+        #expect(dates.map(\\.iso8601) == ["2027-01-05", "2027-01-26"])
+    }
+
+    @Test
+    func endingRecurringCommitmentPreservesEarlierEligibleOccurrences() throws {
+        let period = try AccountingPeriod(
+            startDate: CivilDate(iso8601: "2027-01-01"),
+            endDate: CivilDate(iso8601: "2027-01-31")
+        )
+        let schedule = CommitmentSchedule(
+            kind: .recurring(
+                anchorDate: CivilDate(iso8601: "2027-01-05"),
+                frequency: .weekly,
+                interval: 1,
+                activationDate: CivilDate(iso8601: "2027-01-01")
+            ),
+            effectiveEndDate: CivilDate(iso8601: "2027-01-20")
+        )
+        let dates = try CommitmentEligibilityEngine.eligibleOccurrenceDates(
+            for: schedule,
+            in: period
+        )
+        #expect(dates.map(\\.iso8601) == ["2027-01-05", "2027-01-12", "2027-01-19"])
+    }
+
+    @Test
+    func onceOffEligibilityUsesDueDateAndRejectsInvalidIntervals() throws {
+        let period = try AccountingPeriod(
+            startDate: CivilDate(iso8601: "2027-01-01"),
+            endDate: CivilDate(iso8601: "2027-01-31")
+        )
+        let onceOff = CommitmentSchedule(kind: .onceOff(dueDate: CivilDate(iso8601: "2027-01-20")))
+        let outside = CommitmentSchedule(kind: .onceOff(dueDate: CivilDate(iso8601: "2027-02-01")))
+
+        #expect(try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: onceOff, in: period).count == 1)
+        #expect(try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: outside, in: period).isEmpty)
+
+        let invalid = CommitmentSchedule(
+            kind: .recurring(
+                anchorDate: CivilDate(iso8601: "2027-01-05"),
+                frequency: .weekly,
+                interval: 0,
+                activationDate: CivilDate(iso8601: "2027-01-01")
+            )
+        )
+        #expect(throws: AccountingCalendarError.invalidRecurrenceInterval) {
+            try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: invalid, in: period)
+        }
+    }
+
 }

@@ -262,6 +262,10 @@ final class CompletedAccountEntrySnapshotRecord {
     var convertedAmountCanonical: String?
     var targetCurrencyCode: String?
     var conversionEvidenceJSON: String?
+    /// Whether the source commitment was ended at the moment this version completed.
+    /// The amendment view shows this frozen value, so ending a commitment AFTER
+    /// completion can never change what a historical entry displays.
+    var sourceWasEndedAtCompletion: Bool
     var snapshotFormatVersion: Int
 
     init(
@@ -283,6 +287,7 @@ final class CompletedAccountEntrySnapshotRecord {
         convertedAmountCanonical: String? = nil,
         targetCurrencyCode: String? = nil,
         conversionEvidenceJSON: String? = nil,
+        sourceWasEndedAtCompletion: Bool = false,
         snapshotFormatVersion: Int = 1
     ) {
         self.id = id
@@ -303,6 +308,7 @@ final class CompletedAccountEntrySnapshotRecord {
         self.convertedAmountCanonical = convertedAmountCanonical
         self.targetCurrencyCode = targetCurrencyCode
         self.conversionEvidenceJSON = conversionEvidenceJSON
+        self.sourceWasEndedAtCompletion = sourceWasEndedAtCompletion
         self.snapshotFormatVersion = snapshotFormatVersion
     }
 }

@@ -8,6 +8,8 @@ enum CommitmentManagementError: Error, Equatable {
     case invalidDraft
     case possibleDuplicate(existingNames: [String])
     case dueDateInCompletedPeriod(periodStartISO: String, periodEndISO: String)
+    case carryForwardRequiresOnceOffOriginal
+    case originalMissingDueDate
 }
 
 /// The four fixed starter categories, seeded deterministically (AC-005).
@@ -198,13 +200,15 @@ enum CommitmentManagement {
     /// Creates the user-confirmed carry-forward replacement and ends the original in ONE
     /// transaction (Decision 6, AC-023): both commit or neither persists, so a failure
     /// can never leave the replacement active next to an original the user believes was
-    /// closed. Both records' reconciliations ride in the same transaction.
+    /// closed. Carry-forward is a once-off concept: the original must be a once-off with
+    /// a due date, and it ends on that due date. The original's closeability is checked
+    /// INSIDE the transaction, after the replacement insert, so a failure there rolls
+    /// the whole carry back. Both records' reconciliations ride in the same transaction.
     @discardableResult
     static func carryForwardCommitment(
         _ validated: ValidatedCommitment,
         allowDuplicate: Bool = false,
         endingOriginalID: UUID,
-        originalEffectiveEndDate: CivilDate,
         accountingDay: Int,
         in context: ModelContext,
         now: Date = .now
@@ -238,9 +242,19 @@ enum CommitmentManagement {
             )
             apply(validated, to: record)
             context.insert(record)
+
+            // The original closes as part of the same atomic unit; its checks run after
+            // the insert, so a rejection here rolls the replacement back too.
+            guard original.kindRawValue == CommitmentKind.onceOff.rawValue else {
+                throw CommitmentManagementError.carryForwardRequiresOnceOffOriginal
+            }
+            guard let dueISO = original.dueDateISO,
+                  let dueDate = try? CivilDate(iso8601: dueISO) else {
+                throw CommitmentManagementError.originalMissingDueDate
+            }
             let originalPauses = try applyEndInCurrentTransaction(
                 original,
-                effectiveEndDate: originalEffectiveEndDate,
+                effectiveEndDate: dueDate,
                 in: context,
                 now: now
             )

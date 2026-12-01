@@ -20,12 +20,35 @@ enum AccountVersionState: Equatable, Sendable {
 }
 
 /// One field-level before/after change in an amendment event (contract section 3).
-/// A nil before or after is explicit absence, e.g. "No note".
+/// A nil before or after is explicit absence, e.g. "No note". The frozen commitment
+/// name rides on every change so history stays unambiguous when several commitments
+/// change in one amendment.
 struct AmendmentFieldChange: Codable, Equatable, Sendable {
     let fieldKey: String
     let fieldLabel: String
+    let commitmentName: String
     let before: String?
     let after: String?
+
+    init(fieldKey: String, fieldLabel: String, commitmentName: String, before: String?, after: String?) {
+        self.fieldKey = fieldKey
+        self.fieldLabel = fieldLabel
+        self.commitmentName = commitmentName
+        self.before = before
+        self.after = after
+    }
+
+    // Events stored before changes carried the commitment name still decode; the name
+    // falls back to a neutral label because stored events are never rewritten or erased
+    // (contract section 3).
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        fieldKey = try container.decode(String.self, forKey: .fieldKey)
+        fieldLabel = try container.decode(String.self, forKey: .fieldLabel)
+        commitmentName = try container.decodeIfPresent(String.self, forKey: .commitmentName) ?? "Commitment"
+        before = try container.decodeIfPresent(String.self, forKey: .before)
+        after = try container.decodeIfPresent(String.self, forKey: .after)
+    }
 }
 
 /// Versioned envelope for the typed change payload; never an untyped dictionary
@@ -62,26 +85,30 @@ enum AccountHistoryEngine {
     /// amendable snapshot fields in Phase 1; source-commitment edits are never presented
     /// as changes to completed history (wireframe refinement brief).
     static func diff(
-        snapshotEntries: [(commitmentID: UUID, answer: AccountAnswer, note: String?)],
+        snapshotEntries: [(commitmentID: UUID, name: String, answer: AccountAnswer, note: String?)],
         workingEntries: [(commitmentID: UUID, answer: AccountAnswer?, note: String?)]
     ) -> [AmendmentFieldChange] {
-        let beforeByID = Dictionary(uniqueKeysWithValues: snapshotEntries.map { ($0.commitmentID, ($0.answer, $0.note)) })
+        let beforeByID = Dictionary(uniqueKeysWithValues: snapshotEntries.map {
+            ($0.commitmentID, (name: $0.name, answer: $0.answer, note: $0.note))
+        })
         var changes: [AmendmentFieldChange] = []
         for working in workingEntries {
             guard let before = beforeByID[working.commitmentID] else { continue }
-            if let afterAnswer = working.answer, afterAnswer != before.0 {
+            if let afterAnswer = working.answer, afterAnswer != before.answer {
                 changes.append(AmendmentFieldChange(
                     fieldKey: "entry.\(working.commitmentID.uuidString).answer",
                     fieldLabel: "Answer",
-                    before: answerLabel(before.0),
+                    commitmentName: before.name,
+                    before: answerLabel(before.answer),
                     after: answerLabel(afterAnswer)
                 ))
             }
-            if working.note != before.1 {
+            if working.note != before.note {
                 changes.append(AmendmentFieldChange(
                     fieldKey: "entry.\(working.commitmentID.uuidString).note",
                     fieldLabel: "Note",
-                    before: before.1,
+                    commitmentName: before.name,
+                    before: before.note,
                     after: working.note
                 ))
             }

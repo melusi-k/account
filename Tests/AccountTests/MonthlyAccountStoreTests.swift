@@ -4,6 +4,10 @@ import Testing
 @testable import Account
 
 struct MonthlyAccountStoreTests {
+    /// Deterministic fault for rollback tests: thrown after a mutation to prove the
+    /// catch-plus-rollback path discards it.
+    private struct InjectedFailure: Error {}
+
     @MainActor
     private func makeContainer() throws -> ModelContainer {
         try ModelContainer(
@@ -348,6 +352,56 @@ struct MonthlyAccountStoreTests {
         #expect(all.first?.effectiveEndDateISO == nil)
         #expect(try context.fetch(FetchDescriptor<WorkingAccountRecord>()).isEmpty)
         #expect(try context.fetch(FetchDescriptor<WorkingAccountEntryRecord>()).isEmpty)
+    }
+
+    @MainActor
+    @Test("AC-023: catch plus context.rollback discards an uncommitted insert and mutation")
+    func explicitRollbackDiscardsUncommittedInsertAndMutation() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let category = try category(container)
+
+        // The write paths guarantee atomicity with do/catch plus context.rollback()
+        // because a throw from context.transaction alone does not discard pending
+        // changes on this platform. Since the platform already broke the documented
+        // behavior once, the replacement mechanism is locked in here directly: a
+        // failure AFTER an insert and a mutation must leave the store untouched.
+        var draft = CommitmentDraft()
+        draft.name = "Rent"
+        draft.categoryID = category.id
+        draft.kind = .recurring
+        draft.recurringActivationDate = try date("2027-01-01")
+        draft.recurringFirstDueDate = try date("2027-01-31")
+        draft.recurringFrequency = .monthly
+        let validated = try #require(CommitmentDraftValidation.validated(draft))
+        let original = try CommitmentManagement.createCommitment(validated, accountingDay: 1, in: context)
+        try context.save()
+
+        #expect(throws: InjectedFailure.self) {
+            try context.transaction {
+                do {
+                    // The mutation-then-failure shape every write path guards
+                    // against: an inserted replacement and a modified original.
+                    context.insert(CommitmentRecord(
+                        name: "Rent top-up",
+                        categoryID: category.id,
+                        kindRawValue: CommitmentKind.onceOff.rawValue,
+                        createdAt: .now,
+                        updatedAt: .now
+                    ))
+                    original.effectiveEndDateISO = "2027-01-20"
+                    throw InjectedFailure()
+                } catch {
+                    context.rollback()
+                    throw error
+                }
+            }
+        }
+
+        let all = try context.fetch(FetchDescriptor<CommitmentRecord>())
+        #expect(all.count == 1)
+        #expect(all.first?.id == original.id)
+        #expect(all.first?.effectiveEndDateISO == nil)
     }
 
     @MainActor

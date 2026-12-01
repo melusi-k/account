@@ -1,0 +1,460 @@
+import SwiftData
+import SwiftUI
+
+/// The monthly walkthrough: one eligible commitment at a time, each with a kept,
+/// not kept or partly kept answer and an optional one-line note. Every answer saves
+/// before the app confirms it, and an unfinished account resumes at the first
+/// unanswered commitment (AC-022, Decision 87). Nothing is inferred or defaulted;
+/// unanswered commitments keep the account open (AC-024).
+struct MonthlyWalkthroughView: View {
+    let accountID: UUID
+
+    @Environment(\.modelContext) private var modelContext
+    @AppStorage("listSortPreference") private var sortStorageKey = "alphabetical"
+    @AppStorage("accountingDay") private var accountingDay = 1
+
+    @Query private var matches: [WorkingAccountRecord]
+
+    @State private var entries: [WalkthroughEntry] = []
+    @State private var currentIndex = 0
+    @State private var noteText = ""
+    @State private var saveError: String?
+    @State private var loadError: String?
+    @State private var carryForwardEntry: WalkthroughEntry?
+    @State private var showingCarryForwardForm = false
+    @State private var confirmingCloseEntry: WalkthroughEntry?
+    @State private var isCompleting = false
+    @State private var completionError: String?
+    @State private var completedSnapshotID: UUID?
+    @State private var pendingChanges: [AmendmentFieldChange] = []
+
+    init(accountID: UUID) {
+        self.accountID = accountID
+        _matches = Query(filter: #Predicate<WorkingAccountRecord> { $0.id == accountID })
+    }
+
+    private var sortPreference: CommitmentSortPreference {
+        CommitmentSortPreference(storageKey: sortStorageKey) ?? .alphabetical
+    }
+
+    private var amendmentStateLabel: String? {
+        guard let account = matches.first, account.parentSnapshotID != nil else { return nil }
+        return AccountVersionState.amendmentInProgress(version: account.versionNumber).label
+    }
+
+    private var periodLabel: String {
+        guard let account = matches.first,
+              let start = try? CivilDate(iso8601: account.periodStartDateISO),
+              let end = try? CivilDate(iso8601: account.periodEndDateISO),
+              let period = try? AccountingPeriod(startDate: start, endDate: end) else {
+            return "Monthly account"
+        }
+        return MonthlyAccountEngine.periodLabel(period)
+    }
+
+    var body: some View {
+        Group {
+            if let loadError {
+                ContentUnavailableView(
+                    "Account unavailable",
+                    systemImage: "exclamationmark.triangle",
+                    description: Text(loadError)
+                )
+            } else if currentIndex < entries.count {
+                entryPage(entries[currentIndex])
+            } else {
+                reviewPage
+            }
+        }
+        .navigationTitle(amendmentStateLabel.map { "\(periodLabel) · \($0)" } ?? periodLabel)
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: $completedSnapshotID) { snapshotID in
+            CompletedAccountDetailView(snapshotID: snapshotID)
+        }
+        .toolbar {
+            if currentIndex < entries.count {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Review") {
+                        saveNoteIfPossible()
+                        currentIndex = entries.count
+                    }
+                }
+            }
+        }
+        .onAppear(perform: initialLoad)
+        .confirmationDialog(
+            "Partly kept",
+            isPresented: Binding(
+                get: { carryForwardEntry != nil && !showingCarryForwardForm },
+                set: { if !$0 { carryForwardEntry = nil } }
+            ),
+            presenting: carryForwardEntry
+        ) { entry in
+            Button("Carry the rest forward") {
+                showingCarryForwardForm = true
+            }
+            Button("Close the commitment", role: .destructive) {
+                confirmingCloseEntry = entry
+                carryForwardEntry = nil
+            }
+            Button("Decide later", role: .cancel) {
+                carryForwardEntry = nil
+            }
+        } message: { entry in
+            Text("You marked \(entry.name) partly kept. Carry the remaining obligation forward as a new commitment, or close this one? Your \(periodLabel) answer is kept either way.")
+        }
+        .sheet(isPresented: $showingCarryForwardForm, onDismiss: {
+            carryForwardEntry = nil
+            reloadEntries()
+        }) {
+            NavigationStack {
+                if let entry = carryForwardEntry {
+                    CommitmentFormView(
+                        mode: .add,
+                        prefill: carryForwardPrefill,
+                        creationHandler: { validated, _ in
+                            // The user confirmed the carried commitment's details; no
+                            // remainder was calculated or assumed (AC-023). Replacement
+                            // creation and the original's closure are one transaction:
+                            // a failure throws back into the form, which shows it, and
+                            // nothing is left half-carried.
+                            try MonthlyAccountStore.carryForwardOnceOff(
+                                replacement: validated,
+                                endingOriginalID: entry.commitmentID,
+                                accountingDay: accountingDay,
+                                in: modelContext
+                            )
+                        }
+                    )
+                }
+            }
+        }
+        .alert(
+            "Close commitment?",
+            isPresented: Binding(
+                get: { confirmingCloseEntry != nil },
+                set: { if !$0 { confirmingCloseEntry = nil } }
+            ),
+            presenting: confirmingCloseEntry
+        ) { entry in
+            Button("Close commitment", role: .destructive) {
+                do {
+                    try MonthlyAccountStore.closeOnceOff(commitmentID: entry.commitmentID, in: modelContext)
+                    reloadEntries()
+                } catch {
+                    saveError = "\(entry.name) could not be closed. Nothing changed; try again. \(error.localizedDescription)"
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { entry in
+            Text("\(entry.name) leaves the active list. Your \(periodLabel) answer stays recorded in this account.")
+        }
+        .alert(
+            "Could not save",
+            isPresented: Binding(
+                get: { saveError != nil },
+                set: { if !$0 { saveError = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(saveError ?? "")
+        }
+        .alert(
+            "Could not complete",
+            isPresented: Binding(
+                get: { completionError != nil },
+                set: { if !$0 { completionError = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(completionError ?? "")
+        }
+    }
+
+    // MARK: Entry page
+
+    @ViewBuilder
+    private func entryPage(_ entry: WalkthroughEntry) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                Text("Commitment \(currentIndex + 1) of \(entries.count)")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(entry.name)
+                        .font(.title2)
+                        .fontWeight(.semibold)
+                    Text(entry.categoryName)
+                        .foregroundStyle(.secondary)
+                    if !entry.eligibleOccurrenceDates.isEmpty {
+                        Text(occurrenceSummary(entry))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    if let amount = entry.amountCanonical, let currency = entry.currencyCode {
+                        Text("\(amount) \(currency)")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    if entry.isEnded {
+                        Text("Ended")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                VStack(spacing: 10) {
+                    ForEach(AccountAnswer.allCases, id: \.self) { answer in
+                        Button {
+                            select(answer, for: entry)
+                        } label: {
+                            Label(
+                                answerLabel(answer),
+                                systemImage: entry.answer == answer ? "checkmark.circle.fill" : "circle"
+                            )
+                            .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityAddTraits(entry.answer == answer ? .isSelected : [])
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    TextField("Optional one-line note", text: $noteText, axis: .vertical)
+                        .lineLimit(1...2)
+                        .textFieldStyle(.roundedBorder)
+                        .disabled(entry.answer == nil)
+                        .onSubmit { saveNoteIfPossible() }
+                    if entry.answer == nil {
+                        Text("Choose an answer first; the note saves with it.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else if entry.lastSavedAt != nil {
+                        Text("Saved")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                HStack {
+                    Button("Back") {
+                        saveNoteIfPossible()
+                        currentIndex = max(0, currentIndex - 1)
+                        noteText = currentIndex < entries.count ? (entries[currentIndex].note ?? "") : ""
+                    }
+                    .disabled(currentIndex == 0)
+                    Spacer()
+                    Button(currentIndex + 1 < entries.count ? "Next" : "Review") {
+                        saveNoteIfPossible()
+                        currentIndex += 1
+                        noteText = currentIndex < entries.count ? (entries[currentIndex].note ?? "") : ""
+                    }
+                }
+            }
+            .padding()
+        }
+        .onChange(of: currentIndex) { _, _ in
+            noteText = currentIndex < entries.count ? (entries[currentIndex].note ?? "") : ""
+        }
+    }
+
+    // MARK: Review page
+
+    @ViewBuilder
+    private var reviewPage: some View {
+        List {
+            Section {
+                ForEach(entries) { entry in
+                    Button {
+                        currentIndex = entries.firstIndex(of: entry) ?? 0
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(entry.name)
+                                Spacer()
+                                Text(entry.answer.map(answerLabel) ?? "Unanswered")
+                                    .foregroundStyle(entry.answer == nil ? .orange : .secondary)
+                            }
+                            if let note = entry.note, !note.isEmpty {
+                                Text(note)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            if MonthlyAccountEngine.requiresOnceOffDecision(entry) {
+                                Text("Needs a decision: carry forward or close")
+                                    .font(.footnote)
+                                    .foregroundStyle(.orange)
+                            }
+                        }
+                    }
+                }
+            } header: {
+                Text(periodLabel)
+            }
+
+            let undecided = entries.filter { MonthlyAccountEngine.requiresOnceOffDecision($0) }
+            if !undecided.isEmpty {
+                Section("Decisions to make") {
+                    ForEach(undecided) { entry in
+                        Button("Carry forward or close \(entry.name)") {
+                            carryForwardEntry = entry
+                        }
+                    }
+                }
+            }
+
+            if matches.first?.parentSnapshotID != nil && !pendingChanges.isEmpty {
+                Section("Changed fields") {
+                    ForEach(pendingChanges, id: \.fieldKey) { change in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(change.commitmentName) · \(change.fieldLabel)")
+                                .font(.subheadline)
+                            Text("\(change.before ?? "None") → \(change.after ?? "None")")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+
+            Section {
+                if MonthlyAccountEngine.canComplete(entries) {
+                    Button {
+                        completeAccount()
+                    } label: {
+                        HStack {
+                            Text(matches.first?.parentSnapshotID != nil ? "Complete amendment" : "Complete account")
+                            if isCompleting {
+                                ProgressView()
+                            }
+                        }
+                    }
+                    .disabled(isCompleting)
+                    Text("Completion is atomic: it creates one immutable version and cannot be half-saved.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    let remaining = entries.count(where: { $0.answer == nil })
+                    Text("\(remaining) still unanswered. The account stays open until every commitment has an answer; nothing is filled in for you.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func completeAccount() {
+        isCompleting = true
+        do {
+            let snapshot = try AccountHistoryStore.complete(accountID: accountID, in: modelContext)
+            completedSnapshotID = snapshot.id
+        } catch AccountHistoryStoreError.unansweredEntriesRemaining(let count) {
+            completionError = "\(count) commitment(s) still need an answer before completion."
+        } catch {
+            completionError = "Completion did not finish, so nothing was completed. Your answers are saved and the account is still open; try again. \(error.localizedDescription)"
+        }
+        isCompleting = false
+    }
+
+    // MARK: Actions
+
+    private func initialLoad() {
+        do {
+            entries = try MonthlyAccountStore.walkthroughEntries(
+                for: accountID,
+                sort: sortPreference,
+                in: modelContext
+            )
+            currentIndex = MonthlyAccountEngine.resumeIndex(of: entries)
+            noteText = currentIndex < entries.count ? (entries[currentIndex].note ?? "") : ""
+            pendingChanges = (try? AccountHistoryStore.pendingChanges(workingAccountID: accountID, in: modelContext)) ?? []
+            loadError = nil
+        } catch {
+            loadError = "The account could not be opened. \(error.localizedDescription)"
+        }
+    }
+
+    private func reloadEntries() {
+        do {
+            entries = try MonthlyAccountStore.walkthroughEntries(
+                for: accountID,
+                sort: sortPreference,
+                in: modelContext
+            )
+            currentIndex = min(currentIndex, entries.count)
+            pendingChanges = (try? AccountHistoryStore.pendingChanges(workingAccountID: accountID, in: modelContext)) ?? []
+        } catch {
+            loadError = "The account could not be reloaded. \(error.localizedDescription)"
+        }
+    }
+
+    private func select(_ answer: AccountAnswer, for entry: WalkthroughEntry) {
+        do {
+            try MonthlyAccountStore.recordAnswer(
+                entryID: entry.id,
+                answer: answer,
+                note: noteText,
+                in: modelContext
+            )
+            let index = currentIndex
+            entries = try MonthlyAccountStore.walkthroughEntries(
+                for: accountID,
+                sort: sortPreference,
+                in: modelContext
+            )
+            currentIndex = min(index, entries.count)
+            pendingChanges = (try? AccountHistoryStore.pendingChanges(workingAccountID: accountID, in: modelContext)) ?? []
+            if currentIndex < entries.count,
+               MonthlyAccountEngine.requiresOnceOffDecision(entries[currentIndex]) {
+                carryForwardEntry = entries[currentIndex]
+            }
+        } catch {
+            saveError = "The answer could not be saved. Nothing was stored; try again. \(error.localizedDescription)"
+        }
+    }
+
+    private func saveNoteIfPossible() {
+        guard currentIndex < entries.count, let answer = entries[currentIndex].answer else { return }
+        let entry = entries[currentIndex]
+        do {
+            try MonthlyAccountStore.recordAnswer(
+                entryID: entry.id,
+                answer: answer,
+                note: noteText,
+                in: modelContext
+            )
+            reloadEntries()
+        } catch {
+            saveError = "The note could not be saved. \(error.localizedDescription)"
+        }
+    }
+
+    private var carryForwardPrefill: CommitmentDraft {
+        var draft = CommitmentDraft()
+        draft.name = carryForwardEntry?.name ?? ""
+        draft.currencyCode = carryForwardEntry?.currencyCode
+        // The amount stays blank: the remaining amount is confirmed by the user, never
+        // assumed from the original (AC-023).
+        return draft
+    }
+
+    private func occurrenceSummary(_ entry: WalkthroughEntry) -> String {
+        let dates = entry.eligibleOccurrenceDates.map { "\($0.day)/\($0.month)" }
+        switch entry.kind {
+        case .onceOff:
+            return "Due \(dates.first ?? "")"
+        case .recurring:
+            return dates.count == 1 ? "Due \(dates[0])" : "Due \(dates.joined(separator: ", "))"
+        }
+    }
+
+    private func answerLabel(_ answer: AccountAnswer) -> String {
+        switch answer {
+        case .kept: return "Kept"
+        case .notKept: return "Not kept"
+        case .partlyKept: return "Partly kept"
+        }
+    }
+}

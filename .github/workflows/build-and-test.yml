@@ -1,0 +1,222 @@
+name: iOS CI
+
+on:
+  push:
+    branches:
+      - product/phase-1-once-off-partial-decision
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Keep branch-push validation independent from PR validation. Within each
+  # branch or PR, newer commits supersede older runs as expected.
+  group: ios-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: build-and-test
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Record runner toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Select an available iPhone simulator
+        id: simulator
+        run: |
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); devices=[d for group in data["devices"].values() for d in group if d.get("isAvailable") and d.get("name","").startswith("iPhone")]; print(devices[0]["udid"] if devices else "")')"
+          if [ -z "$DEVICE_ID" ]; then
+            echo "No available iPhone simulator was found on this runner." >&2
+            exit 1
+          fi
+          echo "id=$DEVICE_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Build and run unit tests
+        run: |
+          xcodebuild test \
+            -project account.xcodeproj \
+            -scheme Account \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
+            -resultBundlePath "$RUNNER_TEMP/AccountTests.xcresult" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: account-test-results
+          path: ${{ runner.temp }}/AccountTests.xcresult
+          if-no-files-found: ignore
+
+  thread-sanitizer:
+    name: thread-sanitizer
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Record runner toolchain
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Select an available iPhone simulator
+        id: simulator
+        run: |
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); devices=[d for group in data["devices"].values() for d in group if d.get("isAvailable") and d.get("name","").startswith("iPhone")]; print(devices[0]["udid"] if devices else "")')"
+          if [ -z "$DEVICE_ID" ]; then
+            echo "No available iPhone simulator was found on this runner." >&2
+            exit 1
+          fi
+          echo "id=$DEVICE_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Run unit tests with Thread Sanitizer
+        run: |
+          xcodebuild test \
+            -project account.xcodeproj \
+            -scheme Account \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
+            -enableThreadSanitizer YES \
+            -resultBundlePath "$RUNNER_TEMP/AccountThreadSanitizer.xcresult" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Upload sanitizer results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: account-thread-sanitizer-results
+          path: ${{ runner.temp }}/AccountThreadSanitizer.xcresult
+          if-no-files-found: ignore
+
+  review-rules:
+    name: review-rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check whitespace and patch integrity
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git diff --check "${{ github.event.pull_request.base.sha }}...${{ github.sha }}"
+          else
+            git diff --check HEAD^ HEAD
+          fi
+
+      - name: Require issue and acceptance traceability on pull requests
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if ! printf '%s' "$PR_BODY" | grep -Eiq '(Closes|Fixes|Refs) #[0-9]+'; then
+            echo "PR description must reference its delivery issue (for example: Refs #7)." >&2
+            exit 1
+          fi
+          if ! printf '%s' "$PR_BODY" | grep -Eiq 'AC-[0-9]+'; then
+            echo "PR description must identify the relevant acceptance criteria." >&2
+            exit 1
+          fi
+
+  package-sideloadly-ipa:
+    name: package-sideloadly-ipa
+    needs:
+      - build-and-test
+      - thread-sanitizer
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Generate iOS app icon
+        run: bash scripts/generate-app-icon.sh
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Record runner toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Archive Release app without signing
+        run: |
+          xcodebuild archive \
+            -project account.xcodeproj \
+            -scheme Account \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/account.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO
+
+      - name: Package unsigned IPA for Sideloadly
+        run: |
+          APP_PATH="$RUNNER_TEMP/account.xcarchive/Products/Applications/Account.app"
+          test -d "$APP_PATH"
+          OUTPUT_DIR="$RUNNER_TEMP/sideloadly-output"
+          mkdir -p "$OUTPUT_DIR/Payload"
+          ditto "$APP_PATH" "$OUTPUT_DIR/Payload/Account.app"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$OUTPUT_DIR/Payload/Account.app/Info.plist"
+          ditto -c -k --sequesterRsrc --keepParent "$OUTPUT_DIR/Payload" "$OUTPUT_DIR/account-sideloadly-unsigned.ipa"
+          unzip -t "$OUTPUT_DIR/account-sideloadly-unsigned.ipa"
+
+          cat > "$OUTPUT_DIR/INSTALL-SIDELOADLY.txt" <<'EOF'
+          account — Sideloadly test build
+
+          This IPA is intentionally unsigned. Import it into Sideloadly and let Sideloadly sign it with your own Apple ID for your connected test device.
+
+          1. Download and install Sideloadly from its official website.
+          2. Connect and trust your iPhone/iPad, then select it in Sideloadly.
+          3. Drag account-sideloadly-unsigned.ipa into Sideloadly.
+          4. Sign in to your Apple ID in Sideloadly when prompted, then start the sideload.
+          5. If iOS requires it, enable Developer Mode and trust the developer profile under Settings.
+
+          A free Apple ID signing profile is temporary (typically 7 days) and subject to Apple's free provisioning limits. A paid Apple Developer account generally provides a longer provisioning period. Sideloadly handles signing locally; no Apple ID credentials belong in this repository or GitHub Actions.
+
+          This is a development/test build, not an App Store or TestFlight distribution build.
+          EOF
+
+      - name: Upload Sideloadly IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: account-sideloadly-unsigned-ipa
+          path: |
+            ${{ runner.temp }}/sideloadly-output/account-sideloadly-unsigned.ipa
+            ${{ runner.temp }}/sideloadly-output/INSTALL-SIDELOADLY.txt
+          if-no-files-found: error
+          retention-days: 14

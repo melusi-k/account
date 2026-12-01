@@ -3,17 +3,17 @@
 **Status:** In progress  
 **Source of truth:** PRD-001 — Commitments and Monthly Account  
 **Decision register:** PRD-001 section 11  
-**Last reviewed:** 2026-11-30
+**Last reviewed:** 2026-12-01
 
 ## Purpose
 
 This checklist creates a finite finish line for Phase 1 product definition. It separates owner decisions that still need an answer from implementation, design and acceptance work that can be specified after the product scope is agreed.
 
-- **Recorded:** 96 owner decisions are captured in PRD-001 section 11.
+- **Recorded:** 104 owner decisions are captured in PRD-001 section 11.
 - **Remaining:** 0 owner decisions are listed below.
 - **Implementation:** Not authorised until all checklist decisions are resolved, the PRD is reviewed, and the owner explicitly signs off.
 
-Answer the remaining decisions one at a time. After each answer, update PRD-001 section 11 and mark the corresponding item here complete. If an answer exposes a genuine new product gap, add it transparently and revise the remaining count rather than hiding it.
+All 18 finite owner-decision groups are answered. Do not reopen them unless the owner asks or validation reveals a genuine contradiction. Work through the separate completion gates below; add a new owner decision only when a genuine product choice cannot be resolved through requirements, design or technical validation.
 
 ## Remaining owner decisions
 
@@ -58,11 +58,11 @@ PRD-001 section 11 already records decisions covering:
 - Accounting day, monthly review cadence, kept/not kept/partly kept answers, missed periods and historical-account integrity.
 - Once-off partly-kept carry-forward; recurring frequencies, activation/due dates, eligibility, dated pause/resume history (inclusive pause start, exclusive resume boundary, consolidated overlapping intervals, end-while-paused handling) and period-boundary behaviour.
 - Commitment editing/deletion; completed monthly accounts as immutable versions; explicit-confirmation reopening into a separate working version; timestamped field-level before/after amendment history; latest-completed-version authority; inspectable prior versions; and a new immutable version on re-completion.
-- Exchange-rate refresh and age limits, plus completion-time rate snapshots.
+- Exchange-rate refresh and age limits; completion-time fresh/cached rate selection, partial/unavailable total handling, currency-specific rounding, full conversion snapshots and immutability after display-currency changes.
 - Reminder-time selection, notification-permission timing and denied-permission guidance.
-- Full encrypted/unencrypted archive export, recovery key option, Replace/Merge restore and duplicate resolution.
+- Full encrypted/unencrypted archive export and recovery key option; explicit Replace/Merge restore with pre-restore validation/preview, recoverable safety snapshot and atomic rollback for Replace, non-destructive local-first Merge, stable-ID-first matching, user-reviewed conflicts/possible duplicates, preservation of immutable history and referential integrity, and separate review of imported settings.
 - Opt-in private iCloud backup; changed-data coalescing; rolling 24-hour successful-backup limit; failed-attempt retry; atomic integrity-validated snapshots; seven daily plus four weekly ISO-week retention; no duplicate physical snapshot for overlapping retention roles; explicit restore; and clear backup failure/deletion guidance.
-- Optional app lock, device-passcode fallback and app-switcher privacy.
+- Optional app lock, device-passcode fallback and app-switcher privacy; distinct app-enforced versus OS/user-controlled privacy guarantees for widgets, Watch surfaces, complications, Smart Stack and Live Activities.
 - Single-user/single-profile MVP and no sharing.
 - Interactive home-screen widgets, selected quick actions, displayed information, lock privacy and multiple widget instances.
 - Apple Watch companion scope, view-only behaviour, current-period progress, cache/refresh, complication and Smart Stack behaviour and privacy.
@@ -73,19 +73,19 @@ PRD-001 section 11 already records decisions covering:
 These are delivery/acceptance tasks, not questions to keep extending the decision count:
 
 - Complete the PRD consistency review and resolve contradictions or duplicated wording.
-- Define acceptance criteria and edge-case test matrices for all agreed behaviours.
-- Specify interaction design, accessibility, VoiceOver, Dynamic Type, colour contrast, touch targets, light/dark appearance and privacy states.
-- Validate platform-specific feasibility and document any constraints before implementation.
+- **Initial draft created:** [PHASE-1-ACCEPTANCE-CRITERIA.md](./PHASE-1-ACCEPTANCE-CRITERIA.md) — 62 scenarios reviewed under owner-delegated authority on 2026-11-30; product/platform dependencies and implementation-test mapping remain open.
+- **Initial draft created:** [PHASE-1-INTERACTION-ACCESSIBILITY.md](./PHASE-1-INTERACTION-ACCESSIBILITY.md) — owner review, final design choices and device validation remain open. Cover VoiceOver, Dynamic Type, colour contrast, 44 × 44 pt targets, safe areas, light/dark appearance and privacy states.
+- **Initial assessment created:** [PHASE-1-PLATFORM-FEASIBILITY.md](./PHASE-1-PLATFORM-FEASIBILITY.md) — verify exact entitlements, locked-state behaviour, background scheduling and feature availability on supported OS/device combinations; resolve open product/platform questions before implementation.
 - Review the complete PRD with the owner and obtain explicit Phase 1 sign-off.
 
 ## Consistency review register
 
 - **Register:** [PHASE-1-REVIEW-REGISTER.md](./PHASE-1-REVIEW-REGISTER.md)
 - **Review findings:** Recorded on 2026-11-30. The owner accepted the recommended resolution approach, including the session-based Live Activity direction.
-- **Consistency review:** In progress; CR-01's primary lifecycle correction, CR-02's stale minimum-iOS correction, CR-03's recurring amount semantics and CR-04's deterministic accounting-period boundary rule have been applied to PRD-001. CR-01 cross-reference validation remains open; CR-02 capability-level platform feasibility and concrete deployment targets remain open; CR-03 cross-surface totals, currency conversion and acceptance criteria remain open; CR-04's date-range period label has been decided and added to PRD-001; cross-surface boundary validation remains open. CR-05's reminder-consent correction has been applied to PRD-001 and Decision 90; onboarding/settings interaction, denied/restricted states and rescheduling acceptance criteria remain open. CR-06's empty-period correction has been applied to PRD-001's primary behavior, reminder rule and Decisions 65, 88 and 89; eligibility changes during an open period, reminder scheduling/cancellation and empty-state acceptance criteria remain open. CR-07's pause-history correction, including ending a commitment while paused, has been applied to PRD-001; boundary examples and acceptance criteria remain open. CR-08's immutable-version correction has been applied to the primary historical-account behaviour and Decision 27; unfinished-amendment recovery, version ordering/display, snapshot completeness and acceptance criteria remain open. CR-09's backup lifecycle correction has been applied to PRD-001 Decisions 35 and 93; background scheduling feasibility, retention edge cases, interruption/corruption recovery, backup-status presentation and acceptance criteria remain open. CR-10–CR-12 and documentation corrections remain to be incorporated and verified.
-- **Acceptance criteria and edge-case matrices:** Not started.
-- **Interaction and accessibility specification:** Not started.
-- **Platform feasibility:** Not closed; validate all platform-dependent requirements against the agreed OS support policy.
+- **Consistency review:** In progress; CR-01's primary lifecycle correction, CR-02's stale minimum-iOS correction, CR-03's recurring amount semantics and CR-04's deterministic accounting-period boundary rule have been applied to PRD-001. CR-01 cross-reference alignment has been updated in the primary requirement, Decisions 65–77 and 95, AC-040/AC-054 and the linked specifications; ActivityKit dismissal API and real-device validation remain open; CR-02 capability-level platform feasibility and concrete deployment targets remain open; CR-03 cross-surface totals, currency conversion and acceptance criteria remain open; CR-04's date-range period label has been decided and added to PRD-001; cross-surface boundary validation remains open. CR-05's reminder-consent correction has been applied to PRD-001 and Decision 90; onboarding/settings interaction, denied/restricted states and rescheduling acceptance criteria remain open. CR-06's empty-period correction has been applied to PRD-001's primary behavior, reminder rule and Decisions 65, 88 and 89; eligibility changes during an open period, reminder scheduling/cancellation and empty-state acceptance criteria remain open. CR-07's pause-history correction, including ending a commitment while paused, has been applied to PRD-001; boundary examples and acceptance criteria remain open. CR-08's immutable-version correction has been applied to the primary historical-account behaviour and Decision 27; unfinished-amendment recovery, version ordering/display, snapshot completeness and acceptance criteria remain open. CR-09's backup lifecycle correction has been applied to PRD-001 Decisions 35 and 93; background scheduling feasibility, retention edge cases, interruption/corruption recovery, backup-status presentation and acceptance criteria remain open. CR-10's Replace/Merge resolution has been applied to PRD-001 Decisions 28, 30 and 97 and the Settings summary; similar-name/different-ID records can be imported separately or skipped, never substituted for local records based on name alone; per-entity conflict UX, archive compatibility, rollback feasibility and acceptance criteria remain open. CR-11's exchange-rate completion correction has been applied to PRD-001 Decision 98; provider feasibility, currency metadata, cross-rate handling, rounding examples, partial/unavailable presentation and acceptance criteria remain open. CR-12's privacy correction has been applied to PRD-001 Decision 99 and the surface-specific requirements; exact API/entitlement feasibility, device test coverage and acceptance criteria remain open. Documentation cleanup and full cross-reference validation remain open.
+- **Acceptance criteria and edge-case matrices:** Approved baseline — [PHASE-1-ACCEPTANCE-CRITERIA.md](./PHASE-1-ACCEPTANCE-CRITERIA.md), 62 scenarios approved as the Phase 1 baseline on 2026-11-30; product/platform dependencies and implementation-test mapping remain open.
+- **Interaction and accessibility specification:** Initial specification — [PHASE-1-INTERACTION-ACCESSIBILITY.md](./PHASE-1-INTERACTION-ACCESSIBILITY.md); owner review, final design choices and device validation remain open.
+- **Platform feasibility:** Initial Apple evidence assessment created — [PHASE-1-PLATFORM-FEASIBILITY.md](./PHASE-1-PLATFORM-FEASIBILITY.md). Implementation/device validation and open questions remain; not closed.
 - **Formal Phase 1 sign-off:** Not granted. Owner acceptance of the review recommendations is not approval of the unfinished PRD.
 - **Implementation:** Not authorised.
 
@@ -93,4 +93,12 @@ The review register records findings and accepted resolution direction. PRD-001 
 
 ## Completion rule
 
-Phase 1 is complete only when D01–D18 are resolved, the separate completion gates are addressed to the owner's satisfaction, PRD-001 is internally consistent, and the owner explicitly signs off. No implementation begins before that sign-off.
+Phase 1 is complete only when D01–D18 are resolved, the separate completion gates are addressed to the owner's satisfaction, PRD-001 is internally consistent, and the owner explicitly signs off. Feature implementation and release approval remain subject to their own gates. The initial iOS foundation was separately authorised; this checklist does not grant blanket feature implementation or release approval.
+
+
+### Newly recorded owner decision
+- [x] **Decision 100 — Live Activity post-completion dismissal:** End the activity promptly and dismiss its Lock Screen presentation after 15 minutes; Dynamic Island presentation is removed when the activity ends. Platform/API and real-device validation remain open.
+- [x] **Decision 101 — Three-tab primary navigation:** The iPhone app's root navigation is a tab bar with three tabs: Commitments, Account and Settings. Recorded 2026-12-01; covers tab navigation only, not the proposed three-step onboarding.
+- [x] **Decision 102 — Daylight saving has no effect on dates:** Due dates, recurrence occurrences and accounting-period boundaries are civil calendar dates with no time of day, so a clock change never moves them. No separate daylight-saving rule is needed; deterministic tests stay as a regression check. Recorded 2026-12-01.
+- [x] **Decision 103 — Same calendar date across time zones:** A due date or accounting period keeps its calendar date when the device time zone changes. Only "today" (which period is current) follows the device's time zone. Recorded 2026-12-01.
+- [x] **Decision 104 — Tie-break for sorted lists:** Items with equal values for the selected sort key are ordered by name A to Z ignoring case, then oldest-added first, in the Commitments list and the monthly walkthrough. Recorded 2026-12-01.

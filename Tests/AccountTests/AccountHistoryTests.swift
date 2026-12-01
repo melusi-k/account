@@ -399,7 +399,99 @@ struct AccountHistoryStoreTests {
         #expect(entries.count == 1)
         #expect(entries[0].name == "Aardvark")
         #expect(entries[0].answer == .kept)
-        #expect(entries[0].isEnded)
+        // The ended badge is frozen at completion: the commitment was active then, and
+        // deleting it afterwards changes nothing the amendment displays.
+        #expect(!entries[0].isEnded)
+    }
+
+    @MainActor
+    @Test("reopen refuses an in-progress amendment parented to a different snapshot")
+    func reopenRejectsInconsistentAmendmentParent() throws {
+        let container = try makeContainer()
+        _ = try onceOff(container, name: "Aardvark", due: "2027-01-10")
+        let snapshotV1 = try completedJanuaryAccount(container)
+        let context = container.mainContext
+
+        // An amendment parented to version 1 is in progress...
+        let amendment = try AccountHistoryStore.reopen(snapshotID: snapshotV1.id, in: context)
+        #expect(amendment.versionNumber == 2)
+
+        // ...and a newer completed version exists (seeded directly, the state a failed
+        // historical write could leave behind).
+        let snapshotV2 = CompletedAccountSnapshotRecord(
+            calendarIdentity: "primary",
+            periodStartDateISO: "2027-01-01",
+            periodEndDateISO: "2027-01-31",
+            versionNumber: 2,
+            completedAt: Date(timeIntervalSince1970: 1_800_200_000),
+            sourceWorkingAccountID: UUID()
+        )
+        context.insert(snapshotV2)
+        try context.save()
+
+        // Reopening the latest version must NOT resume the v1-parented amendment: its
+        // changes belong to version 1, so the store refuses instead of misattributing.
+        #expect(throws: AccountHistoryStoreError.inconsistentAmendmentInProgress(
+            amendmentVersion: 2,
+            parentVersion: 2
+        )) {
+            try AccountHistoryStore.reopen(snapshotID: snapshotV2.id, in: context)
+        }
+        // Nothing is created or mutated: the v1 amendment stays the only in-progress one.
+        let inProgress = try context.fetch(FetchDescriptor<WorkingAccountRecord>(
+            predicate: #Predicate { $0.statusRawValue == "inProgress" }
+        ))
+        #expect(inProgress.count == 1)
+        #expect(inProgress.first?.id == amendment.id)
+    }
+
+    @MainActor
+    @Test("The ended state shown in an amendment is frozen at completion")
+    func amendmentEntriesFreezeEndedStateAtCompletion() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let period = try AccountingCalendarEngine.period(containing: date("2027-01-15"), accountingDay: 1)
+
+        // Aardvark is active at completion and ended afterwards: the amendment must not
+        // pick the ending up.
+        let active = try onceOff(container, name: "Aardvark", due: "2027-01-10")
+
+        // Zebra is ended mid-period before completion: that ending is part of the record.
+        let category = try category(container)
+        var draft = CommitmentDraft()
+        draft.name = "Zebra"
+        draft.categoryID = category.id
+        draft.kind = .recurring
+        draft.recurringActivationDate = try date("2027-01-01")
+        draft.recurringFirstDueDate = try date("2027-01-01")
+        draft.recurringFrequency = .weekly
+        let validated = try #require(CommitmentDraftValidation.validated(draft))
+        let endedEarly = try CommitmentManagement.createCommitment(validated, accountingDay: 1, in: context)
+
+        let account = try #require(try MonthlyAccountStore.begin(period: period, in: context))
+        try CommitmentManagement.endCommitment(
+            id: endedEarly.id, effectiveEndDate: date("2027-01-15"), in: context
+        )
+        let entries = try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context)
+        #expect(entries.count == 2)
+        for entry in entries {
+            try MonthlyAccountStore.recordAnswer(entryID: entry.id, answer: .kept, note: nil, in: context)
+        }
+        let snapshot = try AccountHistoryStore.complete(accountID: account.id, in: context)
+
+        // End the other commitment AFTER completion.
+        try CommitmentManagement.endCommitment(
+            id: active.id, effectiveEndDate: date("2027-01-10"), in: context
+        )
+
+        let amendment = try AccountHistoryStore.reopen(snapshotID: snapshot.id, in: context)
+        let amendmentEntries = try MonthlyAccountStore.walkthroughEntries(
+            for: amendment.id, sort: .alphabetical, in: context
+        )
+        let aardvark = try #require(amendmentEntries.first { $0.name == "Aardvark" })
+        let zebra = try #require(amendmentEntries.first { $0.name == "Zebra" })
+        #expect(!aardvark.isEnded) // frozen: active at completion, ended afterwards
+        #expect(zebra.isEnded)     // frozen: already ended at completion
     }
 
     @MainActor

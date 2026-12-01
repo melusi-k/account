@@ -641,11 +641,11 @@ struct AccountAppTests {
 
     @Test
     func accountingDayTwentyNineAndThirtyRemainContinuousAcrossLeapAndCommonYears() throws {
-        for (day, year, expectedStart, expectedEnd) in [
-            (29, 2027, "2027-02-28", "2027-03-28"),
-            (29, 2028, "2028-02-29", "2028-03-28"),
-            (30, 2027, "2027-02-28", "2027-03-29"),
-            (30, 2028, "2028-02-29", "2028-03-29")
+        for (day, year, expectedStart, expectedEnd, expectedNextStart) in [
+            (29, 2027, "2027-02-28", "2027-03-28", "2027-03-29"),
+            (29, 2028, "2028-02-29", "2028-03-28", "2028-03-29"),
+            (30, 2027, "2027-02-28", "2027-03-29", "2027-03-30"),
+            (30, 2028, "2028-02-29", "2028-03-29", "2028-03-30")
         ] {
             let period = try AccountingCalendarEngine.period(
                 containing: try CivilDate(year: year, month: 3, day: 1),
@@ -654,7 +654,7 @@ struct AccountAppTests {
             #expect(period.startDate.iso8601 == expectedStart)
             #expect(period.endDate.iso8601 == expectedEnd)
             let next = try AccountingCalendarEngine.nextPeriod(after: period, accountingDay: day)
-            #expect(next.startDate == AccountingCalendarEngine.addDays(period.endDate, 1))
+            #expect(next.startDate.iso8601 == expectedNextStart)
         }
     }
 

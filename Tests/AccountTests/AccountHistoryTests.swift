@@ -7,14 +7,29 @@ struct AccountHistoryEngineTests {
     @Test("Field changes encode deterministically and decode with explicit absence intact")
     func fieldChangesRoundTrip() throws {
         let changes = [
-            AmendmentFieldChange(fieldKey: "entry.A.answer", fieldLabel: "Answer", before: "Not kept", after: "Partly kept"),
-            AmendmentFieldChange(fieldKey: "entry.A.note", fieldLabel: "Note", before: nil, after: "Paid half")
+            AmendmentFieldChange(fieldKey: "entry.A.answer", fieldLabel: "Answer", commitmentName: "Aardvark", before: "Not kept", after: "Partly kept"),
+            AmendmentFieldChange(fieldKey: "entry.A.note", fieldLabel: "Note", commitmentName: "Aardvark", before: nil, after: "Paid half")
         ]
         let json = try AccountHistoryEngine.encodeFieldChanges(changes)
         let decoded = try AccountHistoryEngine.decodeFieldChanges(json)
         #expect(decoded == changes)
+        #expect(decoded[0].commitmentName == "Aardvark")
         #expect(decoded[1].before == nil)
         #expect(decoded[1].after == "Paid half")
+    }
+
+    @Test("Events stored before changes carried a commitment name still decode, never rewritten")
+    func legacyFieldChangesDecodeWithFallbackName() throws {
+        // A payload in the original shape: no commitmentName key. Stored events are never
+        // rewritten, so they must keep decoding with a neutral fallback name.
+        let legacy = """
+        {"formatVersion":1,"changes":[{"after":"Partly kept","before":"Not kept","fieldKey":"entry.A.answer","fieldLabel":"Answer"}]}
+        """
+        let decoded = try AccountHistoryEngine.decodeFieldChanges(legacy)
+        #expect(decoded.count == 1)
+        #expect(decoded[0].commitmentName == "Commitment")
+        #expect(decoded[0].before == "Not kept")
+        #expect(decoded[0].after == "Partly kept")
     }
 
     @Test("The diff reports only changed answer/note fields, never source-commitment edits")
@@ -23,8 +38,8 @@ struct AccountHistoryEngineTests {
         let other = UUID()
         let changes = AccountHistoryEngine.diff(
             snapshotEntries: [
-                (commitmentID: id, answer: AccountAnswer.notKept, note: nil),
-                (commitmentID: other, answer: AccountAnswer.kept, note: "fine")
+                (commitmentID: id, name: "Aardvark", answer: AccountAnswer.notKept, note: nil),
+                (commitmentID: other, name: "Zebra", answer: AccountAnswer.kept, note: "fine")
             ],
             workingEntries: [
                 (commitmentID: id, answer: AccountAnswer.partlyKept, note: "half"),
@@ -34,6 +49,8 @@ struct AccountHistoryEngineTests {
         #expect(changes.count == 2)
         #expect(changes.allSatisfy { $0.fieldKey.contains(id.uuidString) })
         #expect(changes.map(\.fieldLabel).sorted() == ["Answer", "Note"])
+        // Every change carries the frozen commitment name so history stays unambiguous.
+        #expect(changes.allSatisfy { $0.commitmentName == "Aardvark" })
         #expect(changes.first { $0.fieldLabel == "Answer" }?.before == "Not kept")
         #expect(changes.first { $0.fieldLabel == "Answer" }?.after == "Partly kept")
         #expect(changes.first { $0.fieldLabel == "Note" }?.before == nil)
@@ -278,9 +295,11 @@ struct AccountHistoryStoreTests {
         let changes = try AccountHistoryEngine.decodeFieldChanges(event.fieldChangesJSON)
         #expect(changes.count == 2)
         let answerChange = try #require(changes.first { $0.fieldLabel == "Answer" })
+        #expect(answerChange.commitmentName == "Zebra")
         #expect(answerChange.before == "Not kept")
         #expect(answerChange.after == "Partly kept")
         let noteChange = try #require(changes.first { $0.fieldLabel == "Note" })
+        #expect(noteChange.commitmentName == "Zebra")
         #expect(noteChange.before == nil)
         #expect(noteChange.after == "Paid half")
 
@@ -299,6 +318,70 @@ struct AccountHistoryStoreTests {
         #expect(try AccountHistoryStore.completedVersions(
             lineageKey: snapshotV1.periodLineageKey, in: context
         ).count == 2)
+    }
+
+    @MainActor
+    @Test("Only the latest completed version may be amended; reopening an older one is refused")
+    func reopenOlderVersionIsRefused() throws {
+        let container = try makeContainer()
+        _ = try onceOff(container, name: "Aardvark", due: "2027-01-10")
+        _ = try onceOff(container, name: "Zebra", due: "2027-01-20")
+        let snapshotV1 = try completedJanuaryAccount(container)
+        let context = container.mainContext
+
+        // Complete a second version so version 1 is no longer the latest. (Reopen seeds
+        // every answer from the snapshot, so the amendment is immediately completable.)
+        let amendment = try AccountHistoryStore.reopen(snapshotID: snapshotV1.id, in: context)
+        let snapshotV2 = try AccountHistoryStore.complete(accountID: amendment.id, in: context)
+        #expect(snapshotV2.versionNumber == 2)
+
+        // Reopening the older version is refused by the store and forks no new version.
+        #expect(throws: AccountHistoryStoreError.notLatestCompletedVersion(latestVersion: 2)) {
+            try AccountHistoryStore.reopen(snapshotID: snapshotV1.id, in: context)
+        }
+        #expect(try context.fetch(FetchDescriptor<WorkingAccountRecord>(
+            predicate: #Predicate { $0.statusRawValue == "inProgress" }
+        )).isEmpty)
+        #expect(try AccountHistoryStore.completedVersions(
+            lineageKey: snapshotV1.periodLineageKey, in: context
+        ).count == 2)
+
+        // The latest version still amends normally.
+        let next = try AccountHistoryStore.reopen(snapshotID: snapshotV2.id, in: context)
+        #expect(next.versionNumber == 3)
+        #expect(next.parentSnapshotID == snapshotV2.id)
+    }
+
+    @MainActor
+    @Test("Amendment entries show the parent snapshot's frozen details, not later source edits")
+    func amendmentEntriesUseFrozenSnapshotDetails() throws {
+        let container = try makeContainer()
+        let aardvark = try onceOff(container, name: "Aardvark", due: "2027-01-10", amount: "100")
+        let snapshot = try completedJanuaryAccount(container)
+        let context = container.mainContext
+
+        // Edit the source commitment after completion: name, amount and due date change.
+        let category = try category(container)
+        var draft = CommitmentDraft()
+        draft.name = "Aardvark renamed"
+        draft.categoryID = category.id
+        draft.kind = .onceOff
+        draft.onceOffDueDate = try date("2027-01-12")
+        draft.amountText = "999"
+        draft.currencyCode = "ZAR"
+        let validated = try #require(CommitmentDraftValidation.validated(draft))
+        try CommitmentManagement.updateCommitment(id: aardvark.id, with: validated, in: context)
+
+        let amendment = try AccountHistoryStore.reopen(snapshotID: snapshot.id, in: context)
+        let entries = try MonthlyAccountStore.walkthroughEntries(for: amendment.id, sort: .alphabetical, in: context)
+        let entry = try #require(entries.first)
+        // Everything displayed comes from the frozen snapshot, not the edited source.
+        #expect(entry.name == "Aardvark")
+        #expect(entry.amountCanonical == "100")
+        #expect(entry.dueDate?.iso8601 == "2027-01-10")
+        #expect(entry.eligibleOccurrenceDates.map(\.iso8601) == ["2027-01-10"])
+        #expect(entry.answer == .kept)
+        #expect(!entry.isEnded)
     }
 
     @MainActor

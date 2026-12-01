@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - product/phase-1-once-off-partial-decision
+      - main
   pull_request:
     branches:
       - main

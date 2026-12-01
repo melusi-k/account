@@ -92,6 +92,10 @@ enum CommitmentManagement {
             try requireOpenPeriod(forDueDate: validated.dueDate, accountingDay: accountingDay, in: context)
         }
 
+        // Save first: the rollback inside discards every change since the last
+        // save, so saving scopes it to this operation and unrelated pending
+        // changes in the shared context survive a failed create.
+        try context.save()
         var created: CommitmentRecord?
         try context.transaction {
             do {
@@ -147,10 +151,15 @@ enum CommitmentManagement {
         let pausesAfterEdit = validated.kind == .onceOff
             ? []
             : try storedPauseValues(for: id, in: context)
+        // Save first: the rollback inside discards every change since the last
+        // save, so saving scopes it to this operation and unrelated pending
+        // changes in the shared context survive a failed edit.
+        try context.save()
         let commitmentID = id
         try context.transaction {
-            // Reads first: a throw inside context.transaction does not roll back on
-            // this platform, so nothing may throw after the first mutation.
+            // Reads first: a throw inside context.transaction does not discard
+            // pending changes on this platform, so the mutation block below is
+            // wrapped in do/catch plus context.rollback().
             let descriptor = FetchDescriptor<CommitmentRecord>(
                 predicate: #Predicate { $0.id == commitmentID }
             )
@@ -193,6 +202,10 @@ enum CommitmentManagement {
         in context: ModelContext,
         now: Date = .now
     ) throws {
+        // Save first: the rollback inside discards every change since the last
+        // save, so saving scopes it to this operation and unrelated pending
+        // changes in the shared context survive a failed end.
+        try context.save()
         let commitmentID = id
         try context.transaction {
             let descriptor = FetchDescriptor<CommitmentRecord>(
@@ -225,10 +238,16 @@ enum CommitmentManagement {
     /// a due date, and it ends on that due date.
     ///
     /// Atomicity is structural, not transactional: CI proved that on this platform a
-    /// throw inside context.transaction does NOT roll back earlier mutations (the
-    /// autosave commits them), so every check that can fail on data runs BEFORE the
-    /// first mutation. After the first mutation only store-level errors remain, and
-    /// those hit the catch, which explicitly rolls the context back before rethrowing.
+    /// throw inside context.transaction does NOT discard pending changes, so the
+    /// transaction body runs in do/catch and any failure is answered with an explicit
+    /// context.rollback() before rethrowing. The replacement is inserted BEFORE the
+    /// original is fetched and validated, so a missing or recurring original throws
+    /// partway through, after the insertion; the rollback discards the pending
+    /// replacement and any change to the original, so an error after the insertion
+    /// leaves neither a replacement nor a modified original behind. Because
+    /// context.rollback() discards every change since the last save, the context is
+    /// saved first: the rollback then covers only this operation and unrelated
+    /// pending changes in the shared context survive a failed carry-forward.
     @discardableResult
     static func carryForwardCommitment(
         _ validated: ValidatedCommitment,
@@ -249,6 +268,10 @@ enum CommitmentManagement {
             try requireOpenPeriod(forDueDate: validated.dueDate, accountingDay: accountingDay, in: context)
         }
 
+        // Save first: the rollback inside discards every change since the last
+        // save, so saving scopes it to this operation and unrelated pending
+        // changes in the shared context survive a failed carry-forward.
+        try context.save()
         let originalID = endingOriginalID
         var created: CommitmentRecord?
         try context.transaction {

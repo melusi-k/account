@@ -68,7 +68,7 @@ enum AccountHistoryStore {
         }
 
         let snapshotID = UUID()
-        var parentEntryRows: [(commitmentID: UUID, answer: AccountAnswer, note: String?)] = []
+        var parentEntryRows: [(commitmentID: UUID, name: String, answer: AccountAnswer, note: String?)] = []
         if let parentID = account.parentSnapshotID, let parent = try fetchSnapshot(id: parentID, in: context) {
             parentEntryRows = try snapshotEntryValues(snapshotID: parent.id, in: context)
         }

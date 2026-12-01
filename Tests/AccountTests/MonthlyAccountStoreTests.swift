@@ -405,6 +405,63 @@ struct MonthlyAccountStoreTests {
     }
 
     @MainActor
+    @Test("AC-023: a failed carry-forward preserves unrelated pending changes in the shared context")
+    func carryForwardFailurePreservesUnrelatedPendingChanges() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let category = try category(container)
+
+        // The app writes through ONE shared ModelContext, and context.rollback()
+        // discards every change since the last save - not just this operation's.
+        // The write paths therefore save before their transaction, scoping the
+        // rollback to their own writes. This test keeps an unrelated UNSAVED
+        // commitment in the context across a failed carry-forward to prove the
+        // failure path cannot take it down.
+        var recurringDraft = CommitmentDraft()
+        recurringDraft.name = "Rent"
+        recurringDraft.categoryID = category.id
+        recurringDraft.kind = .recurring
+        recurringDraft.recurringActivationDate = try date("2027-01-01")
+        recurringDraft.recurringFirstDueDate = try date("2027-01-31")
+        recurringDraft.recurringFrequency = .monthly
+        let recurringValidated = try #require(CommitmentDraftValidation.validated(recurringDraft))
+        let original = try CommitmentManagement.createCommitment(recurringValidated, accountingDay: 1, in: context)
+
+        // Unrelated pending change: inserted into the shared context, never saved.
+        let unrelated = CommitmentRecord(
+            name: "Gym",
+            categoryID: category.id,
+            kindRawValue: CommitmentKind.recurring.rawValue,
+            createdAt: .now,
+            updatedAt: .now
+        )
+        context.insert(unrelated)
+
+        var draft = CommitmentDraft()
+        draft.name = "Rent top-up"
+        draft.categoryID = category.id
+        draft.kind = .onceOff
+        draft.onceOffDueDate = try date("2027-02-10")
+        let validated = try #require(CommitmentDraftValidation.validated(draft))
+
+        #expect(throws: CommitmentManagementError.carryForwardRequiresOnceOffOriginal) {
+            try MonthlyAccountStore.carryForwardOnceOff(
+                replacement: validated,
+                endingOriginalID: original.id,
+                accountingDay: 1,
+                in: context
+            )
+        }
+
+        // The unrelated pending change survived; the replacement did not.
+        let all = try context.fetch(FetchDescriptor<CommitmentRecord>())
+        #expect(all.count == 2)
+        #expect(all.contains { $0.id == original.id })
+        #expect(all.contains { $0.id == unrelated.id })
+        #expect(all.first { $0.id == original.id }?.effectiveEndDateISO == nil)
+    }
+
+    @MainActor
     @Test("An answer can change until completion, but a completed account rejects further answers")
     func completedAccountRejectsAnswers() throws {
         let container = try makeContainer()

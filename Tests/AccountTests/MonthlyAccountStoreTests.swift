@@ -1,0 +1,300 @@
+import Foundation
+import SwiftData
+import Testing
+@testable import Account
+
+struct MonthlyAccountStoreTests {
+    @MainActor
+    private func makeContainer() throws -> ModelContainer {
+        try ModelContainer(
+            for: Schema(versionedSchema: AccountSchemaV1.self),
+            migrationPlan: AccountMigrationPlan.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+    }
+
+    private func date(_ iso8601: String) throws -> CivilDate {
+        try CivilDate(iso8601: iso8601)
+    }
+
+    @MainActor
+    private func category(_ container: ModelContainer) throws -> CategoryRecord {
+        let context = container.mainContext
+        try CommitmentManagement.seedStarterCategoriesIfNeeded(in: context)
+        return try #require(context.fetch(FetchDescriptor<CategoryRecord>()).first)
+    }
+
+    @MainActor
+    private func onceOff(
+        _ container: ModelContainer,
+        name: String = "Pay back Thabo",
+        due: String
+    ) throws -> CommitmentRecord {
+        let category = try category(container)
+        var draft = CommitmentDraft()
+        draft.name = name
+        draft.categoryID = category.id
+        draft.kind = .onceOff
+        draft.onceOffDueDate = try date(due)
+        let validated = try #require(CommitmentDraftValidation.validated(draft))
+        return try CommitmentManagement.createCommitment(
+            validated,
+            accountingDay: 1,
+            in: container.mainContext
+        )
+    }
+
+    @MainActor
+    private func january2027() throws -> AccountingPeriod {
+        try AccountingCalendarEngine.period(containing: date("2027-01-15"), accountingDay: 1)
+    }
+
+    @MainActor
+    private func entryCount(_ container: ModelContainer, accountID: UUID) throws -> Int {
+        try container.mainContext.fetch(FetchDescriptor<WorkingAccountEntryRecord>(
+            predicate: #Predicate { $0.workingAccountID == accountID }
+        )).count
+    }
+
+    @MainActor
+    @Test("AC-020: an empty period creates no account, session or durable record")
+    func emptyPeriodCreatesNothing() throws {
+        let container = try makeContainer()
+        let period = try january2027()
+
+        let account = try MonthlyAccountStore.begin(period: period, in: container.mainContext)
+        #expect(account == nil)
+        #expect(try container.mainContext.fetch(FetchDescriptor<WorkingAccountRecord>()).isEmpty)
+
+        let overview = try MonthlyAccountStore.overview(for: period, in: container.mainContext)
+        #expect(overview.availability == .empty)
+    }
+
+    @MainActor
+    @Test("Beginning creates one entry per eligible commitment; resuming is idempotent")
+    func beginAndResumeAreIdempotent() throws {
+        let container = try makeContainer()
+        _ = try onceOff(container, due: "2027-01-20")
+        let period = try january2027()
+        let context = container.mainContext
+
+        let first = try #require(try MonthlyAccountStore.begin(period: period, in: context))
+        #expect(try entryCount(container, accountID: first.id) == 1)
+
+        let second = try #require(try MonthlyAccountStore.begin(period: period, in: context))
+        #expect(second.id == first.id)
+        #expect(try entryCount(container, accountID: first.id) == 1)
+
+        let overview = try MonthlyAccountStore.overview(for: period, in: context)
+        #expect(overview.availability == .inProgress)
+    }
+
+    @MainActor
+    @Test("AC-022: answers and notes persist immediately and the account resumes at the first unanswered entry")
+    func answersPersistAndResume() throws {
+        let container = try makeContainer()
+        _ = try onceOff(container, name: "Aardvark", due: "2027-01-10")
+        _ = try onceOff(container, name: "Zebra", due: "2027-01-20")
+        let period = try january2027()
+        let context = container.mainContext
+        let account = try #require(try MonthlyAccountStore.begin(period: period, in: context))
+
+        let entries = try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context)
+        let first = try #require(entries.first)
+        try MonthlyAccountStore.recordAnswer(entryID: first.id, answer: .kept, note: "  Paid early  ", in: context)
+
+        // A fresh fetch over the same container sees the confirmed save (AC-022, AC-047).
+        let reloaded = try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context)
+        #expect(reloaded[0].answer == .kept)
+        #expect(reloaded[0].note == "Paid early")
+        #expect(reloaded[0].lastSavedAt != nil)
+        #expect(reloaded[1].answer == nil)
+        #expect(MonthlyAccountEngine.resumeIndex(of: reloaded) == 1)
+        #expect(!MonthlyAccountEngine.canComplete(reloaded))
+
+        try MonthlyAccountStore.recordAnswer(entryID: reloaded[1].id, answer: .notKept, note: nil, in: context)
+        let complete = try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context)
+        #expect(MonthlyAccountEngine.canComplete(complete))
+    }
+
+    @MainActor
+    @Test("A blank note is stored as absent, never as empty text")
+    func blankNoteStoredAsAbsent() throws {
+        let container = try makeContainer()
+        _ = try onceOff(container, due: "2027-01-20")
+        let context = container.mainContext
+        let account = try #require(try MonthlyAccountStore.begin(period: try january2027(), in: context))
+        let entry = try #require(try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context).first)
+
+        try MonthlyAccountStore.recordAnswer(entryID: entry.id, answer: .kept, note: "   ", in: context)
+        let reloaded = try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context)
+        #expect(reloaded[0].note == nil)
+    }
+
+    @MainActor
+    @Test("AC-021a: a commitment that becomes eligible mid-period is added unanswered; existing answers survive")
+    func lateEligibilityAddsUnansweredEntry() throws {
+        let container = try makeContainer()
+        let first = try onceOff(container, name: "Aardvark", due: "2027-01-10")
+        let period = try january2027()
+        let context = container.mainContext
+        let account = try #require(try MonthlyAccountStore.begin(period: period, in: context))
+
+        let entry = try #require(try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context).first)
+        try MonthlyAccountStore.recordAnswer(entryID: entry.id, answer: .kept, note: nil, in: context)
+
+        // Created later in the same period (AC-021a case 3, Decision 10/89).
+        _ = try onceOff(container, name: "Zebra", due: "2027-01-25")
+        _ = try MonthlyAccountStore.begin(period: period, in: context)
+
+        let reloaded = try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context)
+        #expect(reloaded.count == 2)
+        #expect(reloaded[0].answer == .kept)
+        #expect(reloaded[1].name == "Zebra")
+        #expect(reloaded[1].answer == nil)
+        #expect(reloaded[1].commitmentID != first.id)
+    }
+
+    @MainActor
+    @Test("AC-021a: an edit that moves the due date out of the period removes the entry; still-eligible entries keep answers")
+    func editRemovingEligibilityRemovesEntry() throws {
+        let container = try makeContainer()
+        let staying = try onceOff(container, name: "Aardvark", due: "2027-01-10")
+        let moving = try onceOff(container, name: "Zebra", due: "2027-01-20")
+        let period = try january2027()
+        let context = container.mainContext
+        let account = try #require(try MonthlyAccountStore.begin(period: period, in: context))
+        let entries = try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context)
+        try MonthlyAccountStore.recordAnswer(entryID: entries[0].id, answer: .kept, note: nil, in: context)
+        try MonthlyAccountStore.recordAnswer(entryID: entries[1].id, answer: .notKept, note: nil, in: context)
+
+        // Move Zebra's due date to February (AC-021a case 4).
+        let category = try category(container)
+        var draft = CommitmentDraft()
+        draft.name = "Zebra"
+        draft.categoryID = category.id
+        draft.kind = .onceOff
+        draft.onceOffDueDate = try date("2027-02-05")
+        let validated = try #require(CommitmentDraftValidation.validated(draft))
+        try CommitmentManagement.updateCommitment(id: moving.id, with: validated, in: context)
+        _ = try MonthlyAccountStore.begin(period: period, in: context)
+
+        let reloaded = try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context)
+        #expect(reloaded.count == 1)
+        #expect(reloaded[0].commitmentID == staying.id)
+        #expect(reloaded[0].answer == .kept)
+    }
+
+    @MainActor
+    @Test("AC-024: a missed period stays available as unanswered and can be completed later")
+    func missedPeriodsStayAvailable() throws {
+        let container = try makeContainer()
+        _ = try onceOff(container, due: "2027-01-20")
+        let context = container.mainContext
+
+        let overviews = try MonthlyAccountStore.unansweredPeriodOverviews(
+            accountingDay: 1,
+            in: context,
+            today: date("2027-03-10")
+        )
+        #expect(overviews.count == 1)
+        #expect(overviews[0].period.startDate == (try date("2027-01-01")))
+        #expect(overviews[0].availability == .available)
+
+        // The missed period can still be begun and answered later.
+        let account = try #require(try MonthlyAccountStore.begin(period: overviews[0].period, in: context))
+        #expect(try entryCount(container, accountID: account.id) == 1)
+    }
+
+    @MainActor
+    @Test("AC-023: closing a partly-kept once-off ends it on its due date and keeps the period answer")
+    func closePathEndsOriginalAndKeepsAnswer() throws {
+        let container = try makeContainer()
+        let commitment = try onceOff(container, due: "2027-01-20")
+        let period = try january2027()
+        let context = container.mainContext
+        let account = try #require(try MonthlyAccountStore.begin(period: period, in: context))
+        let entry = try #require(try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context).first)
+        try MonthlyAccountStore.recordAnswer(entryID: entry.id, answer: .partlyKept, note: nil, in: context)
+
+        var reloaded = try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context)
+        #expect(MonthlyAccountEngine.requiresOnceOffDecision(reloaded[0]))
+
+        try MonthlyAccountStore.closeOnceOff(commitmentID: commitment.id, in: context)
+
+        let record = try #require(context.fetch(FetchDescriptor<CommitmentRecord>(
+            predicate: #Predicate { $0.id == commitment.id }
+        )).first)
+        #expect(record.effectiveEndDateISO == "2027-01-20")
+
+        reloaded = try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context)
+        #expect(reloaded.count == 1)
+        #expect(reloaded[0].answer == .partlyKept)
+        #expect(!MonthlyAccountEngine.requiresOnceOffDecision(reloaded[0]))
+    }
+
+    @MainActor
+    @Test("AC-023: carry forward creates a user-confirmed replacement and never assumes the remainder")
+    func carryForwardPathCreatesConfirmedReplacement() throws {
+        let container = try makeContainer()
+        let original = try onceOff(container, name: "Pay back Thabo", due: "2027-01-20")
+        let period = try january2027()
+        let context = container.mainContext
+        let account = try #require(try MonthlyAccountStore.begin(period: period, in: context))
+        let entry = try #require(try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context).first)
+        try MonthlyAccountStore.recordAnswer(entryID: entry.id, answer: .partlyKept, note: nil, in: context)
+
+        // The user confirms the carried details; the amount is left absent (AC-023).
+        let category = try category(container)
+        var draft = CommitmentDraft()
+        draft.name = "Pay back Thabo"
+        draft.categoryID = category.id
+        draft.kind = .onceOff
+        draft.onceOffDueDate = try date("2027-02-10")
+        let validated = try #require(CommitmentDraftValidation.validated(draft))
+
+        try MonthlyAccountStore.carryForwardOnceOff(
+            replacement: validated,
+            endingOriginalID: original.id,
+            accountingDay: 1,
+            in: context
+        )
+
+        let all = try context.fetch(FetchDescriptor<CommitmentRecord>())
+        #expect(all.count == 2)
+        let replacement = try #require(all.first { $0.id != original.id })
+        #expect(replacement.effectiveEndDateISO == nil)
+        #expect(replacement.amountCanonical == nil)
+        #expect(replacement.dueDateISO == "2027-02-10")
+        let originalRecord = try #require(all.first { $0.id == original.id })
+        #expect(originalRecord.effectiveEndDateISO == "2027-01-20")
+
+        // The original's answer in the finished period survives the carry.
+        let reloaded = try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context)
+        #expect(reloaded.count == 1)
+        #expect(reloaded[0].answer == .partlyKept)
+    }
+
+    @MainActor
+    @Test("An answer can change until completion, but a completed account rejects further answers")
+    func completedAccountRejectsAnswers() throws {
+        let container = try makeContainer()
+        _ = try onceOff(container, due: "2027-01-20")
+        let context = container.mainContext
+        let account = try #require(try MonthlyAccountStore.begin(period: try january2027(), in: context))
+        let entry = try #require(try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context).first)
+
+        try MonthlyAccountStore.recordAnswer(entryID: entry.id, answer: .kept, note: nil, in: context)
+        try MonthlyAccountStore.recordAnswer(entryID: entry.id, answer: .partlyKept, note: "half", in: context)
+        var reloaded = try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context)
+        #expect(reloaded[0].answer == .partlyKept)
+        #expect(reloaded[0].note == "half")
+
+        account.statusRawValue = "completed"
+        #expect(throws: PersistenceOperationError.workingAccountNotInProgress) {
+            try MonthlyAccountStore.recordAnswer(entryID: entry.id, answer: .kept, note: nil, in: context)
+        }
+        reloaded = try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context)
+        #expect(reloaded[0].answer == .partlyKept)
+    }
+}

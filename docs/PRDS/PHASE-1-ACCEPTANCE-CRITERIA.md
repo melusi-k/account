@@ -1,7 +1,7 @@
 # Phase 1 — Acceptance Criteria and Edge-Case Matrix
 
 **Status:** Owner-delegated product review completed 30 November 2026 — approved as the Phase 1 acceptance baseline, subject to the explicitly listed product decisions and technical/platform validation gates. This is not implementation authorisation, release approval or evidence that any criterion has been implemented.
-**Source of truth:** [PRD-001](./PRD-001-commitments-and-monthly-account.md), including owner decisions 1–100.
+**Source of truth:** [PRD-001](./PRD-001-commitments-and-monthly-account.md), including owner decisions 1–101.
 **Purpose:** Turn agreed product behaviour into observable pass/fail scenarios before implementation. This document does not authorise implementation or constitute Phase 1 sign-off.
 
 ## How to use this matrix
@@ -141,7 +141,7 @@ This is approval of the acceptance baseline and its explicit boundaries, not a c
 Before Phase 1 sign-off, the team must attach evidence for:
 
 1. **Traceability:** every normative PRD behaviour maps to one or more acceptance scenarios; every scenario maps to a planned test or documented reason it is manual.
-2. **Decision reconciliation:** all owner decisions 1–100 are represented accurately, with no contradictory primary requirement or stale privacy/backup/currency language.
+2. **Decision reconciliation:** all owner decisions 1–101 are represented accurately, with no contradictory primary requirement or stale privacy/backup/currency language.
 3. **Calendar correctness:** deterministic tests cover month-end, leap-year, time-zone/DST transitions, chosen accounting-day changes, recurrence anchors and pause intervals.
 4. **Data integrity:** persistence, interruption, migration, archive Replace/Merge rollback, immutable versions and backup retention are tested.
 5. **Financial correctness:** currency metadata, provider reliability, timestamps, direct/cross-rate paths, decimal arithmetic, rounding and partial totals are independently verified.

@@ -3,7 +3,7 @@
 **Status:** Active delivery backlog and evidence record — reconciled 1 December 2026
 **Requirements baseline:** PRD-001 and the owner-approved 62-scenario Phase 1 acceptance matrix; criterion-level results are recorded in [docs/PHASE-1-ACCEPTANCE-EVIDENCE.md](./PHASE-1-ACCEPTANCE-EVIDENCE.md)
 **Active delivery:** PR #5 merged to main; feature work is present in BL-02–BL-05. PR #21 is open for history transaction-context isolation.
-**Implementation status:** The iOS foundation, calendar/eligibility, commitment management, monthly account and history/amendment code are present, with focused tests. This is not proof that every acceptance scenario passes. Exact-head CI, criterion-level mapping, interruption/relaunch coverage and real-device acceptance remain separate evidence gates. No Phase 1 sign-off or release approval is implied.
+**Implementation status:** The iOS foundation, calendar/eligibility, commitment management, monthly account and history/amendment code are present, with focused tests. This is not proof that every acceptance scenario passes. Code presence is not retrospective authorisation for unapproved scope. Exact-head CI, criterion-level mapping, interruption/relaunch coverage and real-device acceptance remain separate evidence gates. No Phase 1 sign-off or release approval is implied.
 
 ## 1. Delivery objective
 

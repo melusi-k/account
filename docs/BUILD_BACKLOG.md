@@ -207,7 +207,7 @@ These gates affect their respective work packages. They do not block BL-00 throu
 | Work package | Status |
 | --- | --- |
 | BL-00 Build foundation and discovery | In progress — project/CI bootstrap committed; hosted build verification pending |
-| BL-01 Domain model and persistence contract | Owner-approved V1 contract; SwiftData schema and persistence tests in progress |
+| BL-01 Domain model and persistence contract | Owner-approved V1 contract; SwiftData V1 schema and initial persistence tests implemented; exact-head CI and remaining integrity/recovery tests pending |
 | BL-02 Calendar and eligibility engine | Not started |
 | BL-03 Commitment creation and list | Not started |
 | BL-04 Monthly account walkthrough | Not started |
@@ -221,4 +221,4 @@ These gates affect their respective work packages. They do not block BL-00 throu
 | BL-12 Live Activities | Conditional / gated |
 | BL-13 Apple Watch companion | Conditional / gated |
 
-**Next action:** implement the versioned SwiftData schema and persistence tests against the approved BL-01 contract; inspect the macOS CI build and Thread Sanitizer evidence on the exact latest PR head. BL-02 follows with deterministic calendar/eligibility logic. No PR merge or Phase 1 sign-off is implied.
+**Next action:** complete exact-head build/test and Thread Sanitizer validation for BL-01; fix any compiler/runtime/test failures without weakening checks, then close remaining recovery, relationship and migration/integrity coverage. BL-02 follows with deterministic calendar/eligibility logic. No PR merge or Phase 1 sign-off is implied.

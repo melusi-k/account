@@ -1,10 +1,10 @@
 # PRD-001 — Commitments and Monthly Account
 
-**Status:** Draft for product review — 104 owner decisions recorded through 2026-12-01; consistency, acceptance, interaction/accessibility and platform-feasibility gates remain open; implementation not authorised
+**Status:** Product requirements baseline — 104 owner decisions recorded through 2026-12-01; Phase 1 acceptance baseline approved on 30 November 2026; implementation code is present in the repository; criterion-level verification, interaction/accessibility and platform-feasibility gates remain open; no Phase 1 sign-off or release approval
 **Product name:** account (lowercase; decided by the owner 2026-11-29)
 **Release:** Initial release / MVP
 **Primary surface:** Commitments list, Add Commitment, Monthly Account
-**Repo:** melusi-k/account (product requirements and review documentation are in `docs/PRDS`; application implementation has not been authorised)
+**Repo:** melusi-k/account (requirements and review documentation are in `docs/PRDS`; implementation and verification status are tracked in `docs/BUILD_BACKLOG.md` and [the Phase 1 evidence tracker](../PHASE-1-ACCEPTANCE-EVIDENCE.md))
 
 ## 0. Context
 

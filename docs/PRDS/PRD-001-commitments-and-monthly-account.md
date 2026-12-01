@@ -1,6 +1,6 @@
 # PRD-001 — Commitments and Monthly Account
 
-**Status:** Product requirements baseline — 104 owner decisions recorded through 2026-12-01; Phase 1 acceptance baseline approved on 30 November 2026; implementation code is present in the repository; criterion-level verification, interaction/accessibility and platform-feasibility gates remain open; no Phase 1 sign-off or release approval
+**Status:** Product requirements baseline — 104 owner decisions recorded through 2026-12-01; Phase 1 acceptance baseline approved on 30 November 2026; implementation code is present in the repository; criterion-level verification, interaction/accessibility and platform-feasibility gates remain open; code presence does not establish blanket or retrospective implementation authorisation; no Phase 1 sign-off or release approval
 **Product name:** account (lowercase; decided by the owner 2026-11-29)
 **Release:** Initial release / MVP
 **Primary surface:** Commitments list, Add Commitment, Monthly Account

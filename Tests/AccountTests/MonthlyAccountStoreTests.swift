@@ -277,6 +277,34 @@ struct MonthlyAccountStoreTests {
     }
 
     @MainActor
+    @Test("AC-023: a failed carry-forward persists nothing - replacement and closure are one transaction")
+    func carryForwardFailureLeavesNoPartialResult() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let category = try category(container)
+        var draft = CommitmentDraft()
+        draft.name = "Pay back Thabo"
+        draft.categoryID = category.id
+        draft.kind = .onceOff
+        draft.onceOffDueDate = try date("2027-02-10")
+        let validated = try #require(CommitmentDraftValidation.validated(draft))
+
+        // The original is missing, so the carry must fail. The replacement must NOT
+        // persist on its own: under the old two-step flow it was created first and
+        // survived the failure, leaving an active replacement the user never confirmed.
+        #expect(throws: MonthlyAccountStoreError.originalCommitmentNotFound) {
+            try MonthlyAccountStore.carryForwardOnceOff(
+                replacement: validated,
+                endingOriginalID: UUID(),
+                accountingDay: 1,
+                in: context
+            )
+        }
+        #expect(try context.fetch(FetchDescriptor<CommitmentRecord>()).isEmpty)
+        #expect(try context.fetch(FetchDescriptor<WorkingAccountRecord>()).isEmpty)
+    }
+
+    @MainActor
     @Test("An answer can change until completion, but a completed account rejects further answers")
     func completedAccountRejectsAnswers() throws {
         let container = try makeContainer()

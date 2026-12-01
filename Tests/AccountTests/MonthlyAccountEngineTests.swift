@@ -89,7 +89,7 @@ struct MonthlyAccountEngineTests {
         let january = try january2027()
         let february = try AccountingCalendarEngine.nextPeriod(after: january, accountingDay: 1)
 
-        let januaryDue = CommitmentSchedule(kind: .onceOff(dueDate: date("2027-01-20")))
+        let januaryDue = try CommitmentSchedule(kind: .onceOff(dueDate: date("2027-01-20")))
         let inJanuary = try MonthlyAccountEngine.eligibleOccurrences(
             schedulesByCommitment: [UUID(): januaryDue],
             in: january
@@ -97,7 +97,7 @@ struct MonthlyAccountEngineTests {
         #expect(inJanuary.count == 1)
 
         // The same commitment after its due date moved to 5 February (AC-021a case 4).
-        let februaryDue = CommitmentSchedule(kind: .onceOff(dueDate: date("2027-02-05")))
+        let februaryDue = try CommitmentSchedule(kind: .onceOff(dueDate: date("2027-02-05")))
         let notInJanuary = try MonthlyAccountEngine.eligibleOccurrences(
             schedulesByCommitment: [UUID(): februaryDue],
             in: january
@@ -188,7 +188,7 @@ struct MonthlyAccountEngineTests {
 
     @Test("Missed periods with eligible commitments are listed; empty periods never are")
     func accountablePeriodsSkipEmptyAndStopAtEarliest() throws {
-        let onceOff = CommitmentSchedule(kind: .onceOff(dueDate: date("2027-02-10")))
+        let onceOff = try CommitmentSchedule(kind: .onceOff(dueDate: date("2027-02-10")))
         let weeklyFromJanuary = try weekly(anchor: "2027-01-05")
         let schedules: [UUID: CommitmentSchedule] = [UUID(): onceOff, UUID(): weeklyFromJanuary]
 

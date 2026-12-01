@@ -11,6 +11,7 @@ struct MonthlyWalkthroughView: View {
 
     @Environment(\.modelContext) private var modelContext
     @AppStorage("listSortPreference") private var sortStorageKey = "alphabetical"
+    @AppStorage("accountingDay") private var accountingDay = 1
 
     @Query private var matches: [WorkingAccountRecord]
 
@@ -107,20 +108,25 @@ struct MonthlyWalkthroughView: View {
             reloadEntries()
         }) {
             NavigationStack {
-                CommitmentFormView(
-                    mode: .add,
-                    prefill: carryForwardPrefill,
-                    onSaved: { _ in
-                        // The user confirmed the carried commitment's details; no remainder
-                        // was calculated or assumed (AC-023). The original now closes.
-                        if let entry = carryForwardEntry {
-                            try? MonthlyAccountStore.closeOnceOff(
-                                commitmentID: entry.commitmentID,
+                if let entry = carryForwardEntry {
+                    CommitmentFormView(
+                        mode: .add,
+                        prefill: carryForwardPrefill,
+                        creationHandler: { validated, _ in
+                            // The user confirmed the carried commitment's details; no
+                            // remainder was calculated or assumed (AC-023). Replacement
+                            // creation and the original's closure are one transaction:
+                            // a failure throws back into the form, which shows it, and
+                            // nothing is left half-carried.
+                            try MonthlyAccountStore.carryForwardOnceOff(
+                                replacement: validated,
+                                endingOriginalID: entry.commitmentID,
+                                accountingDay: accountingDay,
                                 in: modelContext
                             )
                         }
-                    }
-                )
+                    )
+                }
             }
         }
         .alert(
@@ -132,8 +138,12 @@ struct MonthlyWalkthroughView: View {
             presenting: confirmingCloseEntry
         ) { entry in
             Button("Close commitment", role: .destructive) {
-                try? MonthlyAccountStore.closeOnceOff(commitmentID: entry.commitmentID, in: modelContext)
-                reloadEntries()
+                do {
+                    try MonthlyAccountStore.closeOnceOff(commitmentID: entry.commitmentID, in: modelContext)
+                    reloadEntries()
+                } catch {
+                    saveError = "\(entry.name) could not be closed. Nothing changed; try again. \(error.localizedDescription)"
+                }
             }
             Button("Cancel", role: .cancel) {}
         } message: { entry in
@@ -300,7 +310,7 @@ struct MonthlyWalkthroughView: View {
                 Section("Changed fields") {
                     ForEach(pendingChanges, id: \.fieldKey) { change in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(change.fieldLabel)
+                            Text("\(change.commitmentName) · \(change.fieldLabel)")
                                 .font(.subheadline)
                             Text("\(change.before ?? "None") → \(change.after ?? "None")")
                                 .font(.footnote)

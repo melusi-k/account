@@ -169,6 +169,74 @@ struct AccountingCalendarEngineACTests {
         #expect(try eligibleDates(presentedAs: [3, 1, 4, 0, 2]) == natural)
         #expect(natural[2] == ["2027-01-20"])
         #expect(natural[3] == [])
-        // Equal-sort tie-break order is undecided (AC-021b), so no tie order is asserted here.
+        // The equal-sort tie-break (Decision 104: name A-Z ignoring case, then oldest-added)
+        // is asserted in CommitmentOrderingTests.
+    }
+
+    // MARK: AC-015 end while paused
+
+    @Test("AC-015 ending while an open pause is active excludes occurrences after the end date")
+    func endWhileOpenPausedExcludesLaterOccurrences() throws {
+        // Paused from 12 January with no resume, then ended effective 20 January.
+        // The open pause is closed at the effective end date, so 12 and 19 January are
+        // skipped and nothing after the end date can become eligible.
+        let accountPeriod = try period("2027-01-01", "2027-02-28")
+        let schedule = CommitmentSchedule(
+            kind: .recurring(
+                anchorDate: try date("2027-01-05"),
+                frequency: .weekly,
+                interval: 1,
+                activationDate: try date("2027-01-01")
+            ),
+            effectiveEndDate: try date("2027-01-20"),
+            pauses: [try PauseIntervalValue(startDate: try date("2027-01-12"))]
+        )
+        let dates = try CommitmentEligibilityEngine.eligibleOccurrenceDates(
+            for: schedule,
+            in: accountPeriod
+        )
+        #expect(dates.map(\.iso8601) == ["2027-01-05"])
+    }
+
+    @Test("AC-015 an occurrence after a closed pause and before the end date stays eligible")
+    func occurrenceAfterClosedPauseBeforeEndStaysEligible() throws {
+        // Pause 12-19 January (exclusive resume), then end effective 20 January.
+        // 19 January falls after the pause and before the end, so it remains eligible;
+        // 26 January is after the end date and is excluded.
+        let accountPeriod = try period("2027-01-01", "2027-01-31")
+        let schedule = CommitmentSchedule(
+            kind: .recurring(
+                anchorDate: try date("2027-01-05"),
+                frequency: .weekly,
+                interval: 1,
+                activationDate: try date("2027-01-01")
+            ),
+            effectiveEndDate: try date("2027-01-20"),
+            pauses: [try PauseIntervalValue(
+                startDate: try date("2027-01-12"),
+                endDate: try date("2027-01-19")
+            )]
+        )
+        let dates = try CommitmentEligibilityEngine.eligibleOccurrenceDates(
+            for: schedule,
+            in: accountPeriod
+        )
+        #expect(dates.map(\.iso8601) == ["2027-01-05", "2027-01-19"])
+    }
+
+    @Test("AC-015 end while paused creates no duplicate or post-end occurrences in later periods")
+    func endWhilePausedProducesNothingInLaterPeriods() throws {
+        let schedule = CommitmentSchedule(
+            kind: .recurring(
+                anchorDate: try date("2027-01-05"),
+                frequency: .weekly,
+                interval: 1,
+                activationDate: try date("2027-01-01")
+            ),
+            effectiveEndDate: try date("2027-01-20"),
+            pauses: [try PauseIntervalValue(startDate: try date("2027-01-12"))]
+        )
+        let february = try period("2027-02-01", "2027-02-28")
+        #expect(try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: schedule, in: february).isEmpty)
     }
 }

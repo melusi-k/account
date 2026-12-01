@@ -1,6 +1,6 @@
 # Phase 1 — Product decision checklist
 
-**Status:** In progress  
+**Status:** Owner decision groups resolved — 104 recorded, 0 open; separate design, implementation-evidence, platform and release gates remain open  
 **Source of truth:** PRD-001 — Commitments and Monthly Account  
 **Decision register:** PRD-001 section 11  
 **Last reviewed:** 2026-12-01
@@ -11,7 +11,7 @@ This checklist creates a finite finish line for Phase 1 product definition. It s
 
 - **Recorded:** 104 owner decisions are captured in PRD-001 section 11.
 - **Remaining:** 0 owner decisions are listed below.
-- **Implementation:** Not authorised until all checklist decisions are resolved, the PRD is reviewed, and the owner explicitly signs off.
+- **Implementation authority:** The initial iOS foundation and BL-01 V1 work were separately authorised. Implementation code for BL-02–BL-05 is present in the repository and its delivery state is recorded in the build backlog; this checklist does not establish blanket or retrospective authorisation for that work. Verify scope-specific authorisation before expanding implementation. No PR merge, release or Phase 1 sign-off is authorised by this checklist.
 
 All 18 finite owner-decision groups are answered. Do not reopen them unless the owner asks or validation reveals a genuine contradiction. Work through the separate completion gates below; add a new owner decision only when a genuine product choice cannot be resolved through requirements, design or technical validation.
 

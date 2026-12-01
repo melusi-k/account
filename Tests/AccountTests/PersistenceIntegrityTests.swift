@@ -20,18 +20,19 @@ struct PersistenceIntegrityTests {
     // The contract's unique constraints (2.6 one in-progress version per lineage,
     // 2.7 one entry per commitment per account) are domain invariants. SwiftData's
     // @Attribute(.unique) does not throw on save for a duplicated key on this
-    // platform, so the store is the enforcement point: startOrResumeWorkingAccount
-    // refuses a lineage whose in-progress state is corrupt, dedupes its eligible
+    // platform: an insert whose unique key already exists collapses into the stored
+    // record instead, so a duplicate version key can never persist. Enforcement of
+    // the remaining corrupt states sits in the store: startOrResumeWorkingAccount
+    // refuses a lineage holding two in-progress records, dedupes its eligible
     // input, and reconcileEntries works in sets. These tests pin that enforcement.
 
     @MainActor
-    @Test("AC-035 a lineage with two in-progress working versions is refused by the store")
-    func duplicateInProgressVersionIsRefused() throws {
+    @Test("AC-035 two in-progress versions of one lineage can never share a version key")
+    func duplicateVersionKeyNeverPersists() throws {
         let container = try makeInMemoryContainer()
         let context = container.mainContext
-        // Corrupt state with an identical version key, as a failed historical write
-        // could leave behind. (duplicateInProgressAccountsFailClosed below covers the
-        // mixed-version case; this is the AC-035 duplicate-version-key case.)
+        // Two records built with an identical version key. Save collapses the
+        // duplicate key instead of throwing, so the lineage holds one record.
         context.insert(WorkingAccountRecord(
             periodStartDateISO: "2026-11-01",
             periodEndDateISO: "2026-11-30",
@@ -44,17 +45,25 @@ struct PersistenceIntegrityTests {
         ))
         try context.save()
 
-        #expect(throws: PersistenceOperationError.duplicateInProgressAccounts) {
+        let stored = try context.fetch(FetchDescriptor<WorkingAccountRecord>())
+        #expect(stored.count == 1)
+        let surviving = try #require(stored.first)
+        #expect(surviving.versionKey == "primary|2026-11-01|2026-11-30|v1")
+        #expect(surviving.statusRawValue == "inProgress")
+
+        // Resuming the lineage returns that one account; no second version is
+        // created alongside it.
+        let resumed = try #require(
             try AccountPersistenceOperations.startOrResumeWorkingAccount(
                 periodStartDate: CivilDate(iso8601: "2026-11-01"),
                 periodEndDate: CivilDate(iso8601: "2026-11-30"),
                 eligibleCommitmentIDs: [UUID()],
                 in: context
             )
-        }
-        // The refusal changes nothing.
-        #expect(try context.fetch(FetchDescriptor<WorkingAccountRecord>()).count == 2)
-        #expect(try context.fetch(FetchDescriptor<WorkingAccountEntryRecord>()).isEmpty)
+        )
+        #expect(resumed.id == surviving.id)
+        #expect(resumed.versionNumber == 1)
+        #expect(try context.fetch(FetchDescriptor<WorkingAccountRecord>()).count == 1)
     }
 
     @MainActor

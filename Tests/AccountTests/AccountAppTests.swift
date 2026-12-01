@@ -400,10 +400,17 @@ struct AccountAppTests {
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )
         let context = container.mainContext
+        let workingID = UUID()
         let entryID = UUID()
+        context.insert(WorkingAccountRecord(
+            id: workingID,
+            periodStartDateISO: "2026-10-01",
+            periodEndDateISO: "2026-10-31",
+            statusRawValue: "inProgress"
+        ))
         context.insert(WorkingAccountEntryRecord(
             id: entryID,
-            workingAccountID: UUID(),
+            workingAccountID: workingID,
             commitmentID: UUID()
         ))
         try context.save()

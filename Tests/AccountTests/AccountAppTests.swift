@@ -544,7 +544,7 @@ struct AccountAppTests {
             for: monthly,
             in: monthlyPeriod
         )
-        #expect(monthlyDates.map(\\.iso8601) == ["2027-01-31", "2027-02-28", "2027-03-31"])
+        #expect(monthlyDates.map(\.iso8601) == ["2027-01-31", "2027-02-28", "2027-03-31"])
 
         let yearlyPeriod = try AccountingPeriod(
             startDate: CivilDate(iso8601: "2027-01-01"),
@@ -562,7 +562,7 @@ struct AccountAppTests {
             for: yearly,
             in: yearlyPeriod
         )
-        #expect(yearlyDates.map(\\.iso8601) == ["2027-02-28", "2028-02-29"])
+        #expect(yearlyDates.map(\.iso8601) == ["2027-02-28", "2028-02-29"])
     }
 
     @Test
@@ -588,7 +588,7 @@ struct AccountAppTests {
             for: schedule,
             in: period
         )
-        #expect(dates.map(\\.iso8601) == ["2027-01-05", "2027-01-26"])
+        #expect(dates.map(\.iso8601) == ["2027-01-05", "2027-01-26"])
     }
 
     @Test
@@ -610,7 +610,7 @@ struct AccountAppTests {
             for: schedule,
             in: period
         )
-        #expect(dates.map(\\.iso8601) == ["2027-01-05", "2027-01-12", "2027-01-19"])
+        #expect(dates.map(\.iso8601) == ["2027-01-05", "2027-01-12", "2027-01-19"])
     }
 
     @Test

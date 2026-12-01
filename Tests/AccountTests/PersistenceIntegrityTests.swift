@@ -17,11 +17,21 @@ struct PersistenceIntegrityTests {
 
     // MARK: Uniqueness integrity
 
+    // The contract's unique constraints (2.6 one in-progress version per lineage,
+    // 2.7 one entry per commitment per account) are domain invariants. SwiftData's
+    // @Attribute(.unique) does not throw on save for a duplicated key on this
+    // platform, so the store is the enforcement point: startOrResumeWorkingAccount
+    // refuses a lineage whose in-progress state is corrupt, dedupes its eligible
+    // input, and reconcileEntries works in sets. These tests pin that enforcement.
+
     @MainActor
-    @Test("AC-035 duplicate working-account version keys are rejected by the store")
-    func duplicateVersionKeyIsRejected() throws {
+    @Test("AC-035 a lineage with two in-progress working versions is refused by the store")
+    func duplicateInProgressVersionIsRefused() throws {
         let container = try makeInMemoryContainer()
         let context = container.mainContext
+        // Corrupt state with an identical version key, as a failed historical write
+        // could leave behind. (duplicateInProgressAccountsFailClosed below covers the
+        // mixed-version case; this is the AC-035 duplicate-version-key case.)
         context.insert(WorkingAccountRecord(
             periodStartDateISO: "2026-11-01",
             periodEndDateISO: "2026-11-30",
@@ -32,34 +42,51 @@ struct PersistenceIntegrityTests {
             periodEndDateISO: "2026-11-30",
             versionNumber: 1
         ))
-        #expect(throws: (any Error).self) {
-            try context.save()
+        try context.save()
+
+        #expect(throws: PersistenceOperationError.duplicateInProgressAccounts) {
+            try AccountPersistenceOperations.startOrResumeWorkingAccount(
+                periodStartDate: CivilDate(iso8601: "2026-11-01"),
+                periodEndDate: CivilDate(iso8601: "2026-11-30"),
+                eligibleCommitmentIDs: [UUID()],
+                in: context
+            )
         }
+        // The refusal changes nothing.
+        #expect(try context.fetch(FetchDescriptor<WorkingAccountRecord>()).count == 2)
+        #expect(try context.fetch(FetchDescriptor<WorkingAccountEntryRecord>()).isEmpty)
     }
 
     @MainActor
     @Test("One commitment receives at most one entry in a working account")
-    func duplicateEntryKeyIsRejected() throws {
+    func duplicateEntryIsNeverWritten() throws {
         let container = try makeInMemoryContainer()
         let context = container.mainContext
-        let workingID = UUID()
         let commitmentID = UUID()
-        context.insert(WorkingAccountRecord(
-            id: workingID,
-            periodStartDateISO: "2026-11-01",
-            periodEndDateISO: "2026-11-30"
-        ))
-        context.insert(WorkingAccountEntryRecord(
-            workingAccountID: workingID,
-            commitmentID: commitmentID
-        ))
-        context.insert(WorkingAccountEntryRecord(
-            workingAccountID: workingID,
-            commitmentID: commitmentID
-        ))
-        #expect(throws: (any Error).self) {
-            try context.save()
-        }
+
+        // Duplicate ids in the eligible input collapse to one entry.
+        let account = try #require(
+            try AccountPersistenceOperations.startOrResumeWorkingAccount(
+                periodStartDate: CivilDate(iso8601: "2026-11-01"),
+                periodEndDate: CivilDate(iso8601: "2026-11-30"),
+                eligibleCommitmentIDs: [commitmentID, commitmentID, commitmentID],
+                in: context
+            )
+        )
+        let accountID = account.id
+        #expect(try context.fetch(FetchDescriptor<WorkingAccountEntryRecord>(
+            predicate: #Predicate { $0.workingAccountID == accountID }
+        )).count == 1)
+
+        // Reconciling the same set again still writes no second entry.
+        try AccountPersistenceOperations.reconcileEntries(
+            for: account,
+            eligibleCommitmentIDs: [commitmentID],
+            in: context
+        )
+        #expect(try context.fetch(FetchDescriptor<WorkingAccountEntryRecord>(
+            predicate: #Predicate { $0.workingAccountID == accountID }
+        )).count == 1)
     }
 
     // MARK: Failed operations leave the store unchanged

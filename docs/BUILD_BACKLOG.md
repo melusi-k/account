@@ -222,3 +222,12 @@ These gates affect their respective work packages. They do not block BL-00 throu
 | BL-13 Apple Watch companion | Conditional / gated |
 
 **Next action:** validate the initial BL-02 calendar/eligibility implementation on the exact PR head and expand its AC-006–AC-019 / AC-021a–AC-021b matrix. BL-01's exact-head build, 12 simulator tests, Thread Sanitizer and review rules passed on 594e5b02d2a48862c47382e368fba772b0a6e0a0; failure-recovery and relationship/uniqueness integrity coverage remain. IPA packaging is a separate signing/export gate and is not part of simulator CI. No PR merge or Phase 1 sign-off is implied.
+
+## 10. BL-05 design review update — 1 December 2026
+
+- Reviewed the owner-updated Past Accounts / Amend / Amendment History wireframes against PRD-001, the approved acceptance matrix and the domain model contract.
+- Accepted the direction: immutable historical detail, explicit reopen confirmation, visible version history and factual completion summaries.
+- Clarified the key state distinction in [docs/BL-05-HISTORY-AND-AMENDMENT-FLOW.md](./BL-05-HISTORY-AND-AMENDMENT-FLOW.md): **latest completed** remains authoritative while a separate **amendment in progress** is unfinished; only atomic successful completion creates the next authoritative completed version.
+- Specified the full reopen → save/resume → review → complete → inspect journey, plus append-only field-level before/after events and failure/retry expectations.
+- Linked the interaction contract from the wireframe README. The existing low-fidelity image has not been redrawn; the new contract supplements it and records the required screen-state refinements.
+- BL-05 remains **design refinement / not implementation-ready** until the wireframes visibly distinguish completed and unfinished versions and show the unfinished-amendment completion journey. Implementation remains subject to explicit owner authorisation.

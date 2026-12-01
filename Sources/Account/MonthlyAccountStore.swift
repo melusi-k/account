@@ -1,0 +1,320 @@
+import Foundation
+import SwiftData
+
+enum MonthlyAccountStoreError: Error, Equatable {
+    case workingAccountNotFound
+    case originalCommitmentNotFound
+    case missingDueDate
+}
+
+/// One period's presentation state for the Account tab.
+struct MonthlyAccountPeriodOverview: Equatable, Sendable {
+    let period: AccountingPeriod
+    let label: String
+    let availability: MonthlyAccountAvailability
+    let workingAccountID: UUID?
+    let answeredCount: Int
+    let entryCount: Int
+}
+
+/// SwiftData-facing monthly-account operations. All writes go through
+/// AccountPersistenceOperations transactions, so a save is durable before the app
+/// confirms it (AC-022, AC-047) and eligibility reconciliation keeps answers on
+/// still-eligible entries (AC-021a).
+@MainActor
+enum MonthlyAccountStore {
+
+    /// Live schedules for every commitment with a usable stored shape, including ended
+    /// commitments, which keep their pre-end eligible occurrences (Decision 11, AC-021a).
+    static func schedulesByCommitment(in context: ModelContext) throws -> [UUID: CommitmentSchedule] {
+        let commitments = try context.fetch(FetchDescriptor<CommitmentRecord>())
+        var result: [UUID: CommitmentSchedule] = [:]
+        for commitment in commitments {
+            let pauses = try CommitmentManagement.storedPauseValues(for: commitment.id, in: context)
+            if let schedule = CommitmentManagement.scheduleValue(for: commitment, pauses: pauses) {
+                result[commitment.id] = schedule
+            }
+        }
+        return result
+    }
+
+    static func eligibleSet(in period: AccountingPeriod, in context: ModelContext) throws -> [UUID: [CivilDate]] {
+        try MonthlyAccountEngine.eligibleOccurrences(
+            schedulesByCommitment: schedulesByCommitment(in: context),
+            in: period
+        )
+    }
+
+    static func overview(
+        for period: AccountingPeriod,
+        in context: ModelContext
+    ) throws -> MonthlyAccountPeriodOverview {
+        let eligible = try eligibleSet(in: period, in: context)
+        let lineageKey = WorkingAccountRecord.makePeriodLineageKey(
+            calendarIdentity: "primary",
+            startDateISO: period.startDate.iso8601,
+            endDateISO: period.endDate.iso8601
+        )
+        let accounts = try context.fetch(FetchDescriptor<WorkingAccountRecord>(
+            predicate: #Predicate { $0.periodLineageKey == lineageKey }
+        ))
+        let inProgress = accounts.first { $0.statusRawValue == "inProgress" }
+        let snapshots = try context.fetch(FetchDescriptor<CompletedAccountSnapshotRecord>(
+            predicate: #Predicate { $0.periodLineageKey == lineageKey }
+        ))
+
+        var answeredCount = 0
+        var entryCount = 0
+        if let inProgress {
+            let accountID = inProgress.id
+            let entries = try context.fetch(FetchDescriptor<WorkingAccountEntryRecord>(
+                predicate: #Predicate { $0.workingAccountID == accountID }
+            ))
+            entryCount = entries.count
+            answeredCount = entries.count(where: { $0.answerRawValue != nil })
+        }
+
+        let availability: MonthlyAccountAvailability
+        if eligible.isEmpty {
+            // Nothing eligible: no account, no session, no reminder (Decisions 88-89).
+            availability = .empty
+        } else if inProgress != nil {
+            availability = .inProgress
+        } else if !snapshots.isEmpty {
+            availability = .completed
+        } else {
+            availability = .available
+        }
+
+        return MonthlyAccountPeriodOverview(
+            period: period,
+            label: MonthlyAccountEngine.periodLabel(period),
+            availability: availability,
+            workingAccountID: inProgress?.id,
+            answeredCount: answeredCount,
+            entryCount: entryCount
+        )
+    }
+
+    static func currentPeriodOverview(
+        accountingDay: Int,
+        in context: ModelContext,
+        today: CivilDate = CivilDate.today()
+    ) throws -> MonthlyAccountPeriodOverview {
+        let period = try AccountingCalendarEngine.period(containing: today, accountingDay: accountingDay)
+        return try overview(for: period, in: context)
+    }
+
+    /// Begins or resumes the account for a period. Returns nil for an empty period and
+    /// never creates a session for one (AC-020, Decision 88). Late eligibility makes
+    /// accounting available here without any retroactive reminder (Decision 89).
+    @discardableResult
+    static func begin(
+        period: AccountingPeriod,
+        in context: ModelContext,
+        now: Date = .now
+    ) throws -> WorkingAccountRecord? {
+        let eligible = try eligibleSet(in: period, in: context)
+        return try AccountPersistenceOperations.startOrResumeWorkingAccount(
+            periodStartDate: period.startDate,
+            periodEndDate: period.endDate,
+            eligibleCommitmentIDs: eligible.keys.sorted { $0.uuidString < $1.uuidString },
+            in: context,
+            startedAt: now
+        )
+    }
+
+    /// Entries in walkthrough order (Decision 86, Decision 104 tie-break). Displayed
+    /// commitment details resolve from the live source records while the account is
+    /// unfinished; the immutable copy for completed history is BL-05's snapshot.
+    static func walkthroughEntries(
+        for accountID: UUID,
+        sort: CommitmentSortPreference,
+        in context: ModelContext
+    ) throws -> [WalkthroughEntry] {
+        let id = accountID
+        let accounts = try context.fetch(FetchDescriptor<WorkingAccountRecord>(
+            predicate: #Predicate { $0.id == id }
+        ))
+        guard let account = accounts.first,
+              let start = try? CivilDate(iso8601: account.periodStartDateISO),
+              let end = try? CivilDate(iso8601: account.periodEndDateISO),
+              let period = try? AccountingPeriod(startDate: start, endDate: end) else {
+            throw MonthlyAccountStoreError.workingAccountNotFound
+        }
+
+        let entries = try context.fetch(FetchDescriptor<WorkingAccountEntryRecord>(
+            predicate: #Predicate { $0.workingAccountID == id }
+        ))
+        let commitments = try context.fetch(FetchDescriptor<CommitmentRecord>())
+        let categories = try context.fetch(FetchDescriptor<CategoryRecord>())
+        let commitmentsByID = Dictionary(uniqueKeysWithValues: commitments.map { ($0.id, $0) })
+        let categoryNames = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0.name) })
+        let schedules = try schedulesByCommitment(in: context)
+
+        // Amendment fallback: a source commitment deleted after completion still needs
+        // its frozen snapshot details so the amendment stays reviewable (BL-05 contract
+        // section 5; completed history never depends on live records).
+        var frozenByCommitment: [UUID: CompletedAccountEntrySnapshotRecord] = [:]
+        if let parentID = account.parentSnapshotID {
+            let frozenRows = try context.fetch(FetchDescriptor<CompletedAccountEntrySnapshotRecord>(
+                predicate: #Predicate { $0.snapshotID == parentID }
+            ))
+            frozenByCommitment = Dictionary(uniqueKeysWithValues: frozenRows.map {
+                ($0.originalCommitmentID, $0)
+            })
+        }
+
+        var mapped: [WalkthroughEntry] = []
+        for entry in entries {
+            guard let commitment = commitmentsByID[entry.commitmentID] else {
+                if let frozen = frozenByCommitment[entry.commitmentID] {
+                    mapped.append(WalkthroughEntry(
+                        id: entry.id,
+                        commitmentID: entry.commitmentID,
+                        name: frozen.commitmentName,
+                        categoryID: frozen.categoryID,
+                        categoryName: frozen.categoryLabel,
+                        kind: CommitmentKind(rawValue: frozen.commitmentKindRawValue) ?? .onceOff,
+                        createdAt: account.startedAt,
+                        dueDate: frozen.dueDateISO.flatMap { try? CivilDate(iso8601: $0) },
+                        eligibleOccurrenceDates: [],
+                        amountCanonical: frozen.amountCanonical,
+                        currencyCode: frozen.currencyCode,
+                        isEnded: true,
+                        answer: entry.answerRawValue.flatMap { AccountAnswer(rawValue: $0) },
+                        note: entry.note,
+                        lastSavedAt: entry.lastSavedAt
+                    ))
+                }
+                continue
+            }
+            let occurrenceDates = schedules[entry.commitmentID]
+                .map { (try? CommitmentEligibilityEngine.eligibleOccurrenceDates(for: $0, in: period)) ?? [] }
+                ?? []
+            mapped.append(WalkthroughEntry(
+                id: entry.id,
+                commitmentID: entry.commitmentID,
+                name: commitment.name,
+                categoryID: commitment.categoryID,
+                categoryName: categoryNames[commitment.categoryID] ?? "Deleted category",
+                kind: CommitmentKind(rawValue: commitment.kindRawValue) ?? .onceOff,
+                createdAt: commitment.createdAt,
+                dueDate: commitment.dueDateISO.flatMap { try? CivilDate(iso8601: $0) },
+                eligibleOccurrenceDates: occurrenceDates,
+                amountCanonical: commitment.amountCanonical,
+                currencyCode: commitment.currencyCode,
+                isEnded: commitment.isEnded,
+                answer: entry.answerRawValue.flatMap { AccountAnswer(rawValue: $0) },
+                note: entry.note,
+                lastSavedAt: entry.lastSavedAt
+            ))
+        }
+        return MonthlyAccountEngine.orderedEntries(mapped, sort: sort)
+    }
+
+    /// Persists an answer and its optional note immediately; the caller reports the save
+    /// as complete only after this returns (AC-022, Decision 87). A blank note is stored
+    /// as absent, never as empty text. No answer is ever inferred or defaulted.
+    static func recordAnswer(
+        entryID: UUID,
+        answer: AccountAnswer,
+        note: String?,
+        in context: ModelContext,
+        now: Date = .now
+    ) throws {
+        let trimmed = note?.trimmingCharacters(in: .whitespacesAndNewlines)
+        try AccountPersistenceOperations.saveAnswer(
+            entryID: entryID,
+            answer: answer,
+            note: (trimmed?.isEmpty ?? true) ? nil : trimmed,
+            in: context,
+            savedAt: now
+        )
+    }
+
+    /// Missed and current periods that have eligible commitments but no completed account,
+    /// newest first. Each missed period stays completable later; nothing is fabricated or
+    /// silently skipped (Decision 16, AC-024).
+    static func unansweredPeriodOverviews(
+        accountingDay: Int,
+        in context: ModelContext,
+        today: CivilDate = CivilDate.today(),
+        limit: Int = 24
+    ) throws -> [MonthlyAccountPeriodOverview] {
+        let schedules = try schedulesByCommitment(in: context)
+        let periods = try MonthlyAccountEngine.accountablePeriods(
+            schedulesByCommitment: schedules,
+            accountingDay: accountingDay,
+            through: today,
+            limit: limit
+        )
+        var overviews: [MonthlyAccountPeriodOverview] = []
+        for period in periods {
+            let overview = try self.overview(for: period, in: context)
+            if overview.availability != .completed && overview.availability != .empty {
+                overviews.append(overview)
+            }
+        }
+        return overviews
+    }
+
+    /// Closes a once-off after the monthly account (Decision 6, AC-023): it ends on its
+    /// due date, which keeps the answered period's eligibility intact while removing the
+    /// commitment from the active list.
+    static func closeOnceOff(
+        commitmentID: UUID,
+        in context: ModelContext,
+        now: Date = .now
+    ) throws {
+        let dueDate = try requireDueDate(commitmentID: commitmentID, in: context)
+        try CommitmentManagement.endCommitment(
+            id: commitmentID,
+            effectiveEndDate: dueDate,
+            in: context,
+            now: now
+        )
+    }
+
+    /// Carries a partly-kept once-off forward (Decision 6, AC-023). The replacement is
+    /// created only from the user-confirmed draft; no remainder is calculated or assumed
+    /// from the original amount. The original then ends on its due date. allowDuplicate
+    /// because the carried name often matches the still-active original and the user
+    /// explicitly confirmed the carry.
+    static func carryForwardOnceOff(
+        replacement: ValidatedCommitment,
+        endingOriginalID: UUID,
+        accountingDay: Int,
+        in context: ModelContext,
+        now: Date = .now
+    ) throws {
+        _ = try CommitmentManagement.createCommitment(
+            replacement,
+            allowDuplicate: true,
+            accountingDay: accountingDay,
+            in: context,
+            now: now
+        )
+        let dueDate = try requireDueDate(commitmentID: endingOriginalID, in: context)
+        try CommitmentManagement.endCommitment(
+            id: endingOriginalID,
+            effectiveEndDate: dueDate,
+            in: context,
+            now: now
+        )
+    }
+
+    private static func requireDueDate(commitmentID: UUID, in context: ModelContext) throws -> CivilDate {
+        let id = commitmentID
+        let commitments = try context.fetch(FetchDescriptor<CommitmentRecord>(
+            predicate: #Predicate { $0.id == id }
+        ))
+        guard let commitment = commitments.first else {
+            throw MonthlyAccountStoreError.originalCommitmentNotFound
+        }
+        guard let iso = commitment.dueDateISO, let dueDate = try? CivilDate(iso8601: iso) else {
+            throw MonthlyAccountStoreError.missingDueDate
+        }
+        return dueDate
+    }
+}

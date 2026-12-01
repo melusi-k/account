@@ -638,4 +638,88 @@ struct AccountAppTests {
         }
     }
 
+
+    @Test
+    func accountingDayTwentyNineAndThirtyRemainContinuousAcrossLeapAndCommonYears() throws {
+        for (day, year, expectedEnd) in [
+            (29, 2027, "2027-03-28"),
+            (29, 2028, "2028-03-28"),
+            (30, 2027, "2027-03-29"),
+            (30, 2028, "2028-03-29")
+        ] {
+            let period = try AccountingCalendarEngine.period(
+                containing: try CivilDate(year: year, month: 2, day: day == 30 ? 28 : 28),
+                accountingDay: day
+            )
+            #expect(period.startDate.iso8601 == "\(year)-02-\(day == 29 ? "28" : "28")")
+            #expect(period.endDate.iso8601 == expectedEnd)
+            let next = try AccountingCalendarEngine.nextPeriod(after: period, accountingDay: day)
+            #expect(next.startDate == AccountingCalendarEngine.addDays(period.endDate, 1))
+        }
+    }
+
+    @Test
+    func fortnightlyAndMultiWeekIntervalsStayAnchored() throws {
+        let period = try AccountingPeriod(
+            startDate: try CivilDate(iso8601: "2027-01-01"),
+            endDate: try CivilDate(iso8601: "2027-02-28")
+        )
+        let fortnightly = CommitmentSchedule(kind: .recurring(
+            anchorDate: try CivilDate(iso8601: "2027-01-04"),
+            frequency: .fortnightly,
+            interval: 1,
+            activationDate: try CivilDate(iso8601: "2027-01-01")
+        ))
+        let everyThreeWeeks = CommitmentSchedule(kind: .recurring(
+            anchorDate: try CivilDate(iso8601: "2027-01-04"),
+            frequency: .weekly,
+            interval: 3,
+            activationDate: try CivilDate(iso8601: "2027-01-01")
+        ))
+        #expect(try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: fortnightly, in: period).map(\.iso8601) ==
+            ["2027-01-04", "2027-01-18", "2027-02-01", "2027-02-15"])
+        #expect(try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: everyThreeWeeks, in: period).map(\.iso8601) ==
+            ["2027-01-04", "2027-01-25", "2027-02-15"])
+    }
+
+    @Test
+    func activationAndOpenEndedPauseFilterOccurrences() throws {
+        let period = try AccountingPeriod(
+            startDate: try CivilDate(iso8601: "2027-01-01"),
+            endDate: try CivilDate(iso8601: "2027-01-31")
+        )
+        let openPause = try PauseIntervalValue(startDate: try CivilDate(iso8601: "2027-01-19"))
+        let schedule = CommitmentSchedule(
+            kind: .recurring(
+                anchorDate: try CivilDate(iso8601: "2027-01-05"),
+                frequency: .weekly,
+                interval: 1,
+                activationDate: try CivilDate(iso8601: "2027-01-12")
+            ),
+            pauses: [openPause]
+        )
+        #expect(try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: schedule, in: period).map(\.iso8601) ==
+            ["2027-01-12"])
+    }
+
+    @Test
+    func overlappingAndTouchingPausesAreNormalizedWithoutReactivatingCadence() throws {
+        let first = try PauseIntervalValue(
+            startDate: try CivilDate(iso8601: "2027-01-12"),
+            endDate: try CivilDate(iso8601: "2027-01-26")
+        )
+        let second = try PauseIntervalValue(
+            startDate: try CivilDate(iso8601: "2027-01-19"),
+            endDate: try CivilDate(iso8601: "2027-02-02")
+        )
+        let touching = try PauseIntervalValue(
+            startDate: try CivilDate(iso8601: "2027-02-02"),
+            endDate: try CivilDate(iso8601: "2027-02-09")
+        )
+        let normalized = PauseIntervalNormalizer.normalize([first, second, touching])
+        #expect(normalized.count == 1)
+        #expect(normalized[0].startDate.iso8601 == "2027-01-12")
+        #expect(normalized[0].endDate?.iso8601 == "2027-02-09")
+    }
+
 }

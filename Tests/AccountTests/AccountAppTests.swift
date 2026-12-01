@@ -271,7 +271,7 @@ struct AccountAppTests {
         let firstCommitmentID = UUID()
         let lateCommitmentID = UUID()
         let first = try #require(
-            AccountPersistenceOperations.startOrResumeWorkingAccount(
+            try AccountPersistenceOperations.startOrResumeWorkingAccount(
                 periodStartDate: start,
                 periodEndDate: end,
                 eligibleCommitmentIDs: [firstCommitmentID],
@@ -290,7 +290,7 @@ struct AccountAppTests {
         )
 
         let resumed = try #require(
-            AccountPersistenceOperations.startOrResumeWorkingAccount(
+            try AccountPersistenceOperations.startOrResumeWorkingAccount(
                 periodStartDate: start,
                 periodEndDate: end,
                 eligibleCommitmentIDs: [firstCommitmentID, lateCommitmentID],
@@ -340,7 +340,7 @@ struct AccountAppTests {
         try context.save()
 
         let reopened = try #require(
-            AccountPersistenceOperations.startOrResumeWorkingAccount(
+            try AccountPersistenceOperations.startOrResumeWorkingAccount(
                 periodStartDate: start,
                 periodEndDate: end,
                 eligibleCommitmentIDs: [UUID()],

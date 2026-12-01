@@ -1,9 +1,9 @@
 # account — Phase 1 Build Backlog
 
-**Status:** Proposed implementation backlog — 30 November 2026
+**Status:** Active delivery backlog and evidence record — reconciled 1 December 2026
 **Requirements baseline:** PRD-001 and the owner-approved 62-scenario Phase 1 acceptance matrix
-**Branch:** product/phase-1-once-off-partial-decision
-**Implementation status:** iOS project foundation and hosted CI are verified; BL-01 V1 contract approved and schema/initial persistence tests implemented. Exact-head build, 12 simulator tests, Thread Sanitizer and review rules passed. Feature implementation, PR merge and Phase 1 sign-off remain separate gates.
+**Active delivery:** PR #5 merged to main; feature work is present in BL-02–BL-05. PR #21 is open for history transaction-context isolation.
+**Implementation status:** The iOS foundation, calendar/eligibility, commitment management, monthly account and history/amendment code are present, with focused tests. This is not proof that every acceptance scenario passes. Exact-head CI, criterion-level mapping, interruption/relaunch coverage and real-device acceptance remain separate evidence gates. No Phase 1 sign-off or release approval is implied.
 
 ## 1. Delivery objective
 
@@ -210,10 +210,10 @@ These gates affect their respective work packages. They do not block BL-00 throu
 | --- | --- |
 | BL-00 Build foundation and discovery | Complete — XcodeGen project generation, simulator selection, hosted build/test and CI review rules verified on macOS/Linux runners |
 | BL-01 Domain model and persistence contract | Owner-approved V1 contract; SwiftData V1 schema and initial persistence tests implemented; exact-head build, 12 simulator tests, Thread Sanitizer and review rules passed; failure-recovery and integrity coverage remain |
-| BL-02 Calendar and eligibility engine | In progress — initial pure Gregorian period/recurrence/eligibility engine and focused tests added; exact-head CI and full acceptance matrix pending |
-| BL-03 Commitment creation and list | Not started |
-| BL-04 Monthly account walkthrough | Not started |
-| BL-05 Completion and immutable history | Design reviewed and accepted against the seven amendment-state panels; implementation not started and remains separately gated |
+| BL-02 Calendar and eligibility engine | Implementation present — period, recurrence and eligibility engine with focused calendar/DST tests; full criterion-level mapping and acceptance evidence pending |
+| BL-03 Commitment creation and list | Implementation present — create/edit/end/carry-forward, categories, validation, list query/filter/sort and focused tests; full acceptance evidence pending |
+| BL-04 Monthly account walkthrough | Implementation present — period walkthrough, answer/note persistence, missed-period handling and once-off partial carry-forward; interruption/relaunch and full acceptance evidence pending |
+| BL-05 Completion and immutable history | Implementation present — immutable snapshots, reopen/amendment flow, version history and focused tests. PR #21 adds context-isolation regression coverage; exact-head CI and full lifecycle/failure/relaunch evidence pending |
 | BL-06 Onboarding, settings and reminders | Not started |
 | BL-07 Accessibility and interaction quality | Not started |
 | BL-08 Currency conversion | Conditional / gated |
@@ -235,5 +235,6 @@ These gates affect their respective work packages. They do not block BL-00 throu
 - Added [docs/BL-05-WIREFRAME-REFINEMENTS.md](./BL-05-WIREFRAME-REFINEMENTS.md) with explicit panel-level requirements for the Past Accounts list, read-only completed detail, reopen confirmation, amendment-in-progress state, field-level history, successful completion and recoverable failure.
 - The screen specification explicitly separates latest completed authority from one unfinished amendment, requires resume/idempotency, blocks completion with unanswered items and preserves the prior authoritative snapshot after failure. Amount/other fields appear in event history only where they are part of the amendable account snapshot.
 - Updated the wireframe README to link both BL-05 contracts and the revision image. Reviewed the committed revision `phase-1-wireframes-5-amendment-states.png` (blob `2724ebb72dd907c01ec2804b1bddfd16db5b61f9`) against all seven required states. Panel 5.5a now correctly reads **Amendment Version 3 · Changes from Version 2**.
-- **Design review accepted.** The revision visibly covers the Past Accounts split, read-only completed detail, reopen confirmation, working amendment, field-level history, successful completion and failure/interruption recovery. This is design acceptance only; implementation and its atomicity/recovery tests remain outstanding.
-- BL-05 implementation remains gated by BL-01–BL-04 dependencies and explicit owner build authorisation. PR merge and Phase 1 sign-off remain separate.
+- **Design review accepted.** The revision visibly covers the Past Accounts split, read-only completed detail, reopen confirmation, working amendment, field-level history, successful completion and failure/interruption recovery. This records design acceptance only.
+- **Implementation reconciliation — 1 December 2026:** the repository now contains BL-05 history engine/store, immutable snapshot and amendment views, plus focused history tests. The earlier “implementation not started” statement is superseded by the current status in Section 9. The transaction-context isolation hardening is proposed in [PR #21](https://github.com/melusi-k/account/pull/21) and is not yet merged or CI-verified.
+- Full reopen/resume/complete/interruption/idempotency and relaunch evidence remains outstanding. Design acceptance, code presence, automated test results, real-device acceptance and Phase 1 sign-off are distinct gates.

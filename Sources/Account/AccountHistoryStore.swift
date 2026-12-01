@@ -7,6 +7,7 @@ enum AccountHistoryStoreError: Error, Equatable {
     case unansweredEntriesRemaining(Int)
     case accountAlreadyCompletedWithoutSnapshot
     case notLatestCompletedVersion(latestVersion: Int)
+    case inconsistentAmendmentInProgress(amendmentVersion: Int, parentVersion: Int)
 }
 
 /// One row of Past Accounts: a period lineage's authoritative state.
@@ -100,7 +101,9 @@ enum AccountHistoryStore {
                     amountCanonical: entry.amountCanonical,
                     currencyCode: entry.currencyCode,
                     answerRawValue: answer.rawValue,
-                    note: entry.note
+                    note: entry.note,
+                    // Frozen: the ended state as it stood when this version completed.
+                    sourceWasEndedAtCompletion: entry.isEnded
                 ))
             }
 
@@ -176,6 +179,15 @@ enum AccountHistoryStore {
                 throw PersistenceOperationError.duplicateInProgressAccounts
             }
             if let existing = inProgress.first {
+                // The resumable amendment must belong to THIS snapshot. An in-progress
+                // amendment with any other parent is inconsistent state: returning it
+                // would attach the new changes to the wrong version, so refuse.
+                guard existing.parentSnapshotID == parentSnapshotID else {
+                    throw AccountHistoryStoreError.inconsistentAmendmentInProgress(
+                        amendmentVersion: existing.versionNumber,
+                        parentVersion: snapshot.versionNumber
+                    )
+                }
                 resolvedAmendment = existing
                 return
             }

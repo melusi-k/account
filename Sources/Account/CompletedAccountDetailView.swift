@@ -1,0 +1,189 @@
+import SwiftData
+import SwiftUI
+
+/// Read-only completed account detail, rendered entirely from the immutable snapshot:
+/// later edits, endings or deletions of source commitments never change what is shown
+/// here (AC-025, contract section 5).
+struct CompletedAccountDetailView: View {
+    let snapshotID: UUID
+
+    @Environment(\.modelContext) private var modelContext
+    @Query private var matches: [CompletedAccountSnapshotRecord]
+
+    @State private var entries: [CompletedAccountEntrySnapshotRecord] = []
+    @State private var allVersions: [CompletedAccountSnapshotRecord] = []
+    @State private var confirmingReopen = false
+    @State private var reopenError: String?
+    @State private var amendmentAccountID: UUID?
+    @State private var loadError: String?
+
+    init(snapshotID: UUID) {
+        self.snapshotID = snapshotID
+        _matches = Query(filter: #Predicate<CompletedAccountSnapshotRecord> { $0.id == snapshotID })
+    }
+
+    private var snapshot: CompletedAccountSnapshotRecord? { matches.first }
+
+    private var latestVersion: Int {
+        AccountHistoryEngine.latestCompletedVersion(allVersions.map(\.versionNumber)) ?? (snapshot?.versionNumber ?? 1)
+    }
+
+    var body: some View {
+        Group {
+            if let loadError {
+                ContentUnavailableView(
+                    "Account unavailable",
+                    systemImage: "exclamationmark.triangle",
+                    description: Text(loadError)
+                )
+            } else if let snapshot {
+                detail(snapshot)
+            } else {
+                ProgressView()
+            }
+        }
+        .navigationTitle("Completed account")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: reload)
+        .navigationDestination(item: $amendmentAccountID) { accountID in
+            MonthlyWalkthroughView(accountID: accountID)
+        }
+        .confirmationDialog(
+            "Amend this account?",
+            isPresented: $confirmingReopen,
+            titleVisibility: .visible
+        ) {
+            Button("Create working amendment") {
+                reopen()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The completed version stays unchanged and remains the record. A separate working amendment is created for your changes; if one already exists, you resume it.")
+        }
+        .alert(
+            "Could not amend",
+            isPresented: Binding(
+                get: { reopenError != nil },
+                set: { if !$0 { reopenError = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(reopenError ?? "")
+        }
+    }
+
+    @ViewBuilder
+    private func detail(_ snapshot: CompletedAccountSnapshotRecord) -> some View {
+        List {
+            Section {
+                LabeledContent("Period", value: periodLabel(snapshot))
+                LabeledContent(
+                    "State",
+                    value: AccountHistoryEngine.stateLabel(
+                        completedVersion: snapshot.versionNumber,
+                        latestCompletedVersion: latestVersion
+                    )
+                )
+                LabeledContent(
+                    "Completed",
+                    value: snapshot.completedAt.formatted(date: .abbreviated, time: .shortened)
+                )
+            } footer: {
+                Text("Shown as recorded at completion; not recalculated from later edits.")
+            }
+
+            Section("Answers") {
+                ForEach(entries, id: \.id) { entry in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(entry.commitmentName)
+                            Spacer()
+                            Text(answerLabel(entry.answerRawValue))
+                                .foregroundStyle(.secondary)
+                        }
+                        Text(entry.categoryLabel)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        if let amount = entry.amountCanonical, let currency = entry.currencyCode {
+                            Text("\(amount) \(currency)")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        if let note = entry.note, !note.isEmpty {
+                            Text(note)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+
+            if allVersions.count > 1 {
+                Section("Version history") {
+                    ForEach(allVersions, id: \.id) { version in
+                        NavigationLink {
+                            CompletedAccountDetailView(snapshotID: version.id)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(AccountHistoryEngine.stateLabel(
+                                    completedVersion: version.versionNumber,
+                                    latestCompletedVersion: latestVersion
+                                ))
+                                Text(version.completedAt.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Section {
+                NavigationLink("Amendment history") {
+                    AmendmentHistoryView(lineageKey: snapshot.periodLineageKey)
+                }
+                Button("Amend this account") {
+                    confirmingReopen = true
+                }
+            }
+        }
+    }
+
+    private func reopen() {
+        do {
+            let amendment = try AccountHistoryStore.reopen(snapshotID: snapshotID, in: modelContext)
+            amendmentAccountID = amendment.id
+        } catch {
+            reopenError = "The completed account is unchanged. The amendment could not be started; try again. \(error.localizedDescription)"
+        }
+    }
+
+    private func reload() {
+        do {
+            entries = try AccountHistoryStore.snapshotEntries(snapshotID: snapshotID, in: modelContext)
+            if let snapshot {
+                allVersions = try AccountHistoryStore.completedVersions(
+                    lineageKey: snapshot.periodLineageKey,
+                    in: modelContext
+                )
+            }
+            loadError = nil
+        } catch {
+            loadError = "The completed account could not be loaded. \(error.localizedDescription)"
+        }
+    }
+
+    private func periodLabel(_ snapshot: CompletedAccountSnapshotRecord) -> String {
+        guard let start = try? CivilDate(iso8601: snapshot.periodStartDateISO),
+              let end = try? CivilDate(iso8601: snapshot.periodEndDateISO),
+              let period = try? AccountingPeriod(startDate: start, endDate: end) else {
+            return "\(snapshot.periodStartDateISO) – \(snapshot.periodEndDateISO)"
+        }
+        return MonthlyAccountEngine.periodLabel(period)
+    }
+
+    private func answerLabel(_ rawValue: String) -> String {
+        AccountAnswer(rawValue: rawValue).map { AccountHistoryEngine.answerLabel($0) } ?? rawValue
+    }
+}

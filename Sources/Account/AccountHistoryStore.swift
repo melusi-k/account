@@ -74,6 +74,21 @@ enum AccountHistoryStore {
             parentEntryRows = try snapshotEntryValues(snapshotID: parent.id, in: context)
         }
 
+        // The amendment-history diff is computed and encoded before the first
+        // mutation: a throw inside context.transaction does not roll back on this
+        // platform, so nothing inside the transaction may throw on data.
+        var fieldChangesJSON: String?
+        if !parentEntryRows.isEmpty {
+            let workingRows = entries.map { ($0.commitmentID, $0.answer, $0.note) }
+            let changes = AccountHistoryEngine.diff(
+                snapshotEntries: parentEntryRows,
+                workingEntries: workingRows
+            )
+            if !changes.isEmpty {
+                fieldChangesJSON = try AccountHistoryEngine.encodeFieldChanges(changes)
+            }
+        }
+
         try context.transaction {
             let snapshot = CompletedAccountSnapshotRecord(
                 id: snapshotID,
@@ -108,22 +123,15 @@ enum AccountHistoryStore {
             }
 
             // Field-level amendment history, committed atomically with the new version.
-            if !parentEntryRows.isEmpty {
-                let workingRows = entries.map { ($0.commitmentID, $0.answer, $0.note) }
-                let changes = AccountHistoryEngine.diff(
-                    snapshotEntries: parentEntryRows,
-                    workingEntries: workingRows
-                )
-                if !changes.isEmpty {
-                    context.insert(AmendmentEventRecord(
-                        periodLineageKey: account.periodLineageKey,
-                        fromSnapshotID: account.parentSnapshotID,
-                        toSnapshotID: snapshotID,
-                        workingAccountID: account.id,
-                        occurredAt: now,
-                        fieldChangesJSON: try AccountHistoryEngine.encodeFieldChanges(changes)
-                    ))
-                }
+            if let fieldChangesJSON {
+                context.insert(AmendmentEventRecord(
+                    periodLineageKey: account.periodLineageKey,
+                    fromSnapshotID: account.parentSnapshotID,
+                    toSnapshotID: snapshotID,
+                    workingAccountID: account.id,
+                    occurredAt: now,
+                    fieldChangesJSON: fieldChangesJSON
+                ))
             }
 
             account.statusRawValue = "completed"
@@ -192,6 +200,13 @@ enum AccountHistoryStore {
                 return
             }
 
+            // Read the snapshot's entries before the first mutation: a throw inside
+            // context.transaction does not roll back on this platform, so nothing
+            // below the insert may throw.
+            let parentEntries = try context.fetch(FetchDescriptor<CompletedAccountEntrySnapshotRecord>(
+                predicate: #Predicate { $0.snapshotID == parentSnapshotID }
+            ))
+
             let amendment = WorkingAccountRecord(
                 calendarIdentity: snapshot.calendarIdentity,
                 periodStartDateISO: snapshot.periodStartDateISO,
@@ -204,9 +219,6 @@ enum AccountHistoryStore {
             )
             context.insert(amendment)
 
-            let parentEntries = try context.fetch(FetchDescriptor<CompletedAccountEntrySnapshotRecord>(
-                predicate: #Predicate { $0.snapshotID == parentSnapshotID }
-            ))
             for parentEntry in parentEntries {
                 context.insert(WorkingAccountEntryRecord(
                     workingAccountID: amendment.id,

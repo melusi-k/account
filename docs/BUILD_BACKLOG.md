@@ -3,7 +3,7 @@
 **Status:** Proposed implementation backlog — 30 November 2026
 **Requirements baseline:** PRD-001 and the owner-approved 62-scenario Phase 1 acceptance matrix
 **Branch:** product/phase-1-once-off-partial-decision
-**Implementation status:** iOS project foundation created under owner authorisation; BL-01 V1 contract approved and schema/persistence implementation in progress. Build validation, feature implementation, PR merge and Phase 1 sign-off remain separate gates.
+**Implementation status:** iOS project foundation and hosted CI are verified; BL-01 V1 contract approved and schema/initial persistence tests implemented. Exact-head build, 12 simulator tests, Thread Sanitizer and review rules passed. Feature implementation, PR merge and Phase 1 sign-off remain separate gates.
 
 ## 1. Delivery objective
 
@@ -206,8 +206,8 @@ These gates affect their respective work packages. They do not block BL-00 throu
 
 | Work package | Status |
 | --- | --- |
-| BL-00 Build foundation and discovery | In progress — project/CI bootstrap committed; hosted build verification pending |
-| BL-01 Domain model and persistence contract | Owner-approved V1 contract; SwiftData V1 schema and initial persistence tests implemented; exact-head CI and remaining integrity/recovery tests pending |
+| BL-00 Build foundation and discovery | Complete — XcodeGen project generation, simulator selection, hosted build/test and CI review rules verified on macOS/Linux runners |
+| BL-01 Domain model and persistence contract | Owner-approved V1 contract; SwiftData V1 schema and initial persistence tests implemented; exact-head build, 12 simulator tests, Thread Sanitizer and review rules passed; failure-recovery and integrity coverage remain |
 | BL-02 Calendar and eligibility engine | Not started |
 | BL-03 Commitment creation and list | Not started |
 | BL-04 Monthly account walkthrough | Not started |
@@ -221,4 +221,4 @@ These gates affect their respective work packages. They do not block BL-00 throu
 | BL-12 Live Activities | Conditional / gated |
 | BL-13 Apple Watch companion | Conditional / gated |
 
-**Next action:** complete exact-head build/test and Thread Sanitizer validation for BL-01; fix any compiler/runtime/test failures without weakening checks, then close remaining recovery, relationship and migration/integrity coverage. BL-02 follows with deterministic calendar/eligibility logic. No PR merge or Phase 1 sign-off is implied.
+**Next action:** complete BL-01 failure-recovery/rollback and relationship/uniqueness integrity coverage. Exact-head CI is green on 594e5b02d2a48862d9109ca34a3a360c12c501ec (12 simulator tests; build, Thread Sanitizer and review rules passed). A schema upgrade test becomes actionable when a prior schema version exists. BL-02 follows with deterministic calendar/eligibility logic. No PR merge or Phase 1 sign-off is implied.

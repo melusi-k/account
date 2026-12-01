@@ -1,7 +1,7 @@
 # Phase 1 — Acceptance Criteria and Edge-Case Matrix
 
 **Status:** Owner-delegated product review completed 30 November 2026 — approved as the Phase 1 acceptance baseline, subject to the explicitly listed product decisions and technical/platform validation gates. This is not implementation authorisation, release approval or evidence that any criterion has been implemented.
-**Source of truth:** [PRD-001](./PRD-001-commitments-and-monthly-account.md), including owner decisions 1–101.
+**Source of truth:** [PRD-001](./PRD-001-commitments-and-monthly-account.md), including owner decisions 1–104.
 **Purpose:** Turn agreed product behaviour into observable pass/fail scenarios before implementation. This document does not authorise implementation or constitute Phase 1 sign-off.
 
 ## How to use this matrix
@@ -53,7 +53,7 @@
 | AC-019 | Decision 15; owner-approved accounting-day change transition rule (2026-11-30) | Begin with accounting day 25 and an open period of 25 January–24 February 2027. On 5 February 2027, change the accounting day to 10; inspect the current period and subsequent periods. | The open period remains 25 January–24 February 2027 and is not shortened, extended or rewritten. The next continuous transition period is 25 February–9 March 2027. The first regular period on the new accounting-day anchor is 10 March–9 April 2027, followed by periods beginning on the 10th where calendar boundaries permit. Periods remain continuous and non-overlapping with inclusive date ranges; the new preference does not recalculate completed historical accounts. |
 | AC-020 | Decisions 10–14, 80, 88–89; owner-approved late-eligibility behaviour (2026-11-30) | Open a period with no eligible commitments, then create or activate a commitment that becomes eligible later in that same period. | Initially, no empty account/session/Live Activity or reminder is created. When a commitment becomes eligible, accounting becomes available; no retroactive reminder or invented answer is created. The user explicitly begins the session. |
 | AC-021a | Decisions 10–14, 80, 86; owner-approved eligibility integration scenario (2026-11-30) | Use an accounting period of 1–31 January 2027. (1) For a weekly commitment anchored on 5 January, pause from 12 January and resume on 26 January. (2) For a separate weekly commitment anchored on 5 January, permanently end it effective 20 January. (3) Create a once-off commitment on 15 January with a due date of 20 January. (4) On 18 January, edit another commitment's due date from 15 January to 5 February. Inspect the unfinished January account after each change. | (1) The paused commitment has eligible occurrences on 5 and 26 January; 12 and 19 January are excluded. (2) The ended commitment retains its eligible 5, 12 and 19 January occurrences; 26 January is excluded. (3) The once-off commitment becomes eligible in January based on its 20 January due date, not its 15 January creation date. (4) The edited commitment is removed from January eligibility because its revised due date falls in February. Eligibility is deterministic from scheduled occurrence dates, activation dates, pause intervals, effective end dates and the current commitment details. Changes affect the unfinished account only as defined by the eligibility rules; completed account snapshots are not recalculated. |
-| AC-021b | Decisions 10–14, 86; owner-approved walkthrough grouping/sorting scenario (2026-11-30) | Create multiple eligible commitments with different grouping and sort values. Change the user's selected grouping and sorting preferences, then inspect the monthly accounting walkthrough. Include commitments with equal values for the selected sort key. | The walkthrough applies the selected grouping and sorting preferences consistently to eligible commitments. Equal-sort tie-break order remains unspecified until the corresponding product rule is decided; this scenario must not assert an arbitrary order for tied items. Eligibility is independent of presentation order. |
+| AC-021b | Decisions 10–14, 86; owner-approved walkthrough grouping/sorting scenario (2026-11-30) | Create multiple eligible commitments with different grouping and sort values. Change the user's selected grouping and sorting preferences, then inspect the monthly accounting walkthrough. Include commitments with equal values for the selected sort key. | The walkthrough applies the selected grouping and sorting preferences consistently to eligible commitments. Items with equal values for the selected sort key are ordered by name A to Z ignoring case, then oldest-added first (Decision 104). Eligibility is independent of presentation order. |
 
 ## E. Monthly-account workflow and immutable history
 
@@ -109,7 +109,7 @@
 ## Additional interaction and platform scenarios
 
 
-| AC-048 | Decisions 83–84, 86 | Search by name and apply category, commitment type and status filters; switch category grouping off and change sort order. Include equal values for the selected sort key. | Search and filters locate the correct records without changing eligibility. Category grouping is on by default; alphabetical, due-date and recently-added sorting are available. Monthly accounting uses the same grouping and sorting preferences. Equal-sort tie-break order remains an explicit unresolved product rule; tests must verify stable, repeatable output without asserting an unapproved tie-break. |
+| AC-048 | Decisions 83–84, 86 | Search by name and apply category, commitment type and status filters; switch category grouping off and change sort order. Include equal values for the selected sort key. | Search and filters locate the correct records without changing eligibility. Category grouping is on by default; alphabetical, due-date and recently-added sorting are available. Monthly accounting uses the same grouping and sorting preferences. Equal-sort ties are ordered by name A to Z ignoring case, then oldest-added first (Decision 104); tests verify stable, repeatable output. |
 | AC-049 | Decisions 1, 7–8, 19, 98; CR-03 | Create weekly and fortnightly commitments with multiple occurrences in one accounting period, including a period partly paused. | Entered amount is per scheduled occurrence. Period amount sums only eligible occurrences while active and not paused; no proration or paused occurrence is included. One overall accounting answer is recorded for the period. |
 | AC-050 | CR-04; Decision 2 | Inspect period labels for a non-first accounting day and a month-end-adjusted boundary. | Labels show the inclusive start and end dates (for example, “31 Jan – 27 Feb”); adjacent periods remain continuous and non-overlapping. |
 | AC-051 | Decisions 3, 91 | Complete onboarding and use the app without enabling the optional mid-month “anything new to record?” nudge. | The mid-month nudge is off by default and does not appear unless the user explicitly enables it. The monthly accounting reminder remains a separate preference and permission flow. |
@@ -141,7 +141,7 @@ This is approval of the acceptance baseline and its explicit boundaries, not a c
 Before Phase 1 sign-off, the team must attach evidence for:
 
 1. **Traceability:** every normative PRD behaviour maps to one or more acceptance scenarios; every scenario maps to a planned test or documented reason it is manual.
-2. **Decision reconciliation:** all owner decisions 1–101 are represented accurately, with no contradictory primary requirement or stale privacy/backup/currency language.
+2. **Decision reconciliation:** all owner decisions 1–104 are represented accurately, with no contradictory primary requirement or stale privacy/backup/currency language.
 3. **Calendar correctness:** deterministic tests cover month-end, leap-year, time-zone/DST transitions, chosen accounting-day changes, recurrence anchors and pause intervals.
 4. **Data integrity:** persistence, interruption, migration, archive Replace/Merge rollback, immutable versions and backup retention are tested.
 5. **Financial correctness:** currency metadata, provider reliability, timestamps, direct/cross-rate paths, decimal arithmetic, rounding and partial totals are independently verified.
@@ -153,10 +153,11 @@ Before Phase 1 sign-off, the team must attach evidence for:
 
 The acceptance baseline is approved, but the following items remain conditional. They block only the affected behaviour or surface; they do not invalidate independent core commitment and monthly-account criteria.
 
+Resolved 2026-12-01: tie-break (Decision 104), DST (Decision 102), time zones (Decision 103).
+
 **Product/design decisions still required**
 - **AC-008:** exact similarity threshold and matching method for possible-duplicate warnings.
-- **AC-021b / AC-048:** deterministic tie-break order when commitments have equal values for the selected sort key.
-- **AC-012–AC-016 / AC-047:** complete recurrence and accounting semantics for travel, DST gaps/overlaps and device time-zone changes.
+- **AC-012–AC-016 / AC-047:** DST and device time-zone changes are resolved by Decisions 102 and 103 (civil dates, no time of day). Recurrence semantics for any future time-of-day reminders remain undecided.
 - **AC-010 / AC-016 / AC-021a:** exact effective-date and correction behaviour for editing due dates, recurrence anchors and activation dates during an open period.
 - **AC-025 / AC-047:** recovery of an unfinished monthly-account amendment after app deletion/reinstallation or archive restoration.
 - **AC-028–AC-031:** currency metadata/minor-unit source, rate base/quote semantics, cross-rate path selection, provider outage behaviour and concrete independently calculated rounding examples.

@@ -756,13 +756,13 @@ struct AccountAppTests {
             activationDate: activation
         ))
 
-        #expect(try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: weekly, in: period).map(\\.iso8601).prefix(4) ==
+        #expect(try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: weekly, in: period).map(\.iso8601).prefix(4) ==
             ["2027-01-05", "2027-01-12", "2027-01-19", "2027-01-26"])
-        #expect(try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: fortnightly, in: period).map(\\.iso8601).prefix(4) ==
+        #expect(try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: fortnightly, in: period).map(\.iso8601).prefix(4) ==
             ["2027-01-05", "2027-01-19", "2027-02-02", "2027-02-16"])
-        #expect(try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: monthly, in: period).map(\\.iso8601).prefix(3) ==
+        #expect(try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: monthly, in: period).map(\.iso8601).prefix(3) ==
             ["2027-01-15", "2027-02-15", "2027-03-15"])
-        #expect(try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: yearly, in: period).map(\\.iso8601) ==
+        #expect(try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: yearly, in: period).map(\.iso8601) ==
             ["2027-01-15"])
     }
 
@@ -786,7 +786,7 @@ struct AccountAppTests {
                 interval: 1,
                 activationDate: activation2027
             ))
-            let actual = try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: schedule, in: period2027).map(\\.iso8601)
+            let actual = try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: schedule, in: period2027).map(\.iso8601)
             #expect(actual == expected2027[day])
         }
 
@@ -806,7 +806,7 @@ struct AccountAppTests {
                 interval: 1,
                 activationDate: try CivilDate(iso8601: "2028-01-01")
             ))
-            let actual = try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: schedule, in: leapPeriod).map(\\.iso8601)
+            let actual = try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: schedule, in: leapPeriod).map(\.iso8601)
             #expect(actual == leapExpected[day])
         }
     }
@@ -824,7 +824,7 @@ struct AccountAppTests {
             activationDate: try CivilDate(iso8601: "2028-01-01")
         ))
         let dates = try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: schedule, in: period)
-        #expect(dates.map(\\.iso8601) == [
+        #expect(dates.map(\.iso8601) == [
             "2028-02-29", "2029-02-28", "2030-02-28", "2031-02-28", "2032-02-29"
         ])
     }
@@ -912,8 +912,8 @@ struct AccountAppTests {
         let recurringDates = try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: recurring, in: period)
         let onceOffDates = try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: onceOff, in: period)
 
-        #expect(recurringDates.map(\\.iso8601) == ["2027-01-05", "2027-01-19", "2027-01-26"])
-        #expect(onceOffDates.map(\\.iso8601) == ["2027-01-20"])
+        #expect(recurringDates.map(\.iso8601) == ["2027-01-05", "2027-01-19", "2027-01-26"])
+        #expect(onceOffDates.map(\.iso8601) == ["2027-01-20"])
     }
 
 }

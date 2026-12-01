@@ -24,6 +24,11 @@ struct CommitmentFormView: View {
     let prefill: CommitmentDraft?
     /// Add mode only: called with the created record after a successful save.
     let onSaved: ((CommitmentRecord) -> Void)?
+    /// Add mode only: replaces the default createCommitment call so the caller can fold
+    /// creation into a larger atomic operation (e.g. carry-forward, where the original's
+    /// closure must commit in the same transaction). Receives the validated draft and the
+    /// user's allow-duplicate confirmation; a throw keeps the form open with the error.
+    let creationHandler: ((ValidatedCommitment, Bool) throws -> CommitmentRecord)?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -54,11 +59,13 @@ struct CommitmentFormView: View {
     init(
         mode: Mode,
         prefill: CommitmentDraft? = nil,
-        onSaved: ((CommitmentRecord) -> Void)? = nil
+        onSaved: ((CommitmentRecord) -> Void)? = nil,
+        creationHandler: ((ValidatedCommitment, Bool) throws -> CommitmentRecord)? = nil
     ) {
         self.mode = mode
         self.prefill = prefill
         self.onSaved = onSaved
+        self.creationHandler = creationHandler
         if case .edit(let record) = mode {
             _name = State(initialValue: record.name)
             _selectedCategoryID = State(initialValue: record.categoryID)
@@ -290,12 +297,17 @@ struct CommitmentFormView: View {
         do {
             switch mode {
             case .add:
-                let created = try CommitmentManagement.createCommitment(
-                    validated,
-                    allowDuplicate: allowDuplicate,
-                    accountingDay: accountingDay,
-                    in: modelContext
-                )
+                let created: CommitmentRecord
+                if let creationHandler {
+                    created = try creationHandler(validated, allowDuplicate)
+                } else {
+                    created = try CommitmentManagement.createCommitment(
+                        validated,
+                        allowDuplicate: allowDuplicate,
+                        accountingDay: accountingDay,
+                        in: modelContext
+                    )
+                }
                 onSaved?(created)
             case .edit(let record):
                 try CommitmentManagement.updateCommitment(

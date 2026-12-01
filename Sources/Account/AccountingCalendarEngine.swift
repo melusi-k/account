@@ -31,11 +31,11 @@ enum AccountingCalendarEngine {
             throw AccountingCalendarError.invalidAccountingDay
         }
 
-        let thisMonth = boundary(year: date.year, month: date.month, day: accountingDay)
-        let start = date < thisMonth
+        let thisMonth = try boundary(year: date.year, month: date.month, day: accountingDay)
+        let start = try date < thisMonth
             ? boundary(year: date.year, month: date.month, day: accountingDay, monthOffset: -1)
             : thisMonth
-        let nextStart = boundary(year: start.year, month: start.month, day: accountingDay, monthOffset: 1)
+        let nextStart = try boundary(year: start.year, month: start.month, day: accountingDay, monthOffset: 1)
         return try AccountingPeriod(startDate: start, endDate: addDays(nextStart, -1))
     }
 
@@ -49,22 +49,22 @@ enum AccountingCalendarEngine {
         guard (1...31).contains(accountingDay) else {
             throw AccountingCalendarError.invalidAccountingDay
         }
-        let nextStart = addDays(currentPeriod.endDate, 1)
-        let candidate = boundary(
+        let nextStart = try addDays(currentPeriod.endDate, 1)
+        let candidate = try boundary(
             year: nextStart.year,
             month: nextStart.month,
             day: accountingDay
         )
-        let newAnchor = candidate < nextStart
+        let newAnchor = try candidate < nextStart
             ? boundary(year: nextStart.year, month: nextStart.month, day: accountingDay, monthOffset: 1)
             : candidate
         // If the new anchor lands exactly on the next start, this is already a
         // regular period and must run through the day before the following anchor.
         // Otherwise this is the one-off bridge period ending immediately before it.
-        let endBoundary = newAnchor == nextStart
+        let endBoundary = try newAnchor == nextStart
             ? boundary(year: newAnchor.year, month: newAnchor.month, day: accountingDay, monthOffset: 1)
             : newAnchor
-        let end = addDays(endBoundary, -1)
+        let end = try addDays(endBoundary, -1)
         return try AccountingPeriod(startDate: nextStart, endDate: end)
     }
 
@@ -73,16 +73,17 @@ enum AccountingCalendarEngine {
         month: Int,
         day: Int,
         monthOffset: Int = 0
-    ) -> CivilDate {
+    ) throws -> CivilDate {
         let monthIndex = year * 12 + (month - 1) + monthOffset
         let targetYear = monthIndex / 12
         let targetMonth = monthIndex % 12 + 1
         let clampedDay = min(day, daysInMonth(year: targetYear, month: targetMonth))
-        // Inputs are constrained by CivilDate and month offsets are small.
-        return try! CivilDate(year: targetYear, month: targetMonth, day: clampedDay)
+        // CivilDate validates the result. A date outside years 1...9999 throws
+        // DomainValueError.invalidCivilDate instead of trapping.
+        return try CivilDate(year: targetYear, month: targetMonth, day: clampedDay)
     }
 
-    private static func daysInMonth(year: Int, month: Int) -> Int {
+    fileprivate static func daysInMonth(year: Int, month: Int) -> Int {
         switch month {
         case 2:
             return isLeapYear(year) ? 29 : 28
@@ -97,14 +98,36 @@ enum AccountingCalendarEngine {
         year.isMultiple(of: 400) || (year.isMultiple(of: 4) && !year.isMultiple(of: 100))
     }
 
-    fileprivate static func addDays(_ value: CivilDate, _ days: Int) -> CivilDate {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        let components = DateComponents(year: value.year, month: value.month, day: value.day)
-        let date = calendar.date(from: components)!
-        let shifted = calendar.date(byAdding: .day, value: days, to: date)!
-        let result = calendar.dateComponents([.year, .month, .day], from: shifted)
-        return try! CivilDate(year: result.year!, month: result.month!, day: result.day!)
+    /// Pure proleptic-Gregorian day arithmetic on civil dates. No Calendar, TimeZone or
+    /// Date values are involved, so the result cannot depend on the device or its DST rules.
+    /// Throws DomainValueError.invalidCivilDate when the result leaves years 1...9999.
+    fileprivate static func addDays(_ value: CivilDate, _ days: Int) throws -> CivilDate {
+        let serial = daysSinceUnixEpoch(year: value.year, month: value.month, day: value.day) + days
+        let result = civilDate(fromDaysSinceUnixEpoch: serial)
+        return try CivilDate(year: result.year, month: result.month, day: result.day)
+    }
+
+    private static func daysSinceUnixEpoch(year: Int, month: Int, day: Int) -> Int {
+        let y = month <= 2 ? year - 1 : year
+        let era = (y >= 0 ? y : y - 399) / 400
+        let yearOfEra = y - era * 400
+        let shiftedMonth = month > 2 ? month - 3 : month + 9
+        let dayOfYear = (153 * shiftedMonth + 2) / 5 + day - 1
+        let dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear
+        return era * 146_097 + dayOfEra - 719_468
+    }
+
+    private static func civilDate(fromDaysSinceUnixEpoch days: Int) -> (year: Int, month: Int, day: Int) {
+        let z = days + 719_468
+        let era = (z >= 0 ? z : z - 146_096) / 146_097
+        let dayOfEra = z - era * 146_097
+        let yearOfEra = (dayOfEra - dayOfEra / 1_460 + dayOfEra / 36_524 - dayOfEra / 146_096) / 365
+        let dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100)
+        let shiftedMonth = (5 * dayOfYear + 2) / 153
+        let day = dayOfYear - (153 * shiftedMonth + 2) / 5 + 1
+        let month = shiftedMonth < 10 ? shiftedMonth + 3 : shiftedMonth - 9
+        let year = yearOfEra + era * 400 + (month <= 2 ? 1 : 0)
+        return (year, month, day)
     }
 }
 
@@ -189,12 +212,14 @@ private enum RecurrenceOccurrenceGenerator {
         var result: [CivilDate] = []
         var index = 0
         while true {
-            let occurrence = occurrence(
+            // Occurrences only move forward. One that leaves the supported year range
+            // (1...9999) is necessarily after any valid period end, so it ends the search.
+            guard let occurrence = try? occurrence(
                 anchor: anchorDate,
                 frequency: frequency,
                 interval: interval,
                 index: index
-            )
+            ) else { break }
             if occurrence > end { break }
             if occurrence >= start { result.append(occurrence) }
             index += 1
@@ -207,31 +232,22 @@ private enum RecurrenceOccurrenceGenerator {
         frequency: RecurrenceFrequency,
         interval: Int,
         index: Int
-    ) -> CivilDate {
+    ) throws -> CivilDate {
         switch frequency {
         case .weekly, .fortnightly:
             let weeksPerOccurrence = frequency == .weekly ? 1 : 2
-            return AccountingCalendarEngine.addDays(anchor, index * interval * weeksPerOccurrence * 7)
+            return try AccountingCalendarEngine.addDays(anchor, index * interval * weeksPerOccurrence * 7)
         case .monthly:
             let monthOffset = index * interval
             let monthIndex = anchor.year * 12 + (anchor.month - 1) + monthOffset
             let year = monthIndex / 12
             let month = monthIndex % 12 + 1
-            let day = min(anchor.day, daysInMonth(year: year, month: month))
-            return try! CivilDate(year: year, month: month, day: day)
+            let day = min(anchor.day, AccountingCalendarEngine.daysInMonth(year: year, month: month))
+            return try CivilDate(year: year, month: month, day: day)
         case .yearly:
             let year = anchor.year + index * interval
-            let day = min(anchor.day, daysInMonth(year: year, month: anchor.month))
-            return try! CivilDate(year: year, month: anchor.month, day: day)
-        }
-    }
-
-    private static func daysInMonth(year: Int, month: Int) -> Int {
-        switch month {
-        case 2:
-            return year.isMultiple(of: 400) || (year.isMultiple(of: 4) && !year.isMultiple(of: 100)) ? 29 : 28
-        case 4, 6, 9, 11: return 30
-        default: return 31
+            let day = min(anchor.day, AccountingCalendarEngine.daysInMonth(year: year, month: anchor.month))
+            return try CivilDate(year: year, month: anchor.month, day: day)
         }
     }
 }

@@ -3,13 +3,13 @@
 **Status:** In progress  
 **Source of truth:** PRD-001 — Commitments and Monthly Account  
 **Decision register:** PRD-001 section 11  
-**Last reviewed:** 2026-11-30
+**Last reviewed:** 2026-12-01
 
 ## Purpose
 
 This checklist creates a finite finish line for Phase 1 product definition. It separates owner decisions that still need an answer from implementation, design and acceptance work that can be specified after the product scope is agreed.
 
-- **Recorded:** 100 owner decisions are captured in PRD-001 section 11.
+- **Recorded:** 101 owner decisions are captured in PRD-001 section 11.
 - **Remaining:** 0 owner decisions are listed below.
 - **Implementation:** Not authorised until all checklist decisions are resolved, the PRD is reviewed, and the owner explicitly signs off.
 
@@ -98,3 +98,4 @@ Phase 1 is complete only when D01–D18 are resolved, the separate completion ga
 
 ### Newly recorded owner decision
 - [x] **Decision 100 — Live Activity post-completion dismissal:** End the activity promptly and dismiss its Lock Screen presentation after 15 minutes; Dynamic Island presentation is removed when the activity ends. Platform/API and real-device validation remain open.
+- [x] **Decision 101 — Three-tab primary navigation:** The iPhone app's root navigation is a tab bar with three tabs: Commitments, Account and Settings. Recorded 2026-12-01; covers tab navigation only, not the proposed three-step onboarding.

@@ -309,9 +309,12 @@ struct CommitmentManagementTests {
         #expect(pauses.first?.endDateISO == "2027-01-20")
 
         // Eligibility after ending: only 5 January survives (AC-015/AC-016).
+        let fetchedRecord = try #require(
+            context.fetch(FetchDescriptor<CommitmentRecord>()).first
+        )
         let schedule = try #require(
             CommitmentManagement.scheduleValue(
-                for: try #require(context.fetch(FetchDescriptor<CommitmentRecord>()).first),
+                for: fetchedRecord,
                 pauses: try CommitmentManagement.storedPauseValues(for: record.id, in: context)
             )
         )

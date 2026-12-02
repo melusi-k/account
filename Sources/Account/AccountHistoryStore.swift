@@ -8,6 +8,7 @@ enum AccountHistoryStoreError: Error, Equatable {
     case accountAlreadyCompletedWithoutSnapshot
     case notLatestCompletedVersion(latestVersion: Int)
     case inconsistentAmendmentInProgress(amendmentVersion: Int, parentVersion: Int)
+    case unsavedChangesMustBeSaved
 }
 
 /// One row of Past Accounts: a period lineage's authoritative state.
@@ -89,6 +90,9 @@ enum AccountHistoryStore {
             }
         }
 
+        // SwiftData transactions are context-wide. Refuse to commit unrelated pending
+        // edits from another screen or operation; never save or roll them back implicitly.
+        try requireCleanContext(context)
         try context.transaction {
             let snapshot = CompletedAccountSnapshotRecord(
                 id: snapshotID,
@@ -176,6 +180,9 @@ enum AccountHistoryStore {
             throw AccountHistoryStoreError.notLatestCompletedVersion(latestVersion: latestVersion)
         }
 
+        // The transaction can commit every pending change in this ModelContext.
+        // Require a clean context so reopening cannot save or discard unrelated edits.
+        try requireCleanContext(context)
         var resolvedAmendment: WorkingAccountRecord?
         try context.transaction {
             let inProgress = try context.fetch(FetchDescriptor<WorkingAccountRecord>(
@@ -347,6 +354,12 @@ enum AccountHistoryStore {
         return rows.compactMap { row in
             guard let answer = AccountAnswer(rawValue: row.answerRawValue) else { return nil }
             return (row.originalCommitmentID, row.commitmentName, answer, row.note)
+        }
+    }
+
+    private static func requireCleanContext(_ context: ModelContext) throws {
+        guard !context.hasChanges else {
+            throw AccountHistoryStoreError.unsavedChangesMustBeSaved
         }
     }
 

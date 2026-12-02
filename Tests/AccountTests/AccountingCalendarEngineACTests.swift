@@ -82,7 +82,8 @@ struct AccountingCalendarEngineACTests {
     func monthEndAccountingDaysRemainContinuous() throws {
         for day in [29, 30, 31] {
             let dayText = String(format: "%02d", day)
-            let previousDayText = String(format: "%02d", min(day, 30) - 1)
+            let previousMarchDayText = String(format: "%02d", day - 1)
+            let previousAprilDayText = String(format: "%02d", min(day, 30) - 1)
 
             let commonJanuary = try AccountingCalendarEngine.period(
                 containing: try date("2027-01-31"), accountingDay: day
@@ -94,13 +95,13 @@ struct AccountingCalendarEngineACTests {
                 after: commonJanuary, accountingDay: day
             )
             #expect(commonFebruary.startDate.iso8601 == "2027-02-28")
-            #expect(commonFebruary.endDate.iso8601 == "2027-03-\(previousDayText)")
+            #expect(commonFebruary.endDate.iso8601 == "2027-03-\(previousAprilDayText)")
 
             let commonMarch = try AccountingCalendarEngine.nextPeriod(
                 after: commonFebruary, accountingDay: day
             )
             #expect(commonMarch.startDate.iso8601 == "2027-03-\(dayText)")
-            #expect(commonMarch.endDate.iso8601 == "2027-04-\(previousDayText)")
+            #expect(commonMarch.endDate.iso8601 == "2027-04-\(previousAprilDayText)")
 
             let leapJanuary = try AccountingCalendarEngine.period(
                 containing: try date("2028-01-31"), accountingDay: day
@@ -112,13 +113,13 @@ struct AccountingCalendarEngineACTests {
                 after: leapJanuary, accountingDay: day
             )
             #expect(leapFebruary.startDate.iso8601 == "2028-02-29")
-            #expect(leapFebruary.endDate.iso8601 == "2028-03-\(previousDayText)")
+            #expect(leapFebruary.endDate.iso8601 == "2028-03-\(previousAprilDayText)")
 
             let leapMarch = try AccountingCalendarEngine.nextPeriod(
                 after: leapFebruary, accountingDay: day
             )
             #expect(leapMarch.startDate.iso8601 == "2028-03-\(dayText)")
-            #expect(leapMarch.endDate.iso8601 == "2028-04-\(previousDayText)")
+            #expect(leapMarch.endDate.iso8601 == "2028-04-\(previousAprilDayText)")
         }
     }
 

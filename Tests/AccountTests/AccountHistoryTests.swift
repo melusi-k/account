@@ -609,6 +609,7 @@ struct AccountHistoryStoreTests {
         #expect(try relaunchedSession.fetch(FetchDescriptor<AmendmentEventRecord>()).isEmpty)
     }
 
+    @MainActor
     @Test("AC-011 a completed account retains its original custom category label after rename")
     func completedSnapshotKeepsCategoryLabelAfterRename() throws {
         let container = try makeContainer()

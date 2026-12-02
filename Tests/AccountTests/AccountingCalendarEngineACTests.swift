@@ -82,7 +82,7 @@ struct AccountingCalendarEngineACTests {
     func monthEndAccountingDaysRemainContinuous() throws {
         for day in [29, 30, 31] {
             let dayText = String(format: "%02d", day)
-            let previousDayText = String(format: "%02d", day - 1)
+            let previousDayText = String(format: "%02d", min(day, 30) - 1)
 
             let commonJanuary = try AccountingCalendarEngine.period(
                 containing: try date("2027-01-31"), accountingDay: day

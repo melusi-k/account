@@ -163,6 +163,8 @@ struct CompletedAccountDetailView: View {
         do {
             let amendment = try AccountHistoryStore.reopen(snapshotID: snapshotID, in: modelContext)
             amendmentAccountID = amendment.id
+        } catch AccountHistoryStoreError.unsavedChangesMustBeSaved {
+            reopenError = "You have unsaved changes elsewhere. Save or discard those edits, then try starting the amendment again. The completed account is unchanged."
         } catch {
             reopenError = "The completed account is unchanged. The amendment could not be started; try again. \(error.localizedDescription)"
         }

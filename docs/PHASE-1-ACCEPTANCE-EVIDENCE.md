@@ -34,7 +34,7 @@ This tracker records evidence; it does not change the acceptance baseline.
 | Explicitly signed off | 0 / 62 |
 | Partial regression coverage awaiting CI | AC-025, AC-026 |
 
-The zero counts are deliberate: the repository has implementation and test code, but a criterion-level evidence audit has not yet established a pass. PR #21 adds targeted regression coverage for AC-025/026; it is pending exact-head CI and does not prove the full acceptance scenarios.
+The zero counts are deliberate: the repository has implementation and test code, but a criterion-level evidence audit has not yet established a pass. PR #21 adds targeted context-isolation regression coverage for AC-025/026; all four hosted checks passed on its exact head (cdbfd1c), but the PR remains unmerged and the tests prove only the guarded transaction cases, not the full acceptance scenarios. PR #22 adds fresh-ModelContext amendment-resume and completion-retry tests; all four hosted checks passed on its exact head (54136c8), but it also remains unmerged and does not prove force-quit/relaunch on a physical iPhone.
 
 ## Scenario register
 
@@ -65,7 +65,7 @@ The zero counts are deliberate: the repository has implementation and test code,
 | AC-022 | Record kept, not kept and partly kept answers, with and without optional notes. After the app confirms an answer is saved, background or terminate the app before moving to the next commitment, then relaunch. | Not assessed | Not assessed | Not run | Not signed off | — |
 | AC-023 | Mark a once-off commitment partly kept and choose carry forward in one run, close in another. Include a commitment with an optional amount and one without an amount. | Not assessed | Not assessed | Not run | Not signed off | — |
 | AC-024 | Leave one or more accounting periods unanswered, then return later. | Not assessed | Not assessed | Not run | Not signed off | — |
-| AC-025 | Complete an account, explicitly reopen it, make an amendment, leave the amendment unfinished, then complete it. | Not assessed | Partial regression tests added in PR #21; exact-head CI pending; full criterion not established | Not run | Not signed off | [PR #21](https://github.com/melusi-k/account/pull/21) |
+| AC-025 | Complete an account, explicitly reopen it, make an amendment, leave the amendment unfinished, then complete it. | Not assessed | Partial context-isolation regression tests passed on PR #21 exact head; PR #21 remains unmerged; full criterion not established | Not run | Not signed off | [PR #21](https://github.com/melusi-k/account/pull/21) |
 | AC-026 | Attempt to complete the same accounting version twice or repeat completion after an app interruption. | Not assessed | Partial regression tests added in PR #21; exact-head CI pending; full criterion not established | Not run | Not signed off | [PR #21](https://github.com/melusi-k/account/pull/21) |
 | AC-027 | Complete an account with a fresh direct exchange rate, a cached rate whose provider-supplied effective timestamp is exactly 24 hours old, a cached rate just over 24 hours old, and a fresh-retrieval failure. | Not assessed | Not assessed | Not run | Not signed off | — |
 | AC-028 | Complete an account where one or more amounts cannot be converted but others can. | Not assessed | Not assessed | Not run | Not signed off | — |
@@ -119,8 +119,8 @@ For each scenario, record:
 
 ## Immediate evidence work
 
-1. Review PR #21 and obtain exact-head build-and-test, Thread Sanitizer and review-rules results; record IPA packaging separately if produced.
-2. Expand AC-025/026 tests to cover the complete reopen/resume/complete/failure/idempotency lifecycle, not only context isolation.
+1. Review PRs #21 and #22 for merge readiness after reconciling their base branches with current main; both have four green exact-head hosted checks, including IPA packaging.
+2. Expand AC-025/026 tests to cover the complete reopen/resume/complete/failure/idempotency lifecycle, not only context isolation and fresh-context recovery.
 3. Map existing domain and store tests to relevant AC rows, then identify untested paths.
 4. Run app termination/relaunch and recovery checks on a real iPhone.
 5. Record every remaining criterion as tested, blocked with reason, or not run. Do not infer completion from the existence of source files or test cases.

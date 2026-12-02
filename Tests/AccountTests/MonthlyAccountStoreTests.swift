@@ -75,7 +75,6 @@ struct MonthlyAccountStoreTests {
     }
 
     @MainActor
-    @MainActor
     @Test("AC-020: eligibility arriving after an empty period makes accounting available without creating an empty account")
     func lateEligibilityMakesEmptyPeriodAvailable() throws {
         let container = try makeContainer()

@@ -1,0 +1,74 @@
+name: Screen captures
+
+on:
+  push:
+    branches:
+      - ci/screen-capture
+      - ci/screen-capture-main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    name: screenshots
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen and xcparse
+        run: brew install xcodegen chargepoint/xcparse/xcparse
+
+      - name: Record runner toolchain
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Select an available iPhone simulator
+        id: simulator
+        run: |
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); devices=[d for group in data["devices"].values() for d in group if d.get("isAvailable") and d.get("name","").startswith("iPhone")]; print(devices[0]["udid"] if devices else "")')"
+          if [ -z "$DEVICE_ID" ]; then
+            echo "No available iPhone simulator was found on this runner." >&2
+            exit 1
+          fi
+          echo "id=$DEVICE_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Capture one screenshot per screen
+        run: |
+          xcodebuild test \
+            -project account.xcodeproj \
+            -scheme AccountScreenshots \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
+            -resultBundlePath "$RUNNER_TEMP/AccountScreenshots.xcresult" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Export screenshot images
+        if: always()
+        run: xcparse screenshots "$RUNNER_TEMP/AccountScreenshots.xcresult" "$RUNNER_TEMP/screenshots"
+
+      - name: Upload screenshot images
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: account-screen-captures
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: ignore
+
+      - name: Upload result bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: account-screen-captures-xcresult
+          path: ${{ runner.temp }}/AccountScreenshots.xcresult
+          if-no-files-found: ignore

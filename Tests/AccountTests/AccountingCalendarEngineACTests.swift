@@ -78,6 +78,67 @@ struct AccountingCalendarEngineACTests {
         #expect(nextAfterYearEnd.endDate.iso8601 == "2027-01-31")
     }
 
+    @Test("AC-018 accounting days 29, 30 and 31 remain continuous across common and leap February")
+    func monthEndAccountingDaysRemainContinuous() throws {
+        for day in [29, 30, 31] {
+            let dayText = String(format: "%02d", day)
+            let previousMarchDayText = String(format: "%02d", day - 1)
+            let previousBoundaryDayText = String(format: "%02d", day - 1)
+            let previousAprilBoundaryDayText = String(format: "%02d", min(day, 30) - 1)
+
+            let commonJanuary = try AccountingCalendarEngine.period(
+                containing: try date("2027-01-31"), accountingDay: day
+            )
+            #expect(commonJanuary.startDate.iso8601 == "2027-01-\(dayText)")
+            #expect(commonJanuary.endDate.iso8601 == "2027-02-27")
+
+            let commonFebruary = try AccountingCalendarEngine.nextPeriod(
+                after: commonJanuary, accountingDay: day
+            )
+            #expect(commonFebruary.startDate.iso8601 == "2027-02-28")
+            #expect(commonFebruary.endDate.iso8601 == "2027-03-\(previousBoundaryDayText)")
+
+            let commonMarch = try AccountingCalendarEngine.nextPeriod(
+                after: commonFebruary, accountingDay: day
+            )
+            #expect(commonMarch.startDate.iso8601 == "2027-03-\(dayText)")
+            #expect(commonMarch.endDate.iso8601 == "2027-04-\(previousAprilBoundaryDayText)")
+
+            let leapJanuary = try AccountingCalendarEngine.period(
+                containing: try date("2028-01-31"), accountingDay: day
+            )
+            #expect(leapJanuary.startDate.iso8601 == "2028-01-\(dayText)")
+            #expect(leapJanuary.endDate.iso8601 == "2028-02-28")
+
+            let leapFebruary = try AccountingCalendarEngine.nextPeriod(
+                after: leapJanuary, accountingDay: day
+            )
+            #expect(leapFebruary.startDate.iso8601 == "2028-02-29")
+            #expect(leapFebruary.endDate.iso8601 == "2028-03-\(previousBoundaryDayText)")
+
+            let leapMarch = try AccountingCalendarEngine.nextPeriod(
+                after: leapFebruary, accountingDay: day
+            )
+            #expect(leapMarch.startDate.iso8601 == "2028-03-\(dayText)")
+            #expect(leapMarch.endDate.iso8601 == "2028-04-\(previousAprilBoundaryDayText)")
+        }
+    }
+
+    @Test("AC-019 changing accounting day preserves the open period and creates one continuous bridge")
+    func accountingDayChangeCreatesContinuousBridge() throws {
+        let openPeriod = try period("2027-01-25", "2027-02-24")
+
+        let bridge = try AccountingCalendarEngine.nextPeriod(after: openPeriod, accountingDay: 10)
+        #expect(openPeriod.startDate.iso8601 == "2027-01-25")
+        #expect(openPeriod.endDate.iso8601 == "2027-02-24")
+        #expect(bridge.startDate.iso8601 == "2027-02-25")
+        #expect(bridge.endDate.iso8601 == "2027-03-09")
+
+        let firstRegularPeriod = try AccountingCalendarEngine.nextPeriod(after: bridge, accountingDay: 10)
+        #expect(firstRegularPeriod.startDate.iso8601 == "2027-03-10")
+        #expect(firstRegularPeriod.endDate.iso8601 == "2027-04-09")
+    }
+
     // MARK: Range limits throw instead of trapping
 
     @Test("Dates outside years 1 to 9999 throw instead of trapping")

@@ -98,6 +98,7 @@ struct MonthlyAccountStoreTests {
     func walkthroughAppliesGroupingAndSortPreferences() throws {
         let container = try makeContainer()
         let context = container.mainContext
+        _ = try category(container)
         let categories = try context.fetch(FetchDescriptor<CategoryRecord>())
         let household = try #require(categories.first { $0.canonicalKey == "household" })
         let car = try #require(categories.first { $0.canonicalKey == "car" })

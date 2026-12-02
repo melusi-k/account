@@ -511,4 +511,35 @@ struct AccountHistoryStoreTests {
         #expect(overviews[0].latestSnapshotID == snapshot.id)
         #expect(overviews[0].periodLabel == "1 Jan – 31 Jan")
     }
+
+    @MainActor
+    @Test("AC-011 a completed account retains its original custom category label after rename")
+    func completedSnapshotKeepsCategoryLabelAfterRename() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let custom = try CommitmentManagement.createCustomCategory(name: "Subscriptions", in: context)
+
+        var draft = CommitmentDraft()
+        draft.name = "Streaming service"
+        draft.categoryID = custom.id
+        draft.kind = .onceOff
+        draft.onceOffDueDate = try date("2027-01-10")
+        let validated = try #require(CommitmentDraftValidation.validated(draft))
+        _ = try CommitmentManagement.createCommitment(validated, accountingDay: 1, in: context)
+
+        let period = try AccountingPeriod(startDate: date("2027-01-01"), endDate: date("2027-01-31"))
+        let account = try #require(try MonthlyAccountStore.begin(period: period, in: context))
+        let entry = try #require(try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context).first)
+        try MonthlyAccountStore.recordAnswer(entryID: entry.id, answer: .kept, note: nil, in: context)
+        let snapshot = try AccountHistoryStore.complete(accountID: account.id, in: context)
+
+        try CommitmentManagement.renameCategory(id: custom.id, to: "Digital services", in: context)
+
+        let frozenEntry = try #require(
+            AccountHistoryStore.snapshotEntries(snapshotID: snapshot.id, in: context).first
+        )
+        #expect(frozenEntry.categoryLabel == "Subscriptions")
+        #expect(try context.fetch(FetchDescriptor<CategoryRecord>()).first(where: { $0.id == custom.id })?.name == "Digital services")
+    }
+
 }

@@ -277,4 +277,36 @@ struct AccountingCalendarEngineACTests {
         ])
     }
 
+
+    @Test("AC-050 non-first accounting day keeps month-end-adjusted periods continuous and non-overlapping")
+    func monthEndAdjustedPeriodsRemainContinuous() throws {
+        let januaryToFebruary = try AccountingCalendarEngine.period(
+            containing: date("2027-02-27"),
+            accountingDay: 31
+        )
+        #expect(januaryToFebruary.startDate.iso8601 == "2027-01-31")
+        #expect(januaryToFebruary.endDate.iso8601 == "2027-02-27")
+
+        let februaryToMarch = try AccountingCalendarEngine.nextPeriod(
+            after: januaryToFebruary,
+            accountingDay: 31
+        )
+        #expect(februaryToMarch.startDate.iso8601 == "2027-02-28")
+        #expect(februaryToMarch.endDate.iso8601 == "2027-03-30")
+        #expect(try date("2027-02-28") == februaryToMarch.startDate)
+
+        let marchToApril = try AccountingCalendarEngine.nextPeriod(
+            after: februaryToMarch,
+            accountingDay: 31
+        )
+        #expect(marchToApril.startDate.iso8601 == "2027-03-31")
+        #expect(marchToApril.endDate.iso8601 == "2027-04-29")
+
+        #expect(januaryToFebruary.endDate < februaryToMarch.startDate)
+        #expect(februaryToMarch.endDate < marchToApril.startDate)
+        #expect(januaryToFebruary.endDate.iso8601 == "2027-02-27")
+        #expect(februaryToMarch.startDate.iso8601 == "2027-02-28")
+        #expect(februaryToMarch.endDate.iso8601 == "2027-03-30")
+        #expect(marchToApril.startDate.iso8601 == "2027-03-31")
+    }
 }

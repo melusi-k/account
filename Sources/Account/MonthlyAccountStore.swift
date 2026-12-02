@@ -133,6 +133,7 @@ enum MonthlyAccountStore {
     static func walkthroughEntries(
         for accountID: UUID,
         sort: CommitmentSortPreference,
+        groupingEnabled: Bool = true,
         in context: ModelContext
     ) throws -> [WalkthroughEntry] {
         let id = accountID
@@ -220,7 +221,32 @@ enum MonthlyAccountStore {
                 lastSavedAt: entry.lastSavedAt
             ))
         }
-        return MonthlyAccountEngine.orderedEntries(mapped, sort: sort)
+        let sorted = MonthlyAccountEngine.orderedEntries(mapped, sort: sort)
+        guard groupingEnabled else { return sorted }
+
+        // Reuse the commitments list's canonical category ordering. Sorting is applied
+        // before grouping, so each category retains the selected sort preference.
+        let listItems = sorted.map { entry in
+            CommitmentListItem(
+                id: entry.id,
+                name: entry.name,
+                categoryID: entry.categoryID,
+                categoryName: entry.categoryName,
+                kind: entry.kind,
+                isEnded: entry.isEnded,
+                createdAt: entry.createdAt,
+                dueDate: entry.dueDate,
+                activationDate: nil,
+                frequency: nil,
+                amountCanonical: entry.amountCanonical,
+                currencyCode: entry.currencyCode
+            )
+        }
+        let groupedIDs = CommitmentListQueryEngine.grouped(listItems, categories: categories)
+            .flatMap(\.items)
+            .map(\.id)
+        let entriesByID = Dictionary(uniqueKeysWithValues: sorted.map { ($0.id, $0) })
+        return groupedIDs.compactMap { entriesByID[$0] }
     }
 
     /// Persists an answer and its optional note immediately; the caller reports the save

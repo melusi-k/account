@@ -94,6 +94,37 @@ struct MonthlyAccountStoreTests {
     }
 
     @MainActor
+    @Test("AC-021b AC-048: monthly walkthrough applies category grouping and selected sort preference")
+    func walkthroughAppliesGroupingAndSortPreferences() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let categories = try context.fetch(FetchDescriptor<CategoryRecord>())
+        let household = try #require(categories.first { $0.canonicalKey == "household" })
+        let car = try #require(categories.first { $0.canonicalKey == "car" })
+
+        let laterHousehold = try onceOff(container, name: "Later household", due: "2027-01-20")
+        laterHousehold.categoryID = household.id
+        let earlierCar = try onceOff(container, name: "Earlier car", due: "2027-01-10")
+        earlierCar.categoryID = car.id
+        let earliestHousehold = try onceOff(container, name: "Earliest household", due: "2027-01-05")
+        earliestHousehold.categoryID = household.id
+
+        let account = try #require(try MonthlyAccountStore.begin(period: january2027(), in: context))
+
+        let grouped = try MonthlyAccountStore.walkthroughEntries(
+            for: account.id, sort: .dueDate, groupingEnabled: true, in: context
+        )
+        #expect(grouped.map(\\.categoryName) == ["Household", "Household", "Car"])
+        #expect(grouped.map(\\.name) == ["Earliest household", "Later household", "Earlier car"])
+
+        let ungrouped = try MonthlyAccountStore.walkthroughEntries(
+            for: account.id, sort: .dueDate, groupingEnabled: false, in: context
+        )
+        #expect(ungrouped.map(\\.name) == ["Earliest household", "Earlier car", "Later household"])
+        #expect(Set(ungrouped.map(\\.commitmentID)) == Set(grouped.map(\\.commitmentID)))
+    }
+
+    @MainActor
     @Test("AC-022: answers and notes persist immediately and the account resumes at the first unanswered entry")
     func answersPersistAndResume() throws {
         let container = try makeContainer()

@@ -223,7 +223,7 @@ These gates affect their respective work packages. They do not block BL-00 throu
 | BL-12 Live Activities | Conditional / gated |
 | BL-13 Apple Watch companion | Conditional / gated |
 
-**Next action (Stage 1 / Issue #16):** reconcile PR #21 and #22 with current `main` `8461000` using a non-rewriting branch update, then rerun exact-head CI; the available GitHub connector does not expose the PR update-branch operation, so no branch ref has been moved. In parallel, continue criterion-level mapping for BL-02–BL-05 and expand AC-025/026 failure, interruption, idempotency and relaunch evidence. Main run [46818121049](https://github.com/melusi-k/account/actions/runs/46818121049) at `f03edae` passed all four hosted jobs (120 tests across 12 suites); it predates the latest documentation-only commits. PR #21 and #22 remain open and unmerged. No Phase 1 sign-off is implied.
+**Next action (Stage 1 / Issue #16):** reconcile PR #21 and #22 with current `main` using a non-rewriting branch update, then rerun exact-head CI; the available GitHub connector does not expose the PR update-branch operation, so no branch ref has been moved. Both branches remain diverged from main and need fresh exact-head checks after reconciliation. In parallel, continue criterion-level mapping for BL-02–BL-05 and expand AC-025/026 failure, interruption, idempotency and relaunch evidence. Main run [46818121049](https://github.com/melusi-k/account/actions/runs/46818121049) at `f03edae` passed all four hosted jobs (120 tests across 12 suites); it predates the latest documentation-only commits. PR #21 and #22 remain open and unmerged. No Phase 1 sign-off is implied.
 
 ## 10. BL-05 design review update — 1 December 2026
 

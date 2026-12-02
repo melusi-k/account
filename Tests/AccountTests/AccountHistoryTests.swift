@@ -511,4 +511,62 @@ struct AccountHistoryStoreTests {
         #expect(overviews[0].latestSnapshotID == snapshot.id)
         #expect(overviews[0].periodLabel == "1 Jan – 31 Jan")
     }
+
+    @MainActor
+    @Test("AC-025: an unfinished amendment resumes with its saved answer and note in a fresh context")
+    func amendmentResumesAfterContextRecreation() throws {
+        let container = try makeContainer()
+        _ = try onceOff(container, name: "Aardvark", due: "2027-01-10")
+        _ = try onceOff(container, name: "Zebra", due: "2027-01-20")
+        let snapshot = try completedJanuaryAccount(container)
+        try container.mainContext.save()
+
+        let firstSession = ModelContext(container)
+        let amendment = try AccountHistoryStore.reopen(snapshotID: snapshot.id, in: firstSession)
+        let entries = try MonthlyAccountStore.walkthroughEntries(
+            for: amendment.id, sort: .alphabetical, in: firstSession
+        )
+        let zebra = try #require(entries.first { $0.name == "Zebra" })
+        try MonthlyAccountStore.recordAnswer(
+            entryID: zebra.id, answer: .partlyKept, note: "Saved before leaving", in: firstSession
+        )
+        try firstSession.save()
+
+        let resumedSession = ModelContext(container)
+        let resumed = try AccountHistoryStore.reopen(snapshotID: snapshot.id, in: resumedSession)
+        #expect(resumed.id == amendment.id)
+        let resumedEntries = try MonthlyAccountStore.walkthroughEntries(
+            for: resumed.id, sort: .alphabetical, in: resumedSession
+        )
+        let resumedZebra = try #require(resumedEntries.first { $0.name == "Zebra" })
+        #expect(resumedZebra.answer == .partlyKept)
+        #expect(resumedZebra.note == "Saved before leaving")
+
+        let overview = try #require(AccountHistoryStore.pastAccountOverviews(in: resumedSession).first)
+        #expect(overview.latestSnapshotID == snapshot.id)
+        #expect(overview.latestVersionNumber == 1)
+        #expect(overview.amendmentInProgressAccountID == amendment.id)
+        #expect(overview.amendmentInProgressVersion == 2)
+        #expect(try AccountHistoryStore.completedVersions(
+            lineageKey: snapshot.periodLineageKey, in: resumedSession
+        ).map(\\.id) == [snapshot.id])
+    }
+
+    @MainActor
+    @Test("AC-026: completion retry from a fresh context returns the committed snapshot without duplication")
+    func completionRetryAfterContextRecreationIsIdempotent() throws {
+        let container = try makeContainer()
+        _ = try onceOff(container, name: "Aardvark", due: "2027-01-10")
+        let snapshot = try completedJanuaryAccount(container)
+        try container.mainContext.save()
+
+        let relaunchedSession = ModelContext(container)
+        let retry = try AccountHistoryStore.complete(
+            accountID: snapshot.sourceWorkingAccountID, in: relaunchedSession
+        )
+        #expect(retry.id == snapshot.id)
+        #expect(try relaunchedSession.fetch(FetchDescriptor<CompletedAccountSnapshotRecord>()).count == 1)
+        #expect(try relaunchedSession.fetch(FetchDescriptor<AmendmentEventRecord>()).isEmpty)
+    }
+
 }

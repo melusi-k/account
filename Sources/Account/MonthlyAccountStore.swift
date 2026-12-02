@@ -130,6 +130,8 @@ enum MonthlyAccountStore {
     /// details for every entry it recorded, so a later source-commitment edit can never
     /// rewrite what the historical account shows; only entries added to the amendment
     /// after reopening resolve live (BL-05 contract section 5).
+    /// Applies the shared category grouping only when the UI supplies its preference.
+    /// Non-UI history operations default to a stable globally sorted order.
     static func walkthroughEntries(
         for accountID: UUID,
         sort: CommitmentSortPreference,

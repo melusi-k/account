@@ -100,6 +100,7 @@ struct MonthlyAccountStoreTests {
         #expect(try context.fetch(FetchDescriptor<WorkingAccountRecord>()).count == 1)
     }
 
+    @MainActor
     @Test("Beginning creates one entry per eligible commitment; resuming is idempotent")
     func beginAndResumeAreIdempotent() throws {
         let container = try makeContainer()

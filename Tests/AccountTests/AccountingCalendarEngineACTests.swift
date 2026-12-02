@@ -244,17 +244,17 @@ struct AccountingCalendarEngineACTests {
 
     @Test("AC-013 monthly anchors clamp independently; yearly leap-day anchor restores in leap years")
     func monthEndAndLeapDayAnchorsDoNotDrift() throws {
-        let expected: [(String, RecurrenceFrequency, [String])] = [
-            ("2027-01-29", .monthly, ["2027-01-29", "2027-02-28", "2027-03-29", "2027-04-29"]),
-            ("2027-01-30", .monthly, ["2027-01-30", "2027-02-28", "2027-03-30", "2027-04-30"]),
-            ("2027-01-31", .monthly, ["2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30", "2027-05-31"]),
-            ("2028-02-29", .yearly, ["2028-02-29", "2029-02-28", "2030-02-28", "2031-02-28", "2032-02-29"])
+        let expected: [(String, RecurrenceFrequency, String, [String])] = [
+            ("2027-01-29", .monthly, "2027-04-30", ["2027-01-29", "2027-02-28", "2027-03-29", "2027-04-29"]),
+            ("2027-01-30", .monthly, "2027-04-30", ["2027-01-30", "2027-02-28", "2027-03-30", "2027-04-30"]),
+            ("2027-01-31", .monthly, "2027-05-31", ["2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30", "2027-05-31"]),
+            ("2028-02-29", .yearly, "2032-12-31", ["2028-02-29", "2029-02-28", "2030-02-28", "2031-02-28", "2032-02-29"])
         ]
 
-        for (anchor, frequency, expectedDates) in expected {
+        for (anchor, frequency, endDate, expectedDates) in expected {
             let actual = try CommitmentEligibilityEngine.eligibleOccurrenceDates(
                 for: recurring(anchor: anchor, frequency: frequency),
-                in: try period("2027-01-01", "2032-12-31")
+                in: try period("2027-01-01", endDate)
             )
             #expect(actual.map(\\.iso8601) == expectedDates)
         }

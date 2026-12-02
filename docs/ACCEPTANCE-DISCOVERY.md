@@ -17,7 +17,7 @@ This policy lets the product learn while preserving a reliable record of what wa
 2. Do not silently rewrite, delete, renumber or repurpose an approved scenario ID.
 3. Corrections to wording that do not change expected behaviour may be made with a dated change-log entry explaining the correction.
 4. A change to expected behaviour, scope, outcome or verification burden requires an explicit owner decision and a recorded change entry. Preserve the previous wording and rationale in the change history.
-5. New scenarios receive the next available stable ID, beginning at **AC-063**. IDs are never reused, including for withdrawn or superseded scenarios.
+5. New scenarios receive the next available stable ID, beginning at **AC-062**. IDs are never reused, including for withdrawn or superseded scenarios.
 6. The current approved baseline is cumulative: it contains the original 62 plus later additions explicitly approved for the relevant stage/release. Proposed items do not count as approved acceptance scope.
 
 Baseline version numbers describe approved scope snapshots, not software versions. Increment the baseline version whenever an owner-approved change alters normative acceptance scope. Record the approval date and the IDs added, changed, deferred or retired.
@@ -118,11 +118,11 @@ A lightweight review is sufficient when there are no candidates. Record “no ba
 | Date | Baseline | Change | Decision |
 | --- | --- | --- | --- |
 | 2026-11-30 | v1.0 | Original 62 scenarios approved, including AC-021a and AC-021b as separate rows. | Approved baseline; implementation and release not thereby approved. |
-| 2026-12-02 | Policy direction approved | Introduce controlled discovery, stable additive IDs from AC-063, classification, explicit scope approval and dual progress reporting. | Product owner directed adoption; repository merge and evidence checks remain pending. No scenarios added and the original 62 are unchanged. |
+| 2026-12-02 | Policy direction approved | Introduce controlled discovery, stable additive IDs from AC-062, classification, explicit scope approval and dual progress reporting. | Product owner directed adoption; repository merge and evidence checks remain pending. No scenarios added and the original 62 are unchanged. |
 
 ## 11. Current state
 
 - Original baseline v1.0: 62 approved scenarios.
 - Additional scenarios approved under this policy: none recorded yet.
-- Next available scenario ID: AC-063.
+- Next available scenario ID: AC-062.
 - No Phase 1 acceptance, release or implementation status is implied by this policy.

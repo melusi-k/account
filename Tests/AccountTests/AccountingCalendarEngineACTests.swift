@@ -312,4 +312,19 @@ struct AccountingCalendarEngineACTests {
         #expect(endedDates.map(\.iso8601) == ["2027-01-05", "2027-01-12", "2027-01-19"])
     }
 
+
+    @Test("AC-007 activation date gates an earlier recurrence anchor without shifting its cadence")
+    func activationDateGatesAnchoredOccurrences() throws {
+        let schedule = try recurring(
+            anchor: "2027-01-05",
+            frequency: .weekly,
+            activation: "2027-01-12"
+        )
+        let actual = try CommitmentEligibilityEngine.eligibleOccurrenceDates(
+            for: schedule,
+            in: try period("2027-01-01", "2027-01-31")
+        )
+        #expect(actual.map(\.iso8601) == ["2027-01-12", "2027-01-19", "2027-01-26"])
+    }
+
 }

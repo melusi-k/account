@@ -10,6 +10,7 @@ struct MonthlyWalkthroughView: View {
     let accountID: UUID
 
     @Environment(\.modelContext) private var modelContext
+    @AppStorage("listGroupingEnabled") private var groupingEnabled = true
     @AppStorage("listSortPreference") private var sortStorageKey = "alphabetical"
     @AppStorage("accountingDay") private var accountingDay = 1
 
@@ -365,6 +366,7 @@ struct MonthlyWalkthroughView: View {
             entries = try MonthlyAccountStore.walkthroughEntries(
                 for: accountID,
                 sort: sortPreference,
+                groupingEnabled: groupingEnabled,
                 in: modelContext
             )
             currentIndex = MonthlyAccountEngine.resumeIndex(of: entries)
@@ -381,6 +383,7 @@ struct MonthlyWalkthroughView: View {
             entries = try MonthlyAccountStore.walkthroughEntries(
                 for: accountID,
                 sort: sortPreference,
+                groupingEnabled: groupingEnabled,
                 in: modelContext
             )
             currentIndex = min(currentIndex, entries.count)
@@ -402,6 +405,7 @@ struct MonthlyWalkthroughView: View {
             entries = try MonthlyAccountStore.walkthroughEntries(
                 for: accountID,
                 sort: sortPreference,
+                groupingEnabled: groupingEnabled,
                 in: modelContext
             )
             currentIndex = min(index, entries.count)

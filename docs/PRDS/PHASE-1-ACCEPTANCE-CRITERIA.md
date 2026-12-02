@@ -6,7 +6,7 @@
 
 ## Baseline preservation and future discovery
 
-This document records the original approved Phase 1 baseline of 62 scenarios (Baseline v1.0). Do not silently rewrite, delete, renumber or repurpose those scenario IDs. New acceptance discoveries are handled through the [Acceptance Discovery and Baseline Evolution policy](../ACCEPTANCE-DISCOVERY.md): candidates are classified, assessed for stage/scope, explicitly approved by the product owner, assigned stable additive IDs beginning at AC-063, and recorded in a dated change log. The current approved matrix may grow, but the original 62 remain separately reportable. A proposal or enhancement is not an approved acceptance requirement until explicitly approved.
+This document records the original approved Phase 1 baseline of 62 scenarios (Baseline v1.0). Do not silently rewrite, delete, renumber or repurpose those scenario IDs. New acceptance discoveries are handled through the [Acceptance Discovery and Baseline Evolution policy](../ACCEPTANCE-DISCOVERY.md): candidates are classified, assessed for stage/scope, explicitly approved by the product owner, assigned stable additive IDs beginning at AC-062, and recorded in a dated change log. The current approved matrix may grow, but the original 62 remain separately reportable. A proposal or enhancement is not an approved acceptance requirement until explicitly approved.
 
 
 - The scenarios in this matrix are approved as the Phase 1 acceptance baseline, except where a row or the open-question register explicitly identifies a conditional requirement or unresolved dependency.

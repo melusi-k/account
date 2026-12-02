@@ -352,6 +352,8 @@ struct MonthlyWalkthroughView: View {
             completedSnapshotID = snapshot.id
         } catch AccountHistoryStoreError.unansweredEntriesRemaining(let count) {
             completionError = "\(count) commitment(s) still need an answer before completion."
+        } catch AccountHistoryStoreError.unsavedChangesMustBeSaved {
+            completionError = "You have unsaved changes elsewhere. Save or discard those edits, then try completing this account again. This account is still open."
         } catch {
             completionError = "Completion did not finish, so nothing was completed. Your answers are saved and the account is still open; try again. \(error.localizedDescription)"
         }

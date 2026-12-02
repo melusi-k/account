@@ -46,6 +46,8 @@ struct AccountHistoryContextIsolationTests {
                 in: context
             )
         }
+        // Completion now requires a clean context; persist fixture setup first.
+        try context.save()
         return try AccountHistoryStore.complete(accountID: account.id, in: context)
     }
 

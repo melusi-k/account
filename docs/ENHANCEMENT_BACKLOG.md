@@ -8,7 +8,7 @@
 
 | Stage | GitHub issue | Focus | Exit gate |
 |---|---|---|---|
-| 1. Harden the core | [#16](https://github.com/melusi-k/account/issues/16) | Persistence integrity, recovery, acceptance evidence and delivery-document accuracy | Core journey and history are safe, evidenced and verified on a real iPhone |
+| 1. Harden the core | [#16](https://github.com/melusi-k/account/issues/16) | Persistence integrity, recovery, automated regression coverage, hosted CI and acceptance-evidence accuracy | Core journey and history are safe under automated failure/recovery tests; current source, tests and evidence are reconciled. Device-level validation is a deferred follow-on gate, not a blocker to repository delivery |
 | 2. Refine everyday experience | [#17](https://github.com/melusi-k/account/issues/17) | Onboarding, commitments, monthly walkthrough, history and interaction states | Users can complete the core journey without workarounds |
 | 3. Accessibility and interaction quality | [#18](https://github.com/melusi-k/account/issues/18) | Settings, reminders, VoiceOver, Dynamic Type, visual/accessibility quality and device coverage | Applicable accessibility and interaction criteria pass with device evidence |
 | 4. Financial insight and advanced money capabilities | [#19](https://github.com/melusi-k/account/issues/19) | Financial summaries/trends, currency conversion and privacy/app lock | Calculations and privacy behaviour are defined, validated and optional services do not block accounting |
@@ -30,7 +30,7 @@
 
 ## Current priority
 
-**Stage 1 — Issue #16.** First close the history persistence boundary risk, strengthen failure/relaunch tests, reconcile delivery documentation and establish evidence for all 62 acceptance scenarios. Move to Stage 2 when the Stage 1 exit gate is met.
+**Stage 1 — Issue #16.** Close the history persistence boundary risk, strengthen failure/relaunch tests, reconcile delivery documentation and establish traceable evidence for the 62-scenario baseline. Device-level testing will be performed in a later validation pass; it does not block continued repository implementation, automated tests or hosted CI. Move to Stage 2 when the repository-level Stage 1 exit gate is met.
 
 ## Source documents
 

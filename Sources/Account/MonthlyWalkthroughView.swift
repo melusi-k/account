@@ -10,6 +10,7 @@ struct MonthlyWalkthroughView: View {
     let accountID: UUID
 
     @Environment(\.modelContext) private var modelContext
+    @AppStorage("listGroupingEnabled") private var groupingEnabled = true
     @AppStorage("listSortPreference") private var sortStorageKey = "alphabetical"
     @AppStorage("accountingDay") private var accountingDay = 1
 
@@ -352,6 +353,8 @@ struct MonthlyWalkthroughView: View {
             completedSnapshotID = snapshot.id
         } catch AccountHistoryStoreError.unansweredEntriesRemaining(let count) {
             completionError = "\(count) commitment(s) still need an answer before completion."
+        } catch AccountHistoryStoreError.unsavedChangesMustBeSaved {
+            completionError = "You have unsaved changes elsewhere. Save or discard those edits, then try completing this account again. This account is still open."
         } catch {
             completionError = "Completion did not finish, so nothing was completed. Your answers are saved and the account is still open; try again. \(error.localizedDescription)"
         }
@@ -365,6 +368,7 @@ struct MonthlyWalkthroughView: View {
             entries = try MonthlyAccountStore.walkthroughEntries(
                 for: accountID,
                 sort: sortPreference,
+                groupingEnabled: groupingEnabled,
                 in: modelContext
             )
             currentIndex = MonthlyAccountEngine.resumeIndex(of: entries)
@@ -381,6 +385,7 @@ struct MonthlyWalkthroughView: View {
             entries = try MonthlyAccountStore.walkthroughEntries(
                 for: accountID,
                 sort: sortPreference,
+                groupingEnabled: groupingEnabled,
                 in: modelContext
             )
             currentIndex = min(currentIndex, entries.count)
@@ -402,6 +407,7 @@ struct MonthlyWalkthroughView: View {
             entries = try MonthlyAccountStore.walkthroughEntries(
                 for: accountID,
                 sort: sortPreference,
+                groupingEnabled: groupingEnabled,
                 in: modelContext
             )
             currentIndex = min(index, entries.count)

@@ -256,7 +256,7 @@ struct AccountingCalendarEngineACTests {
                 for: recurring(anchor: anchor, frequency: frequency),
                 in: try period("2027-01-01", endDate)
             )
-            #expect(actual.map(\\.iso8601) == expectedDates)
+            #expect(actual.map(\.iso8601) == expectedDates)
         }
     }
 
@@ -278,7 +278,7 @@ struct AccountingCalendarEngineACTests {
             for: schedule,
             in: try period("2027-01-01", "2027-02-28")
         )
-        #expect(actual.map(\\.iso8601) == ["2027-01-05", "2027-01-26", "2027-02-02", "2027-02-09", "2027-02-16", "2027-02-23"])
+        #expect(actual.map(\.iso8601) == ["2027-01-05", "2027-01-26", "2027-02-02", "2027-02-09", "2027-02-16", "2027-02-23"])
     }
 
     @Test("AC-016 a prior eligible occurrence survives pause and end changes within the period")
@@ -308,8 +308,8 @@ struct AccountingCalendarEngineACTests {
 
         let pausedDates = try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: paused, in: accountPeriod)
         let endedDates = try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: ended, in: accountPeriod)
-        #expect(pausedDates.map(\\.iso8601) == ["2027-01-05", "2027-01-26"])
-        #expect(endedDates.map(\\.iso8601) == ["2027-01-05", "2027-01-12", "2027-01-19"])
+        #expect(pausedDates.map(\.iso8601) == ["2027-01-05", "2027-01-26"])
+        #expect(endedDates.map(\.iso8601) == ["2027-01-05", "2027-01-12", "2027-01-19"])
     }
 
 }

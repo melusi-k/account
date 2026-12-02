@@ -239,4 +239,42 @@ struct AccountingCalendarEngineACTests {
         let february = try period("2027-02-01", "2027-02-28")
         #expect(try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: schedule, in: february).isEmpty)
     }
+
+    @Test("AC-015 overlapping pauses normalize once and eligibility resumes on the exclusive end date")
+    func overlappingPausesSkipOccurrencesOnceAndResumeOnBoundary() throws {
+        let first = try PauseIntervalValue(
+            startDate: date("2027-01-12"),
+            endDate: date("2027-01-26")
+        )
+        let second = try PauseIntervalValue(
+            startDate: date("2027-01-19"),
+            endDate: date("2027-02-02")
+        )
+        let normalized = PauseIntervalNormalizer.normalize([first, second])
+        #expect(normalized.count == 1)
+        #expect(normalized[0].startDate.iso8601 == "2027-01-12")
+        #expect(normalized[0].endDate?.iso8601 == "2027-02-02")
+
+        let schedule = CommitmentSchedule(
+            kind: .recurring(
+                anchorDate: date("2027-01-05"),
+                frequency: .weekly,
+                interval: 1,
+                activationDate: date("2027-01-01")
+            ),
+            pauses: normalized
+        )
+        let dates = try CommitmentEligibilityEngine.eligibleOccurrenceDates(
+            for: schedule,
+            in: period("2027-01-01", "2027-02-28")
+        )
+        #expect(dates.map(\.iso8601) == [
+            "2027-01-05",
+            "2027-02-02",
+            "2027-02-09",
+            "2027-02-16",
+            "2027-02-23"
+        ])
+    }
+
 }

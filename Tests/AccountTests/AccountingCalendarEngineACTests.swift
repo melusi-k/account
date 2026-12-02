@@ -388,6 +388,7 @@ struct AccountingCalendarEngineACTests {
         #expect(actual.map(\.iso8601) == ["2027-01-12", "2027-01-19", "2027-01-26"])
     }
 
+    @MainActor
     @Test("AC-015 overlapping pauses normalize once and eligibility resumes on the exclusive end date")
     func overlappingPausesSkipOccurrencesOnceAndResumeOnBoundary() throws {
         let first = try PauseIntervalValue(
@@ -426,6 +427,7 @@ struct AccountingCalendarEngineACTests {
     }
 
 
+    @MainActor
     @Test("AC-050 non-first accounting day keeps month-end-adjusted periods continuous and non-overlapping")
     func monthEndAdjustedPeriodsRemainContinuous() throws {
         let januaryToFebruary = try AccountingCalendarEngine.period(

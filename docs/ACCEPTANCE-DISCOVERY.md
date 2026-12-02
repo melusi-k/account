@@ -1,6 +1,6 @@
 # Acceptance Discovery and Baseline Evolution
 
-**Status:** Owner-directed policy; repository adoption pending PR review and merge.
+**Status:** Adopted in main via merged PR [#23](https://github.com/melusi-k/account/pull/23); ongoing operation follows the discovery and approval rules below.
 **Applies to:** Phase 1 acceptance baseline and later product stages.
 **Current approved baseline:** 62 scenarios, approved 30 November 2026.
 **Product principle:** Accountability without judgement.
@@ -118,7 +118,7 @@ A lightweight review is sufficient when there are no candidates. Record “no ba
 | Date | Baseline | Change | Decision |
 | --- | --- | --- | --- |
 | 2026-11-30 | v1.0 | Original 62 scenarios approved, including AC-021a and AC-021b as separate rows. | Approved baseline; implementation and release not thereby approved. |
-| 2026-12-02 | Policy direction approved | Introduce controlled discovery, stable additive IDs from AC-062, classification, explicit scope approval and dual progress reporting. | Product owner directed adoption; repository merge and evidence checks remain pending. No scenarios added and the original 62 are unchanged. |
+| 2026-12-02 | v1.0 governance adopted | Introduce controlled discovery, stable additive IDs from AC-062, classification, explicit scope approval and dual progress reporting. | Merged through PR [#23](https://github.com/melusi-k/account/pull/23) after review and CI. No scenarios added; original 62 remain unchanged. |
 
 ## 11. Current state
 

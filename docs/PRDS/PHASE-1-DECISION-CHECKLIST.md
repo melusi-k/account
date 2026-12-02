@@ -1,8 +1,8 @@
 # Phase 1 — Product decision checklist
 
-**Status:** Owner decision groups resolved — 104 recorded, 0 open; separate design, implementation-evidence, platform and release gates remain open
-**Source of truth:** PRD-001 — Commitments and Monthly Account
-**Decision register:** PRD-001 section 11
+**Status:** Owner decision groups resolved — 104 recorded, 0 open; separate design, implementation-evidence, platform and release gates remain open  
+**Source of truth:** PRD-001 — Commitments and Monthly Account  
+**Decision register:** PRD-001 section 11  
 **Last reviewed:** 2026-12-01
 
 ## Purpose

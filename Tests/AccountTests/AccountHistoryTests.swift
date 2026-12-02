@@ -593,7 +593,6 @@ struct AccountHistoryStoreTests {
     }
 
     @MainActor
-    @Test("AC-026:    @MainActor
     @Test("AC-026: completion retry from a fresh context returns the committed snapshot without duplication")
     func completionRetryAfterContextRecreationIsIdempotent() throws {
         let container = try makeContainer()

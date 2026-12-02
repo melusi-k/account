@@ -379,4 +379,93 @@ struct PersistenceIntegrityTests {
             #expect(entry.note == "Paid in full")
         }
     }
+
+    @MainActor
+    @Test("AC-022 AC-047 a multi-entry unfinished account recovers confirmed answers and rejects an interrupted next answer")
+    func multiEntryAccountRecoversConfirmedProgressOnly() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let storeURL = directory.appendingPathComponent("account.store")
+
+        let accountID = UUID()
+        let firstEntryID = UUID()
+        let secondEntryID = UUID()
+
+        do {
+            let container = try ModelContainer(
+                for: Schema(versionedSchema: AccountSchemaV1.self),
+                migrationPlan: AccountMigrationPlan.self,
+                configurations: ModelConfiguration(url: storeURL)
+            )
+            let context = container.mainContext
+            context.autosaveEnabled = false
+            context.insert(WorkingAccountRecord(
+                id: accountID,
+                periodStartDateISO: "2026-10-01",
+                periodEndDateISO: "2026-10-31",
+                statusRawValue: "inProgress"
+            ))
+            context.insert(WorkingAccountEntryRecord(
+                id: firstEntryID,
+                workingAccountID: accountID,
+                commitmentID: UUID()
+            ))
+            context.insert(WorkingAccountEntryRecord(
+                id: secondEntryID,
+                workingAccountID: accountID,
+                commitmentID: UUID()
+            ))
+            try context.save()
+
+            // The first answer is explicitly committed and must survive relaunch.
+            try AccountPersistenceOperations.saveAnswer(
+                entryID: firstEntryID,
+                answer: .kept,
+                note: "Confirmed first item",
+                in: context
+            )
+
+            // The second answer is only an in-memory edit; no save is acknowledged.
+            let second = try #require(context.fetch(
+                FetchDescriptor<WorkingAccountEntryRecord>(
+                    predicate: #Predicate { $0.id == secondEntryID }
+                )
+            ).first)
+            second.answerRawValue = AccountAnswer.notKept.rawValue
+            second.note = "Interrupted before confirmation"
+        }
+
+        do {
+            let container = try ModelContainer(
+                for: Schema(versionedSchema: AccountSchemaV1.self),
+                migrationPlan: AccountMigrationPlan.self,
+                configurations: ModelConfiguration(url: storeURL)
+            )
+            let context = container.mainContext
+            let account = try #require(context.fetch(
+                FetchDescriptor<WorkingAccountRecord>(
+                    predicate: #Predicate { $0.id == accountID }
+                )
+            ).first)
+            let first = try #require(context.fetch(
+                FetchDescriptor<WorkingAccountEntryRecord>(
+                    predicate: #Predicate { $0.id == firstEntryID }
+                )
+            ).first)
+            let second = try #require(context.fetch(
+                FetchDescriptor<WorkingAccountEntryRecord>(
+                    predicate: #Predicate { $0.id == secondEntryID }
+                )
+            ).first)
+
+            #expect(account.statusRawValue == "inProgress")
+            #expect(first.answerRawValue == AccountAnswer.kept.rawValue)
+            #expect(first.note == "Confirmed first item")
+            #expect(second.answerRawValue == nil)
+            #expect(second.note == nil)
+        }
+    }
+
 }

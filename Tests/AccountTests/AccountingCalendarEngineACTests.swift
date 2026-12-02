@@ -286,6 +286,7 @@ struct AccountingCalendarEngineACTests {
         )
         #expect(januaryToFebruary.startDate.iso8601 == "2027-01-31")
         #expect(januaryToFebruary.endDate.iso8601 == "2027-02-27")
+        #expect(MonthlyAccountEngine.periodLabel(januaryToFebruary) == "31 Jan – 27 Feb")
 
         let februaryToMarch = try AccountingCalendarEngine.nextPeriod(
             after: januaryToFebruary,

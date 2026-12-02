@@ -388,4 +388,76 @@ struct AccountingCalendarEngineACTests {
         #expect(actual.map(\.iso8601) == ["2027-01-12", "2027-01-19", "2027-01-26"])
     }
 
+    @MainActor
+    @Test("AC-015 overlapping pauses normalize once and eligibility resumes on the exclusive end date")
+    func overlappingPausesSkipOccurrencesOnceAndResumeOnBoundary() throws {
+        let first = try PauseIntervalValue(
+            startDate: date("2027-01-12"),
+            endDate: date("2027-01-26")
+        )
+        let second = try PauseIntervalValue(
+            startDate: date("2027-01-19"),
+            endDate: date("2027-02-02")
+        )
+        let normalized = PauseIntervalNormalizer.normalize([first, second])
+        #expect(normalized.count == 1)
+        #expect(normalized[0].startDate.iso8601 == "2027-01-12")
+        #expect(normalized[0].endDate?.iso8601 == "2027-02-02")
+
+        let schedule = try CommitmentSchedule(
+            kind: .recurring(
+                anchorDate: date("2027-01-05"),
+                frequency: .weekly,
+                interval: 1,
+                activationDate: date("2027-01-01")
+            ),
+            pauses: normalized
+        )
+        let dates = try CommitmentEligibilityEngine.eligibleOccurrenceDates(
+            for: schedule,
+            in: period("2027-01-01", "2027-02-28")
+        )
+        #expect(dates.map(\.iso8601) == [
+            "2027-01-05",
+            "2027-02-02",
+            "2027-02-09",
+            "2027-02-16",
+            "2027-02-23"
+        ])
+    }
+
+
+    @MainActor
+    @Test("AC-050 non-first accounting day keeps month-end-adjusted periods continuous and non-overlapping")
+    func monthEndAdjustedPeriodsRemainContinuous() throws {
+        let januaryToFebruary = try AccountingCalendarEngine.period(
+            containing: date("2027-02-27"),
+            accountingDay: 31
+        )
+        #expect(januaryToFebruary.startDate.iso8601 == "2027-01-31")
+        #expect(januaryToFebruary.endDate.iso8601 == "2027-02-27")
+        #expect(MonthlyAccountEngine.periodLabel(januaryToFebruary) == "31 Jan – 27 Feb")
+
+        let februaryToMarch = try AccountingCalendarEngine.nextPeriod(
+            after: januaryToFebruary,
+            accountingDay: 31
+        )
+        #expect(februaryToMarch.startDate.iso8601 == "2027-02-28")
+        #expect(februaryToMarch.endDate.iso8601 == "2027-03-30")
+        #expect(try date("2027-02-28") == februaryToMarch.startDate)
+
+        let marchToApril = try AccountingCalendarEngine.nextPeriod(
+            after: februaryToMarch,
+            accountingDay: 31
+        )
+        #expect(marchToApril.startDate.iso8601 == "2027-03-31")
+        #expect(marchToApril.endDate.iso8601 == "2027-04-29")
+
+        #expect(januaryToFebruary.endDate < februaryToMarch.startDate)
+        #expect(februaryToMarch.endDate < marchToApril.startDate)
+        #expect(januaryToFebruary.endDate.iso8601 == "2027-02-27")
+        #expect(februaryToMarch.startDate.iso8601 == "2027-02-28")
+        #expect(februaryToMarch.endDate.iso8601 == "2027-03-30")
+        #expect(marchToApril.startDate.iso8601 == "2027-03-31")
+    }
 }

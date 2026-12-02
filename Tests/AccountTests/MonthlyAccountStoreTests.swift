@@ -481,4 +481,69 @@ struct MonthlyAccountStoreTests {
         reloaded = try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context)
         #expect(reloaded[0].answer == .partlyKept)
     }
+
+    @MainActor
+    @Test("AC-049: recurring amounts remain per occurrence and one answer covers the period")
+    func recurringAmountUsesEligibleOccurrencesWithOnePeriodAnswer() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let category = try category(container)
+        var draft = CommitmentDraft()
+        draft.name = "Weekly groceries"
+        draft.categoryID = category.id
+        draft.kind = .recurring
+        draft.recurringFirstDueDate = try date("2027-01-05")
+        draft.recurringActivationDate = try date("2027-01-01")
+        draft.recurringFrequency = .weekly
+        draft.amountText = "120"
+        draft.currencyCode = "ZAR"
+        let validated = try #require(CommitmentDraftValidation.validated(draft))
+        let commitment = try CommitmentManagement.createCommitment(
+            validated,
+            accountingDay: 1,
+            in: context
+        )
+
+        try AccountPersistenceOperations.replacePauseIntervals(
+            for: commitment.id,
+            with: [try PauseIntervalValue(
+                startDate: date("2027-01-12"),
+                endDate: date("2027-01-19")
+            )],
+            in: context
+        )
+        let period = try january2027()
+        let account = try #require(try MonthlyAccountStore.begin(period: period, in: context))
+        let entries = try MonthlyAccountStore.walkthroughEntries(
+            for: account.id,
+            sort: .alphabetical,
+            in: context
+        )
+
+        #expect(entries.count == 1)
+        let entry = try #require(entries.first)
+        #expect(entry.amountCanonical == "120")
+        #expect(entry.currencyCode == "ZAR")
+        #expect(entry.eligibleOccurrenceDates.map(\.iso8601) == [
+            "2027-01-05",
+            "2027-01-19",
+            "2027-01-26"
+        ])
+
+        try MonthlyAccountStore.recordAnswer(
+            entryID: entry.id,
+            answer: .kept,
+            note: nil,
+            in: context
+        )
+        let resumed = try MonthlyAccountStore.walkthroughEntries(
+            for: account.id,
+            sort: .alphabetical,
+            in: context
+        )
+        #expect(resumed.count == 1)
+        #expect(resumed[0].answer == .kept)
+        #expect(resumed[0].eligibleOccurrenceDates.count == 3)
+    }
+
 }

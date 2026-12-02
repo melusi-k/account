@@ -115,14 +115,14 @@ struct MonthlyAccountStoreTests {
         let grouped = try MonthlyAccountStore.walkthroughEntries(
             for: account.id, sort: .dueDate, groupingEnabled: true, in: context
         )
-        #expect(grouped.map(\\.categoryName) == ["Household", "Household", "Car"])
-        #expect(grouped.map(\\.name) == ["Earliest household", "Later household", "Earlier car"])
+        #expect(grouped.map(\.categoryName) == ["Household", "Household", "Car"])
+        #expect(grouped.map(\.name) == ["Earliest household", "Later household", "Earlier car"])
 
         let ungrouped = try MonthlyAccountStore.walkthroughEntries(
             for: account.id, sort: .dueDate, groupingEnabled: false, in: context
         )
-        #expect(ungrouped.map(\\.name) == ["Earliest household", "Earlier car", "Later household"])
-        #expect(Set(ungrouped.map(\\.commitmentID)) == Set(grouped.map(\\.commitmentID)))
+        #expect(ungrouped.map(\.name) == ["Earliest household", "Earlier car", "Later household"])
+        #expect(Set(ungrouped.map(\.commitmentID)) == Set(grouped.map(\.commitmentID)))
     }
 
     @MainActor

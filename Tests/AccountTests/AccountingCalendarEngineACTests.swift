@@ -255,7 +255,7 @@ struct AccountingCalendarEngineACTests {
         #expect(normalized[0].startDate.iso8601 == "2027-01-12")
         #expect(normalized[0].endDate?.iso8601 == "2027-02-02")
 
-        let schedule = CommitmentSchedule(
+        let schedule = try CommitmentSchedule(
             kind: .recurring(
                 anchorDate: date("2027-01-05"),
                 frequency: .weekly,

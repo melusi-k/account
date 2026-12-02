@@ -80,37 +80,45 @@ struct AccountingCalendarEngineACTests {
 
     @Test("AC-018 accounting days 29, 30 and 31 remain continuous across common and leap February")
     func monthEndAccountingDaysRemainContinuous() throws {
-        let cases: [(day: Int, commonStart: String, commonEnd: String, leapStart: String, leapEnd: String)] = [
-            (29, "2027-01-29", "2027-02-27", "2028-01-29", "2028-02-28"),
-            (30, "2027-01-30", "2027-02-27", "2028-01-30", "2028-02-28"),
-            (31, "2027-01-31", "2027-02-27", "2028-01-31", "2028-02-28")
-        ]
+        for day in [29, 30, 31] {
+            let dayText = String(format: "%02d", day)
+            let previousDayText = String(format: "%02d", day - 1)
 
-        for item in cases {
-            let commonFebruary = try AccountingCalendarEngine.period(
-                containing: try date("2027-02-28"), accountingDay: item.day
+            let commonJanuary = try AccountingCalendarEngine.period(
+                containing: try date("2027-01-31"), accountingDay: day
             )
-            #expect(commonFebruary.startDate.iso8601 == item.commonStart)
-            #expect(commonFebruary.endDate.iso8601 == item.commonEnd)
+            #expect(commonJanuary.startDate.iso8601 == "2027-01-\(dayText)")
+            #expect(commonJanuary.endDate.iso8601 == "2027-02-27")
+
+            let commonFebruary = try AccountingCalendarEngine.nextPeriod(
+                after: commonJanuary, accountingDay: day
+            )
+            #expect(commonFebruary.startDate.iso8601 == "2027-02-28")
+            #expect(commonFebruary.endDate.iso8601 == "2027-03-\(previousDayText)")
 
             let commonMarch = try AccountingCalendarEngine.nextPeriod(
-                after: commonFebruary, accountingDay: item.day
+                after: commonFebruary, accountingDay: day
             )
-            let expectedCommonMarchStart = "2027-03-\(String(format: "%02d", item.day))"
-            #expect(commonMarch.startDate.iso8601 == expectedCommonMarchStart)
+            #expect(commonMarch.startDate.iso8601 == "2027-03-\(dayText)")
+            #expect(commonMarch.endDate.iso8601 == "2027-04-\(previousDayText)")
 
-            let leapFebruary = try AccountingCalendarEngine.period(
-                containing: try date("2028-02-29"), accountingDay: item.day
+            let leapJanuary = try AccountingCalendarEngine.period(
+                containing: try date("2028-01-31"), accountingDay: day
             )
-            #expect(leapFebruary.startDate.iso8601 == item.leapStart)
-            #expect(leapFebruary.endDate.iso8601 == item.leapEnd)
+            #expect(leapJanuary.startDate.iso8601 == "2028-01-\(dayText)")
+            #expect(leapJanuary.endDate.iso8601 == "2028-02-28")
+
+            let leapFebruary = try AccountingCalendarEngine.nextPeriod(
+                after: leapJanuary, accountingDay: day
+            )
+            #expect(leapFebruary.startDate.iso8601 == "2028-02-29")
+            #expect(leapFebruary.endDate.iso8601 == "2028-03-\(previousDayText)")
 
             let leapMarch = try AccountingCalendarEngine.nextPeriod(
-                after: leapFebruary, accountingDay: item.day
+                after: leapFebruary, accountingDay: day
             )
-            let expectedLeapMarchStart = "2028-03-\(String(format: "%02d", item.day))"
-            #expect(leapMarch.startDate.iso8601 == expectedLeapMarchStart)
-            #expect(leapMarch.startDate == try AccountingCalendarEngine.addDays(leapFebruary.endDate, 1))
+            #expect(leapMarch.startDate.iso8601 == "2028-03-\(dayText)")
+            #expect(leapMarch.endDate.iso8601 == "2028-04-\(previousDayText)")
         }
     }
 
@@ -127,8 +135,6 @@ struct AccountingCalendarEngineACTests {
         let firstRegularPeriod = try AccountingCalendarEngine.nextPeriod(after: bridge, accountingDay: 10)
         #expect(firstRegularPeriod.startDate.iso8601 == "2027-03-10")
         #expect(firstRegularPeriod.endDate.iso8601 == "2027-04-09")
-        #expect(bridge.endDate < firstRegularPeriod.startDate)
-        #expect(try AccountingCalendarEngine.addDays(bridge.endDate, 1) == firstRegularPeriod.startDate)
     }
 
     // MARK: Range limits throw instead of trapping

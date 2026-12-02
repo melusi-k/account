@@ -284,8 +284,15 @@ jobs:
           INFO_PLIST="$INSPECT_DIR/Payload/Account.app/Info.plist"
           test -s "$INFO_PLIST"
 
-          ACTUAL_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$INFO_PLIST")"
-          ACTUAL_BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$INFO_PLIST")"
+          read -r ACTUAL_VERSION ACTUAL_BUILD < <(python3 - "$INFO_PLIST" <<'PY'
+          import plistlib
+          import sys
+
+          with open(sys.argv[1], "rb") as plist_file:
+              info = plistlib.load(plist_file)
+          print(info["CFBundleShortVersionString"], info["CFBundleVersion"])
+          PY
+          )
           if [[ "$ACTUAL_VERSION" != "$RELEASE_VERSION" ]]; then
             echo "IPA marketing version mismatch: expected $RELEASE_VERSION, got $ACTUAL_VERSION." >&2
             exit 1

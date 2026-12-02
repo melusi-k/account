@@ -128,10 +128,10 @@ For each scenario, record:
 
 ## Immediate evidence work
 
-1. Update PR #21 and #22 from current `main` without rewriting their history, then rerun exact-head CI. Their earlier exact-head runs passed all four jobs, but both branches are currently diverged (6 ahead / 10 behind); the available connector has no supported update-branch action. Do not move refs or rewrite history as a workaround, and do not merge without explicit product-owner authorization.
-2. Expand AC-025/026 tests to cover the complete reopen/resume/complete/failure/idempotency lifecycle, not only context isolation and fresh-context recovery.
-3. Map existing domain and store tests to relevant AC rows, then identify untested paths.
-4. Run app termination/relaunch and recovery checks on a real iPhone.
-5. Record every remaining criterion as tested, blocked with reason, or not run. Do not infer completion from the existence of source files or test cases.
+1. PR #21 and #22 have been reconciled with main `8031c49400a006d8f85091782a9e39e078fd4db0` using non-rewriting two-parent merge commits. Latest exact-head CI passed all four jobs on PR #21 `7961c823e03dd4fda7fba97c06d76a7490ab6d89` (run [46824435722](https://github.com/melusi-k/account/actions/runs/46824435722)) and PR #22 `43c419ad001dd61ec213b3205761d98e0315f4fc` (run [46823560686](https://github.com/melusi-k/account/actions/runs/46823560686)). The subsequent main tracker commit `f9971396b7253f951f58e9b4301491a5883396e5` also passed all four jobs in run [46835953677](https://github.com/melusi-k/account/actions/runs/46835953677). Both PRs remain open and unmerged; do not merge without explicit product-owner authorization.
+2. AC-025/026 now have targeted context-isolation, fresh-context resume-and-complete, immutable-version/event, and idempotent retry assertions. Remaining gaps include broader injected persistence-failure/interruption paths and real-device force-quit/relaunch; inspect the complete criteria before claiming full coverage.
+3. Continue mapping existing domain and store tests to every relevant AC row, checking assertion behaviour against the full Given/When/Then—not comments or test names—and identify untested paths.
+4. Run app termination/relaunch and recovery checks on a real iPhone, including offline journeys and interruption around confirmed writes.
+5. Record every remaining criterion as tested, blocked with reason, or not run. Do not infer completion from the existence of source files, test cases or green CI.
 
 **Release gate:** No Phase 1 sign-off or release readiness claim until all in-scope criteria have evidence, conditional platform gates are resolved, known limitations are recorded and the product owner explicitly signs off.

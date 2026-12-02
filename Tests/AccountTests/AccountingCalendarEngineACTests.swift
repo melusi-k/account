@@ -84,6 +84,7 @@ struct AccountingCalendarEngineACTests {
             let dayText = String(format: "%02d", day)
             let previousMarchDayText = String(format: "%02d", day - 1)
             let previousBoundaryDayText = String(format: "%02d", day - 1)
+            let previousAprilBoundaryDayText = String(format: "%02d", min(day, 30) - 1)
 
             let commonJanuary = try AccountingCalendarEngine.period(
                 containing: try date("2027-01-31"), accountingDay: day

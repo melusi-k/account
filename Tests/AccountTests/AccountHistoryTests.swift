@@ -549,7 +549,7 @@ struct AccountHistoryStoreTests {
         #expect(overview.amendmentInProgressVersion == 2)
         #expect(try AccountHistoryStore.completedVersions(
             lineageKey: snapshot.periodLineageKey, in: resumedSession
-        ).map(\\.id) == [snapshot.id])
+        ).map(\.id) == [snapshot.id])
     }
 
     @MainActor

@@ -111,6 +111,13 @@ struct MonthlyAccountStoreTests {
         earliestHousehold.categoryID = household.id
 
         let account = try #require(try MonthlyAccountStore.begin(period: january2027(), in: context))
+        let initialEntries = try MonthlyAccountStore.walkthroughEntries(
+            for: account.id, sort: .dueDate, groupingEnabled: true, in: context
+        )
+        let carEntry = try #require(initialEntries.first { $0.commitmentID == earlierCar.id })
+        try MonthlyAccountStore.recordAnswer(
+            entryID: carEntry.id, answer: .kept, note: "Insured", in: context
+        )
 
         let grouped = try MonthlyAccountStore.walkthroughEntries(
             for: account.id, sort: .dueDate, groupingEnabled: true, in: context
@@ -123,6 +130,10 @@ struct MonthlyAccountStoreTests {
         )
         #expect(ungrouped.map(\.name) == ["Earliest household", "Earlier car", "Later household"])
         #expect(Set(ungrouped.map(\.commitmentID)) == Set(grouped.map(\.commitmentID)))
+        #expect(grouped.first { $0.commitmentID == earlierCar.id }?.answer == .kept)
+        #expect(grouped.first { $0.commitmentID == earlierCar.id }?.note == "Insured")
+        #expect(ungrouped.first { $0.commitmentID == earlierCar.id }?.answer == .kept)
+        #expect(ungrouped.first { $0.commitmentID == earlierCar.id }?.note == "Insured")
     }
 
     @MainActor

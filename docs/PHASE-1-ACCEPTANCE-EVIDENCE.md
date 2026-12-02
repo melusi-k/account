@@ -7,7 +7,7 @@
 
 ## Baseline evolution
 
-The original 62 approved scenarios are Baseline v1.0 and remain the immutable historical reference. New discoveries are governed by [Acceptance Discovery and Baseline Evolution](./ACCEPTANCE-DISCOVERY.md). Proposed items are not approved scope and do not count as acceptance scenarios. Approved additions receive the next stable ID (currently AC-063 onward), require an explicit owner decision, and are reflected in both the current matrix and this tracker. Report progress separately against the original 62 and the current cumulative approved scope.
+The original 62 approved scenarios are Baseline v1.0 and remain the immutable historical reference. New discoveries are governed by [Acceptance Discovery and Baseline Evolution](./ACCEPTANCE-DISCOVERY.md). Proposed items are not approved scope and do not count as acceptance scenarios. Approved additions receive the next stable ID (currently AC-062 onward), require an explicit owner decision, and are reflected in both the current matrix and this tracker. Report progress separately against the original 62 and the current cumulative approved scope.
 
 
 This tracker records evidence; it does not change the acceptance baseline.

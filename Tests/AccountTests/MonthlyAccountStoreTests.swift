@@ -75,6 +75,32 @@ struct MonthlyAccountStoreTests {
     }
 
     @MainActor
+    @Test("AC-020: eligibility arriving after an empty period makes accounting available without creating an empty account")
+    func lateEligibilityMakesEmptyPeriodAvailable() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let period = try january2027()
+
+        #expect(try MonthlyAccountStore.overview(for: period, in: context).availability == .empty)
+        #expect(try MonthlyAccountStore.begin(period: period, in: context) == nil)
+        #expect(try context.fetch(FetchDescriptor<WorkingAccountRecord>()).isEmpty)
+
+        _ = try onceOff(container, name: "Water bill", due: "2027-01-25")
+
+        let newlyAvailable = try MonthlyAccountStore.overview(for: period, in: context)
+        #expect(newlyAvailable.availability == .available)
+
+        let account = try #require(try MonthlyAccountStore.begin(period: period, in: context))
+        let entries = try MonthlyAccountStore.walkthroughEntries(
+            for: account.id, sort: .alphabetical, in: context
+        )
+        #expect(entries.count == 1)
+        #expect(entries[0].name == "Water bill")
+        #expect(entries[0].answer == nil)
+        #expect(try context.fetch(FetchDescriptor<WorkingAccountRecord>()).count == 1)
+    }
+
+    @MainActor
     @Test("Beginning creates one entry per eligible commitment; resuming is idempotent")
     func beginAndResumeAreIdempotent() throws {
         let container = try makeContainer()
@@ -91,6 +117,49 @@ struct MonthlyAccountStoreTests {
 
         let overview = try MonthlyAccountStore.overview(for: period, in: context)
         #expect(overview.availability == .inProgress)
+    }
+
+    @MainActor
+    @Test("AC-021b AC-048: monthly walkthrough applies category grouping and selected sort preference")
+    func walkthroughAppliesGroupingAndSortPreferences() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        _ = try category(container)
+        let categories = try context.fetch(FetchDescriptor<CategoryRecord>())
+        let household = try #require(categories.first { $0.canonicalKey == "household" })
+        let car = try #require(categories.first { $0.canonicalKey == "car" })
+
+        let laterHousehold = try onceOff(container, name: "Later household", due: "2027-01-20")
+        laterHousehold.categoryID = household.id
+        let earlierCar = try onceOff(container, name: "Earlier car", due: "2027-01-10")
+        earlierCar.categoryID = car.id
+        let earliestHousehold = try onceOff(container, name: "Earliest household", due: "2027-01-05")
+        earliestHousehold.categoryID = household.id
+
+        let account = try #require(try MonthlyAccountStore.begin(period: january2027(), in: context))
+        let initialEntries = try MonthlyAccountStore.walkthroughEntries(
+            for: account.id, sort: .dueDate, groupingEnabled: true, in: context
+        )
+        let carEntry = try #require(initialEntries.first { $0.commitmentID == earlierCar.id })
+        try MonthlyAccountStore.recordAnswer(
+            entryID: carEntry.id, answer: .kept, note: "Insured", in: context
+        )
+
+        let grouped = try MonthlyAccountStore.walkthroughEntries(
+            for: account.id, sort: .dueDate, groupingEnabled: true, in: context
+        )
+        #expect(grouped.map(\.categoryName) == ["Household", "Household", "Car"])
+        #expect(grouped.map(\.name) == ["Earliest household", "Later household", "Earlier car"])
+
+        let ungrouped = try MonthlyAccountStore.walkthroughEntries(
+            for: account.id, sort: .dueDate, groupingEnabled: false, in: context
+        )
+        #expect(ungrouped.map(\.name) == ["Earliest household", "Earlier car", "Later household"])
+        #expect(Set(ungrouped.map(\.commitmentID)) == Set(grouped.map(\.commitmentID)))
+        #expect(grouped.first { $0.commitmentID == earlierCar.id }?.answer == .kept)
+        #expect(grouped.first { $0.commitmentID == earlierCar.id }?.note == "Insured")
+        #expect(ungrouped.first { $0.commitmentID == earlierCar.id }?.answer == .kept)
+        #expect(ungrouped.first { $0.commitmentID == earlierCar.id }?.note == "Insured")
     }
 
     @MainActor

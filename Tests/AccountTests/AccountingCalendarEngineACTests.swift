@@ -102,7 +102,7 @@ struct AccountingCalendarEngineACTests {
                 after: commonFebruary, accountingDay: day
             )
             #expect(commonMarch.startDate.iso8601 == "2027-03-\(dayText)")
-            #expect(commonMarch.endDate.iso8601 == "2027-04-\(previousBoundaryDayText)")
+            #expect(commonMarch.endDate.iso8601 == "2027-04-\(previousAprilBoundaryDayText)")
 
             let leapJanuary = try AccountingCalendarEngine.period(
                 containing: try date("2028-01-31"), accountingDay: day
@@ -120,7 +120,7 @@ struct AccountingCalendarEngineACTests {
                 after: leapFebruary, accountingDay: day
             )
             #expect(leapMarch.startDate.iso8601 == "2028-03-\(dayText)")
-            #expect(leapMarch.endDate.iso8601 == "2028-04-\(previousBoundaryDayText)")
+            #expect(leapMarch.endDate.iso8601 == "2028-04-\(previousAprilBoundaryDayText)")
         }
     }
 

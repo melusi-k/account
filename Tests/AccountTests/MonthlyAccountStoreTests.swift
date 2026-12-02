@@ -575,7 +575,8 @@ struct MonthlyAccountStoreTests {
         ])
         #expect(overviews.allSatisfy { $0.availability == .available })
 
-        let january = try #require(overviews.first { $0.period.startDate == (try? date("2027-01-01")) })
+        let januaryStart = try date("2027-01-01")
+        let january = try #require(overviews.first { $0.period.startDate == januaryStart })
         let account = try #require(try MonthlyAccountStore.begin(period: january.period, in: context))
         let entries = try MonthlyAccountStore.walkthroughEntries(
             for: account.id,

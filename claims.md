@@ -116,6 +116,11 @@ Do not use "Verified" to mean merely merged, approved, built, or tested. State t
 
 ## 7. Agent operating contract
 
+### Acceptance-scope changes
+
+When implementation, testing or user evidence reveals a potential acceptance gap, agents must follow [docs/ACCEPTANCE-DISCOVERY.md](docs/ACCEPTANCE-DISCOVERY.md). Preserve the original approved baseline; classify the finding as clarification, missing acceptance coverage, defect/regression or product enhancement; link existing criteria before proposing a new one; and keep unapproved candidates visibly proposed. Agents must not add, remove, renumber or materially change normative acceptance scope without an explicit product-owner decision. A green check, implementation convenience or agent recommendation is not scope approval. When scope is approved, update the current matrix, evidence tracker and relevant PRD/backlog references while retaining the original-baseline reporting view.
+
+
 Every agent working in this repository must:
 
 - Read `AGENTS.md`, this file, and the relevant product/technical source of truth before making material changes.

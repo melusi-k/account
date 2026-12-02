@@ -4,7 +4,10 @@
 **Source of truth:** [PRD-001](./PRD-001-commitments-and-monthly-account.md), including owner decisions 1–104.
 **Purpose:** Turn agreed product behaviour into observable pass/fail scenarios before implementation. This document does not authorise implementation or constitute Phase 1 sign-off.
 
-## How to use this matrix
+## Baseline preservation and future discovery
+
+This document records the original approved Phase 1 baseline of 62 scenarios (Baseline v1.0). Do not silently rewrite, delete, renumber or repurpose those scenario IDs. New acceptance discoveries are handled through the [Acceptance Discovery and Baseline Evolution policy](../ACCEPTANCE-DISCOVERY.md): candidates are classified, assessed for stage/scope, explicitly approved by the product owner, assigned stable additive IDs beginning at AC-062, and recorded in a dated change log. The current approved matrix may grow, but the original 62 remain separately reportable. A proposal or enhancement is not an approved acceptance requirement until explicitly approved.
+
 
 - The scenarios in this matrix are approved as the Phase 1 acceptance baseline, except where a row or the open-question register explicitly identifies a conditional requirement or unresolved dependency.
 - Normative statements describe expected product behaviour; they are not evidence that the behaviour has been implemented or technically validated. A criterion remains unverified until its mapped test and evidence are recorded.
@@ -12,6 +15,8 @@
 - Every persisted historical record must be checked after relaunch, not merely while the current screen remains open.
 - Record the eventual automated test, manual test, supported OS/device and evidence link against each scenario during implementation planning.
 - Where a scenario depends on an Apple platform capability, mark it **platform validation required** until proven on the actual minimum supported OS versions and devices.
+
+## How to use this matrix
 
 ## A. Onboarding, setup and permissions
 

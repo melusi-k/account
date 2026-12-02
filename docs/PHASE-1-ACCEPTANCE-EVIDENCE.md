@@ -5,7 +5,10 @@
 **Current stage:** Stage 1 — [Issue #16](https://github.com/melusi-k/account/issues/16).  
 **Last reconciled:** 1 December 2026.
 
-## Evidence rules
+## Baseline evolution
+
+The original 62 approved scenarios are Baseline v1.0 and remain the immutable historical reference. New discoveries are governed by [Acceptance Discovery and Baseline Evolution](./ACCEPTANCE-DISCOVERY.md). Proposed items are not approved scope and do not count as acceptance scenarios. Approved additions receive the next stable ID (currently AC-062 onward), require an explicit owner decision, and are reflected in both the current matrix and this tracker. Report progress separately against the original 62 and the current cumulative approved scope.
+
 
 This tracker records evidence; it does not change the acceptance baseline.
 
@@ -17,6 +20,8 @@ This tracker records evidence; it does not change the acceptance baseline.
 - Platform-dependent scenarios must record exact device, OS version, configuration and test date. Persistence scenarios must include relaunch/interruption evidence.
 - Where one criterion has multiple paths, record each path separately in the evidence notes or linked test report; do not hide a failing path behind an overall pass.
 - AC-021 is represented by the two approved scenario rows AC-021a and AC-021b. The parent AC-021 is not counted as a separate scenario.
+
+## Evidence rules
 
 ## Status summary
 

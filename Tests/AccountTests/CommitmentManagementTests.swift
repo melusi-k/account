@@ -475,4 +475,26 @@ struct CommitmentManagementTests {
         #expect(updated.activationDateISO == nil)
         #expect(try context.fetch(FetchDescriptor<CommitmentPauseIntervalRecord>()).isEmpty)
     }
+
+    @MainActor
+    @Test("AC-006 a once-off due date in the current open period is accepted and eligible")
+    func dueDateInCurrentOpenPeriodIsAccepted() throws {
+        let container = try makeContainer()
+        let category = try seededCategory(container)
+        let context = container.mainContext
+
+        let record = try CommitmentManagement.createCommitment(
+            onceOffDraft(name: "December rates", categoryID: category.id, due: "2026-12-15"),
+            accountingDay: 1,
+            in: context
+        )
+        #expect(record.dueDateISO == "2026-12-15")
+        #expect(record.effectiveEndDateISO == nil)
+
+        let period = try AccountingPeriod(startDate: date("2026-12-01"), endDate: date("2026-12-31"))
+        let account = try #require(try MonthlyAccountStore.begin(period: period, in: context))
+        let entries = try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context)
+        #expect(entries.map(\.commitmentID) == [record.id])
+    }
+
 }

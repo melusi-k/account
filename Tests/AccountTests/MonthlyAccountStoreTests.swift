@@ -75,6 +75,32 @@ struct MonthlyAccountStoreTests {
     }
 
     @MainActor
+    @MainActor
+    @Test("AC-020: eligibility arriving after an empty period makes accounting available without creating an empty account")
+    func lateEligibilityMakesEmptyPeriodAvailable() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let period = try january2027()
+
+        #expect(try MonthlyAccountStore.overview(for: period, in: context).availability == .empty)
+        #expect(try MonthlyAccountStore.begin(period: period, in: context) == nil)
+        #expect(try context.fetch(FetchDescriptor<WorkingAccountRecord>()).isEmpty)
+
+        _ = try onceOff(container, name: "Water bill", due: "2027-01-25")
+
+        let newlyAvailable = try MonthlyAccountStore.overview(for: period, in: context)
+        #expect(newlyAvailable.availability == .available)
+
+        let account = try #require(try MonthlyAccountStore.begin(period: period, in: context))
+        let entries = try MonthlyAccountStore.walkthroughEntries(
+            for: account.id, sort: .alphabetical, in: context
+        )
+        #expect(entries.count == 1)
+        #expect(entries[0].name == "Water bill")
+        #expect(entries[0].answer == nil)
+        #expect(try context.fetch(FetchDescriptor<WorkingAccountRecord>()).count == 1)
+    }
+
     @Test("Beginning creates one entry per eligible commitment; resuming is idempotent")
     func beginAndResumeAreIdempotent() throws {
         let container = try makeContainer()

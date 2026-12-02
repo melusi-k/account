@@ -133,7 +133,7 @@ enum MonthlyAccountStore {
     static func walkthroughEntries(
         for accountID: UUID,
         sort: CommitmentSortPreference,
-        groupingEnabled: Bool = true,
+        groupingEnabled: Bool = false,
         in context: ModelContext
     ) throws -> [WalkthroughEntry] {
         let id = accountID

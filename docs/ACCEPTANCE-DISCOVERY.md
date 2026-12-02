@@ -1,8 +1,8 @@
 # Acceptance Discovery and Baseline Evolution
 
-**Status:** Owner-directed policy; repository adoption pending PR review and merge.  
-**Applies to:** Phase 1 acceptance baseline and later product stages.  
-**Current approved baseline:** 62 scenarios, approved 30 November 2026.  
+**Status:** Owner-directed policy; repository adoption pending PR review and merge.
+**Applies to:** Phase 1 acceptance baseline and later product stages.
+**Current approved baseline:** 62 scenarios, approved 30 November 2026.
 **Product principle:** Accountability without judgement.
 
 ## 1. Purpose

@@ -78,6 +78,67 @@ struct AccountingCalendarEngineACTests {
         #expect(nextAfterYearEnd.endDate.iso8601 == "2027-01-31")
     }
 
+    @Test("AC-018 accounting days 29, 30 and 31 remain continuous across common and leap February")
+    func monthEndAccountingDaysRemainContinuous() throws {
+        for day in [29, 30, 31] {
+            let dayText = String(format: "%02d", day)
+            let previousMarchDayText = String(format: "%02d", day - 1)
+            let previousBoundaryDayText = String(format: "%02d", day - 1)
+            let previousAprilBoundaryDayText = String(format: "%02d", min(day, 30) - 1)
+
+            let commonJanuary = try AccountingCalendarEngine.period(
+                containing: try date("2027-01-31"), accountingDay: day
+            )
+            #expect(commonJanuary.startDate.iso8601 == "2027-01-\(dayText)")
+            #expect(commonJanuary.endDate.iso8601 == "2027-02-27")
+
+            let commonFebruary = try AccountingCalendarEngine.nextPeriod(
+                after: commonJanuary, accountingDay: day
+            )
+            #expect(commonFebruary.startDate.iso8601 == "2027-02-28")
+            #expect(commonFebruary.endDate.iso8601 == "2027-03-\(previousBoundaryDayText)")
+
+            let commonMarch = try AccountingCalendarEngine.nextPeriod(
+                after: commonFebruary, accountingDay: day
+            )
+            #expect(commonMarch.startDate.iso8601 == "2027-03-\(dayText)")
+            #expect(commonMarch.endDate.iso8601 == "2027-04-\(previousAprilBoundaryDayText)")
+
+            let leapJanuary = try AccountingCalendarEngine.period(
+                containing: try date("2028-01-31"), accountingDay: day
+            )
+            #expect(leapJanuary.startDate.iso8601 == "2028-01-\(dayText)")
+            #expect(leapJanuary.endDate.iso8601 == "2028-02-28")
+
+            let leapFebruary = try AccountingCalendarEngine.nextPeriod(
+                after: leapJanuary, accountingDay: day
+            )
+            #expect(leapFebruary.startDate.iso8601 == "2028-02-29")
+            #expect(leapFebruary.endDate.iso8601 == "2028-03-\(previousBoundaryDayText)")
+
+            let leapMarch = try AccountingCalendarEngine.nextPeriod(
+                after: leapFebruary, accountingDay: day
+            )
+            #expect(leapMarch.startDate.iso8601 == "2028-03-\(dayText)")
+            #expect(leapMarch.endDate.iso8601 == "2028-04-\(previousAprilBoundaryDayText)")
+        }
+    }
+
+    @Test("AC-019 changing accounting day preserves the open period and creates one continuous bridge")
+    func accountingDayChangeCreatesContinuousBridge() throws {
+        let openPeriod = try period("2027-01-25", "2027-02-24")
+
+        let bridge = try AccountingCalendarEngine.nextPeriod(after: openPeriod, accountingDay: 10)
+        #expect(openPeriod.startDate.iso8601 == "2027-01-25")
+        #expect(openPeriod.endDate.iso8601 == "2027-02-24")
+        #expect(bridge.startDate.iso8601 == "2027-02-25")
+        #expect(bridge.endDate.iso8601 == "2027-03-09")
+
+        let firstRegularPeriod = try AccountingCalendarEngine.nextPeriod(after: bridge, accountingDay: 10)
+        #expect(firstRegularPeriod.startDate.iso8601 == "2027-03-10")
+        #expect(firstRegularPeriod.endDate.iso8601 == "2027-04-09")
+    }
+
     // MARK: Range limits throw instead of trapping
 
     @Test("Dates outside years 1 to 9999 throw instead of trapping")
@@ -238,6 +299,93 @@ struct AccountingCalendarEngineACTests {
         )
         let february = try period("2027-02-01", "2027-02-28")
         #expect(try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: schedule, in: february).isEmpty)
+    }
+
+    // MARK: AC-013, AC-014 and AC-016 — batched recurrence boundary coverage
+
+    @Test("AC-013 monthly anchors clamp independently; yearly leap-day anchor restores in leap years")
+    func monthEndAndLeapDayAnchorsDoNotDrift() throws {
+        let expected: [(String, RecurrenceFrequency, String, [String])] = [
+            ("2027-01-29", .monthly, "2027-04-30", ["2027-01-29", "2027-02-28", "2027-03-29", "2027-04-29"]),
+            ("2027-01-30", .monthly, "2027-04-30", ["2027-01-30", "2027-02-28", "2027-03-30", "2027-04-30"]),
+            ("2027-01-31", .monthly, "2027-05-31", ["2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30", "2027-05-31"]),
+            ("2028-02-29", .yearly, "2032-12-31", ["2028-02-29", "2029-02-28", "2030-02-28", "2031-02-28", "2032-02-29"])
+        ]
+
+        for (anchor, frequency, endDate, expectedDates) in expected {
+            let actual = try CommitmentEligibilityEngine.eligibleOccurrenceDates(
+                for: recurring(anchor: anchor, frequency: frequency),
+                in: try period("2027-01-01", endDate)
+            )
+            #expect(actual.map(\.iso8601) == expectedDates)
+        }
+    }
+
+    @Test("AC-014 pause start is inclusive and resume date is active again")
+    func pauseBoundariesAreInclusiveThenExclusive() throws {
+        let schedule = CommitmentSchedule(
+            kind: .recurring(
+                anchorDate: try date("2027-01-05"),
+                frequency: .weekly,
+                interval: 1,
+                activationDate: try date("2027-01-01")
+            ),
+            pauses: [try PauseIntervalValue(
+                startDate: date("2027-01-12"),
+                endDate: date("2027-01-26")
+            )]
+        )
+        let actual = try CommitmentEligibilityEngine.eligibleOccurrenceDates(
+            for: schedule,
+            in: try period("2027-01-01", "2027-02-28")
+        )
+        #expect(actual.map(\.iso8601) == ["2027-01-05", "2027-01-26", "2027-02-02", "2027-02-09", "2027-02-16", "2027-02-23"])
+    }
+
+    @Test("AC-016 a prior eligible occurrence survives pause and end changes within the period")
+    func earlierOccurrencesSurvivePauseAndEndChanges() throws {
+        let accountPeriod = try period("2027-01-01", "2027-01-31")
+        let paused = CommitmentSchedule(
+            kind: .recurring(
+                anchorDate: try date("2027-01-05"),
+                frequency: .weekly,
+                interval: 1,
+                activationDate: try date("2027-01-01")
+            ),
+            pauses: [try PauseIntervalValue(
+                startDate: date("2027-01-12"),
+                endDate: date("2027-01-26")
+            )]
+        )
+        let ended = CommitmentSchedule(
+            kind: .recurring(
+                anchorDate: try date("2027-01-05"),
+                frequency: .weekly,
+                interval: 1,
+                activationDate: try date("2027-01-01")
+            ),
+            effectiveEndDate: try date("2027-01-20")
+        )
+
+        let pausedDates = try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: paused, in: accountPeriod)
+        let endedDates = try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: ended, in: accountPeriod)
+        #expect(pausedDates.map(\.iso8601) == ["2027-01-05", "2027-01-26"])
+        #expect(endedDates.map(\.iso8601) == ["2027-01-05", "2027-01-12", "2027-01-19"])
+    }
+
+
+    @Test("AC-007 activation date gates an earlier recurrence anchor without shifting its cadence")
+    func activationDateGatesAnchoredOccurrences() throws {
+        let schedule = try recurring(
+            anchor: "2027-01-05",
+            frequency: .weekly,
+            activation: "2027-01-12"
+        )
+        let actual = try CommitmentEligibilityEngine.eligibleOccurrenceDates(
+            for: schedule,
+            in: try period("2027-01-01", "2027-01-31")
+        )
+        #expect(actual.map(\.iso8601) == ["2027-01-12", "2027-01-19", "2027-01-26"])
     }
 
     @Test("AC-015 overlapping pauses normalize once and eligibility resumes on the exclusive end date")

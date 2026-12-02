@@ -1,8 +1,8 @@
 # Phase 1 — Acceptance Evidence Tracker
 
-**Baseline:** 62 approved scenarios from [Phase 1 Acceptance Criteria](./PRDS/PHASE-1-ACCEPTANCE-CRITERIA.md), owner-delegated approval dated 30 November 2026.  
-**Delivery owner:** Product owner (Melusi).  
-**Current stage:** Stage 1 — [Issue #16](https://github.com/melusi-k/account/issues/16).  
+**Baseline:** 62 approved scenarios from [Phase 1 Acceptance Criteria](./PRDS/PHASE-1-ACCEPTANCE-CRITERIA.md), owner-delegated approval dated 30 November 2026.
+**Delivery owner:** Product owner (Melusi).
+**Current stage:** Stage 1 — [Issue #16](https://github.com/melusi-k/account/issues/16).
 **Last reconciled:** 2 December 2026.
 
 ## Baseline evolution

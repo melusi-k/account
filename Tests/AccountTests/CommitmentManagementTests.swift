@@ -483,11 +483,15 @@ struct CommitmentManagementTests {
         let category = try seededCategory(container)
         let context = container.mainContext
 
+        let formatter = ISO8601DateFormatter()
+        let createdAt = try #require(formatter.date(from: "2026-12-20T12:00:00Z"))
         let record = try CommitmentManagement.createCommitment(
             onceOffDraft(name: "December rates", categoryID: category.id, due: "2026-12-15"),
             accountingDay: 1,
-            in: context
+            in: context,
+            now: createdAt
         )
+        #expect(record.createdAt == createdAt)
         #expect(record.dueDateISO == "2026-12-15")
         #expect(record.effectiveEndDateISO == nil)
 

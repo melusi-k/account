@@ -550,9 +550,50 @@ struct AccountHistoryStoreTests {
         #expect(try AccountHistoryStore.completedVersions(
             lineageKey: snapshot.periodLineageKey, in: resumedSession
         ).map(\.id) == [snapshot.id])
+
+        // Finish the resumed amendment in the recreated context. This closes the
+        // AC-025 lifecycle: resume, preserve the saved answer/note, and commit V2.
+        let completionTime = Date(timeIntervalSince1970: 1_800_300_000)
+        let snapshotV2 = try AccountHistoryStore.complete(
+            accountID: resumed.id, in: resumedSession, now: completionTime
+        )
+        #expect(snapshotV2.versionNumber == 2)
+        #expect(snapshotV2.parentSnapshotID == snapshot.id)
+        #expect(snapshotV2.completedAt == completionTime)
+
+        let versions = try AccountHistoryStore.completedVersions(
+            lineageKey: snapshot.periodLineageKey, in: resumedSession
+        )
+        #expect(versions.map(\.versionNumber) == [2, 1])
+        let originalEntries = try AccountHistoryStore.snapshotEntries(
+            snapshotID: snapshot.id, in: resumedSession
+        )
+        #expect(originalEntries.first { $0.commitmentName == "Zebra" }?.answerRawValue == "notKept")
+        let amendedEntries = try AccountHistoryStore.snapshotEntries(
+            snapshotID: snapshotV2.id, in: resumedSession
+        )
+        #expect(amendedEntries.first { $0.commitmentName == "Zebra" }?.answerRawValue == "partlyKept")
+        #expect(amendedEntries.first { $0.commitmentName == "Zebra" }?.note == "Saved before leaving")
+
+        let events = try AccountHistoryStore.amendmentEvents(
+            lineageKey: snapshot.periodLineageKey, in: resumedSession
+        )
+        #expect(events.count == 1)
+        let event = try #require(events.first)
+        #expect(event.fromSnapshotID == snapshot.id)
+        #expect(event.toSnapshotID == snapshotV2.id)
+        let changes = try AccountHistoryEngine.decodeFieldChanges(event.fieldChangesJSON)
+        #expect(changes.contains { $0.fieldLabel == "Answer" && $0.before == "Not kept" && $0.after == "Partly kept" })
+        #expect(changes.contains { $0.fieldLabel == "Note" && $0.before == nil && $0.after == "Saved before leaving" })
+
+        let completedOverview = try #require(AccountHistoryStore.pastAccountOverviews(in: resumedSession).first)
+        #expect(completedOverview.latestSnapshotID == snapshotV2.id)
+        #expect(completedOverview.latestVersionNumber == 2)
+        #expect(completedOverview.amendmentInProgressAccountID == nil)
     }
 
     @MainActor
+    @Test("AC-026:    @MainActor
     @Test("AC-026: completion retry from a fresh context returns the committed snapshot without duplication")
     func completionRetryAfterContextRecreationIsIdempotent() throws {
         let container = try makeContainer()

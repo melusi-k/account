@@ -212,4 +212,3 @@ struct CommitmentListQueryTests {
         #expect(grouped[1].items.map(\.name) == ["Car wash", "Car insurance"])
     }
 }
-

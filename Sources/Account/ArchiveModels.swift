@@ -1,0 +1,312 @@
+import Foundation
+
+/// BL-09a archive payload, format version 1 (AC-036 and AC-037 depend on it). One DTO per
+/// stored record type, mirroring every stored property so a restore is faithful. Dates are
+/// seconds since the 2001 reference date as numbers so they round-trip exactly. Exchange-rate snapshots travel
+/// inside `conversionEvidenceJSON` on the completed entries.
+struct ArchiveCategory: Codable, Hashable, Sendable {
+    var id: UUID
+    var kindRawValue: String
+    var canonicalKey: String?
+    var name: String
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(_ record: CategoryRecord) {
+        id = record.id
+        kindRawValue = record.kindRawValue
+        canonicalKey = record.canonicalKey
+        name = record.name
+        createdAt = record.createdAt
+        updatedAt = record.updatedAt
+    }
+}
+
+struct ArchiveCommitment: Codable, Hashable, Sendable {
+    var id: UUID
+    var name: String
+    var categoryID: UUID
+    var kindRawValue: String
+    var dueDateISO: String?
+    var activationDateISO: String?
+    var recurrenceFrequencyRawValue: String?
+    var recurrenceInterval: Int?
+    var recurrenceAnchorISO: String?
+    var recurrenceAnchorDay: Int?
+    var recurrenceAnchorMonth: Int?
+    var amountCanonical: String?
+    var currencyCode: String?
+    var note: String?
+    var createdAt: Date
+    var updatedAt: Date
+    var effectiveEndDateISO: String?
+
+    init(_ record: CommitmentRecord) {
+        id = record.id
+        name = record.name
+        categoryID = record.categoryID
+        kindRawValue = record.kindRawValue
+        dueDateISO = record.dueDateISO
+        activationDateISO = record.activationDateISO
+        recurrenceFrequencyRawValue = record.recurrenceFrequencyRawValue
+        recurrenceInterval = record.recurrenceInterval
+        recurrenceAnchorISO = record.recurrenceAnchorISO
+        recurrenceAnchorDay = record.recurrenceAnchorDay
+        recurrenceAnchorMonth = record.recurrenceAnchorMonth
+        amountCanonical = record.amountCanonical
+        currencyCode = record.currencyCode
+        note = record.note
+        createdAt = record.createdAt
+        updatedAt = record.updatedAt
+        effectiveEndDateISO = record.effectiveEndDateISO
+    }
+}
+
+struct ArchivePauseInterval: Codable, Hashable, Sendable {
+    var id: UUID
+    var commitmentID: UUID
+    var startDateISO: String
+    var endDateISO: String?
+    var createdAt: Date
+
+    init(_ record: CommitmentPauseIntervalRecord) {
+        id = record.id
+        commitmentID = record.commitmentID
+        startDateISO = record.startDateISO
+        endDateISO = record.endDateISO
+        createdAt = record.createdAt
+    }
+}
+
+struct ArchiveWorkingAccount: Codable, Hashable, Sendable {
+    var id: UUID
+    var calendarIdentity: String
+    var periodLineageKey: String
+    var versionKey: String
+    var periodStartDateISO: String
+    var periodEndDateISO: String
+    var versionNumber: Int
+    var statusRawValue: String
+    var parentSnapshotID: UUID?
+    var startedAt: Date
+    var updatedAt: Date
+    var completedSnapshotID: UUID?
+
+    init(_ record: WorkingAccountRecord) {
+        id = record.id
+        calendarIdentity = record.calendarIdentity
+        periodLineageKey = record.periodLineageKey
+        versionKey = record.versionKey
+        periodStartDateISO = record.periodStartDateISO
+        periodEndDateISO = record.periodEndDateISO
+        versionNumber = record.versionNumber
+        statusRawValue = record.statusRawValue
+        parentSnapshotID = record.parentSnapshotID
+        startedAt = record.startedAt
+        updatedAt = record.updatedAt
+        completedSnapshotID = record.completedSnapshotID
+    }
+}
+
+struct ArchiveWorkingEntry: Codable, Hashable, Sendable {
+    var id: UUID
+    var workingAccountID: UUID
+    var commitmentID: UUID
+    var entryKey: String
+    var answerRawValue: String?
+    var note: String?
+    var lastSavedAt: Date?
+
+    init(_ record: WorkingAccountEntryRecord) {
+        id = record.id
+        workingAccountID = record.workingAccountID
+        commitmentID = record.commitmentID
+        entryKey = record.entryKey
+        answerRawValue = record.answerRawValue
+        note = record.note
+        lastSavedAt = record.lastSavedAt
+    }
+}
+
+struct ArchiveCompletedSnapshot: Codable, Hashable, Sendable {
+    var id: UUID
+    var calendarIdentity: String
+    var periodLineageKey: String
+    var versionKey: String
+    var periodStartDateISO: String
+    var periodEndDateISO: String
+    var versionNumber: Int
+    var parentSnapshotID: UUID?
+    var completedAt: Date
+    var sourceWorkingAccountID: UUID
+    var snapshotFormatVersion: Int
+    var totalSummaryCanonicalJSON: String?
+
+    init(_ record: CompletedAccountSnapshotRecord) {
+        id = record.id
+        calendarIdentity = record.calendarIdentity
+        periodLineageKey = record.periodLineageKey
+        versionKey = record.versionKey
+        periodStartDateISO = record.periodStartDateISO
+        periodEndDateISO = record.periodEndDateISO
+        versionNumber = record.versionNumber
+        parentSnapshotID = record.parentSnapshotID
+        completedAt = record.completedAt
+        sourceWorkingAccountID = record.sourceWorkingAccountID
+        snapshotFormatVersion = record.snapshotFormatVersion
+        totalSummaryCanonicalJSON = record.totalSummaryCanonicalJSON
+    }
+}
+
+struct ArchiveCompletedEntry: Codable, Hashable, Sendable {
+    var id: UUID
+    var snapshotID: UUID
+    var originalCommitmentID: UUID
+    var commitmentName: String
+    var commitmentKindRawValue: String
+    var categoryID: UUID
+    var categoryLabel: String
+    var dueDateISO: String?
+    var recurrenceFrequencyRawValue: String?
+    var recurrenceAnchorISO: String?
+    var eligibleOccurrenceDatesJSON: String
+    var amountCanonical: String?
+    var currencyCode: String?
+    var answerRawValue: String
+    var note: String?
+    var convertedAmountCanonical: String?
+    var targetCurrencyCode: String?
+    var conversionEvidenceJSON: String?
+    var sourceWasEndedAtCompletion: Bool
+    var snapshotFormatVersion: Int
+
+    init(_ record: CompletedAccountEntrySnapshotRecord) {
+        id = record.id
+        snapshotID = record.snapshotID
+        originalCommitmentID = record.originalCommitmentID
+        commitmentName = record.commitmentName
+        commitmentKindRawValue = record.commitmentKindRawValue
+        categoryID = record.categoryID
+        categoryLabel = record.categoryLabel
+        dueDateISO = record.dueDateISO
+        recurrenceFrequencyRawValue = record.recurrenceFrequencyRawValue
+        recurrenceAnchorISO = record.recurrenceAnchorISO
+        eligibleOccurrenceDatesJSON = record.eligibleOccurrenceDatesJSON
+        amountCanonical = record.amountCanonical
+        currencyCode = record.currencyCode
+        answerRawValue = record.answerRawValue
+        note = record.note
+        convertedAmountCanonical = record.convertedAmountCanonical
+        targetCurrencyCode = record.targetCurrencyCode
+        conversionEvidenceJSON = record.conversionEvidenceJSON
+        sourceWasEndedAtCompletion = record.sourceWasEndedAtCompletion
+        snapshotFormatVersion = record.snapshotFormatVersion
+    }
+}
+
+struct ArchiveAmendmentEvent: Codable, Hashable, Sendable {
+    var id: UUID
+    var periodLineageKey: String
+    var fromSnapshotID: UUID?
+    var toSnapshotID: UUID?
+    var workingAccountID: UUID
+    var occurredAt: Date
+    var fieldChangesJSON: String
+
+    init(_ record: AmendmentEventRecord) {
+        id = record.id
+        periodLineageKey = record.periodLineageKey
+        fromSnapshotID = record.fromSnapshotID
+        toSnapshotID = record.toSnapshotID
+        workingAccountID = record.workingAccountID
+        occurredAt = record.occurredAt
+        fieldChangesJSON = record.fieldChangesJSON
+    }
+}
+
+/// User preferences carried in an archive (Decision 31: settings and currency preferences).
+/// App lock, first-launch state and test hooks are deliberately not included: they are
+/// device state, and a restore must never switch a lock on or off on another device.
+struct ArchiveSettings: Codable, Hashable, Sendable {
+    var accountingDay: Int?
+    var primaryCurrencyCode: String?
+    var monthEndReminderEnabled: Bool?
+    var monthEndReminderTime: String?
+    var midMonthNudgeEnabled: Bool?
+    var listGroupingEnabled: Bool?
+    var listSortPreference: String?
+
+    init(
+        accountingDay: Int? = nil,
+        primaryCurrencyCode: String? = nil,
+        monthEndReminderEnabled: Bool? = nil,
+        monthEndReminderTime: String? = nil,
+        midMonthNudgeEnabled: Bool? = nil,
+        listGroupingEnabled: Bool? = nil,
+        listSortPreference: String? = nil
+    ) {
+        self.accountingDay = accountingDay
+        self.primaryCurrencyCode = primaryCurrencyCode
+        self.monthEndReminderEnabled = monthEndReminderEnabled
+        self.monthEndReminderTime = monthEndReminderTime
+        self.midMonthNudgeEnabled = midMonthNudgeEnabled
+        self.listGroupingEnabled = listGroupingEnabled
+        self.listSortPreference = listSortPreference
+    }
+
+    /// Reads only values that are actually stored; an unset preference stays nil.
+    static func capture(from defaults: UserDefaults) -> ArchiveSettings {
+        func int(_ key: String) -> Int? { defaults.object(forKey: key) == nil ? nil : defaults.integer(forKey: key) }
+        func bool(_ key: String) -> Bool? { defaults.object(forKey: key) == nil ? nil : defaults.bool(forKey: key) }
+        return ArchiveSettings(
+            accountingDay: int(FirstLaunchSetup.accountingDayKey),
+            primaryCurrencyCode: defaults.string(forKey: FirstLaunchSetup.primaryCurrencyCodeKey),
+            monthEndReminderEnabled: bool(ReminderPreferences.monthEndEnabledKey),
+            monthEndReminderTime: defaults.string(forKey: ReminderPreferences.monthEndTimeKey),
+            midMonthNudgeEnabled: bool(ReminderPreferences.midMonthNudgeEnabledKey),
+            listGroupingEnabled: bool("listGroupingEnabled"),
+            listSortPreference: defaults.string(forKey: "listSortPreference")
+        )
+    }
+}
+
+/// Everything in an archive. `counts` lets a restore preview show sizes without walking
+/// each list.
+struct ArchivePayload: Codable, Hashable, Sendable {
+    var createdAt: Date
+    var appVersion: String?
+    var schemaVersion: String
+    var settings: ArchiveSettings
+    var categories: [ArchiveCategory]
+    var commitments: [ArchiveCommitment]
+    var pauseIntervals: [ArchivePauseInterval]
+    var workingAccounts: [ArchiveWorkingAccount]
+    var workingEntries: [ArchiveWorkingEntry]
+    var completedSnapshots: [ArchiveCompletedSnapshot]
+    var completedEntries: [ArchiveCompletedEntry]
+    var amendmentEvents: [ArchiveAmendmentEvent]
+
+    var counts: ArchiveCounts {
+        ArchiveCounts(
+            categories: categories.count,
+            commitments: commitments.count,
+            pauseIntervals: pauseIntervals.count,
+            workingAccounts: workingAccounts.count,
+            workingEntries: workingEntries.count,
+            completedSnapshots: completedSnapshots.count,
+            completedEntries: completedEntries.count,
+            amendmentEvents: amendmentEvents.count
+        )
+    }
+}
+
+struct ArchiveCounts: Hashable, Sendable {
+    var categories: Int
+    var commitments: Int
+    var pauseIntervals: Int
+    var workingAccounts: Int
+    var workingEntries: Int
+    var completedSnapshots: Int
+    var completedEntries: Int
+    var amendmentEvents: Int
+}

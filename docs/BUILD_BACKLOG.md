@@ -1,8 +1,8 @@
 # account — Phase 1 Build Backlog
 
-**Status:** Active delivery backlog and evidence record — reconciled 1 December 2026
+**Status:** Active delivery backlog and evidence record — reconciled 3 December 2026
 **Requirements baseline:** PRD-001 and the owner-approved 62-scenario Phase 1 acceptance matrix; criterion-level results are recorded in [docs/PHASE-1-ACCEPTANCE-EVIDENCE.md](./PHASE-1-ACCEPTANCE-EVIDENCE.md)
-**Active delivery:** PR #5 merged to main; feature work is present in BL-02–BL-05. PR #21 is open for history transaction-context isolation.
+**Active delivery:** Stage 1 remains the active delivery focus (issue #16). The core calendar, commitment, monthly-account and history work is present; PRs #21, #22 and #24–#30 have been merged. Latest main `7db49737aff18fe8cd82c5ffe40a16f469b9fa74` passed build-and-test, Thread Sanitizer, review-rules and unsigned IPA packaging in [run 46980756820](https://github.com/melusi-k/account/actions/runs/46980756820). The unsigned Sideloadly IPA artifact is available from that run. The manually dispatched milestone-release workflow was added in PR #32; no versioned GitHub Release has yet been published.
 **Implementation status:** The iOS foundation, calendar/eligibility, commitment management, monthly account and history/amendment code are present, with focused tests. This is not proof that every acceptance scenario passes. Code presence is not retrospective authorisation for unapproved scope. Exact-head CI, criterion-level mapping, interruption/relaunch coverage and real-device acceptance remain separate evidence gates. No Phase 1 sign-off or release approval is implied.
 
 ## 1. Delivery objective

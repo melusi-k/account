@@ -121,7 +121,7 @@ Deliver a local-first iPhone app that lets one person record once-off and recurr
 - Implement neutral app-switcher presentation, optional app lock and timeout, authentication fallback and privacy states.
 - Validate data protection and locked/reboot-before-first-unlock behaviour; fail closed where a surface cannot establish the required protection.
 - Gate: exact supported OS/device behaviour and WidgetKit Data Protection entitlement validation.
-- Acceptance mapping: AC-044–AC-046, AC-054–AC-057; CR-12.
+- Acceptance mapping: AC-041, AC-046, AC-056; CR-12.
 
 **BL-11 — Home-screen widgets**
 - Implement current-period eligible commitment presentation without amounts or notes.
@@ -218,7 +218,7 @@ These gates affect their respective work packages. They do not block BL-00 throu
 | BL-07 Accessibility and interaction quality | Audit and UI journeys done (Stage 3, PR #47; see `docs/ACCESSIBILITY-AUDIT-STAGE-3.md`) — static audit clean, three UI journeys in CI. AC-043 partial; AC-044/AC-045 not run; full VoiceOver, Dynamic Type, appearance and multi-OS checks deferred to the device pass. |
 | BL-08 Currency conversion | Conditional / gated; AC-027–AC-031 not implemented or verified. |
 | BL-09 Export, backup and archive restore | Conditional / gated; AC-004 and AC-032–AC-037 not implemented or verified. |
-| BL-10 Privacy and app lock | Conditional / gated; AC-041 and AC-044–AC-046 / AC-056 not implemented or verified. |
+| BL-10 Privacy and app lock | Implemented (PR #51). AC-046 automated-passed; AC-041 and AC-056 partial. Device behaviour, data protection and entitlement validation deferred to the device pass. |
 | BL-11 Widgets | Conditional / gated; AC-038, AC-052 and AC-060 not implemented or verified. |
 | BL-12 Live Activities | Conditional / gated; AC-040 and AC-054–AC-055 not implemented or verified. |
 | BL-13 Apple Watch companion | Conditional / gated; AC-039, AC-042, AC-053 and AC-057–AC-060 not implemented or verified. |

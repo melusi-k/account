@@ -15,6 +15,9 @@ struct MonthlyAccountPeriodOverview: Equatable, Sendable {
     let workingAccountID: UUID?
     let answeredCount: Int
     let entryCount: Int
+    /// The latest completed version for this period's lineage, when one exists, so the
+    /// Account tab can open the completed account directly (Stage 2 Account journey).
+    let latestCompletedSnapshotID: UUID? = nil
 }
 
 /// SwiftData-facing monthly-account operations. All writes go through
@@ -86,13 +89,15 @@ enum MonthlyAccountStore {
             availability = .available
         }
 
+        let latestCompleted = snapshots.max { $0.versionNumber < $1.versionNumber }
         return MonthlyAccountPeriodOverview(
             period: period,
             label: MonthlyAccountEngine.periodLabel(period),
             availability: availability,
             workingAccountID: inProgress?.id,
             answeredCount: answeredCount,
-            entryCount: entryCount
+            entryCount: entryCount,
+            latestCompletedSnapshotID: latestCompleted?.id
         )
     }
 

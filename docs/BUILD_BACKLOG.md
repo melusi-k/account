@@ -140,7 +140,7 @@ Deliver a local-first iPhone app that lets one person record once-off and recurr
 - View-only current-period commitment names/status and account progress; never show amounts or notes.
 - Implement cached/stale-state labels, refresh requests and privacy-sensitive redaction.
 - Gate: supported paired-device matrix, Watch connectivity, refresh budget and actual privacy behaviour.
-- Acceptance mapping: AC-041–AC-043, AC-053, AC-057–AC-060.
+- Acceptance mapping: AC-042–AC-043, AC-053, AC-057–AC-060 (AC-041 is BL-10 privacy).
 
 ## 4. First end-to-end milestone
 

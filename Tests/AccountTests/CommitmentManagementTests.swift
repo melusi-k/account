@@ -775,13 +775,13 @@ struct CommitmentManagementTests {
             in: context,
             now: now
         )
-        let december = try #require(try MonthlyAccountStore.begin(
-            period: AccountingPeriod(startDate: date("2026-12-01"), endDate: date("2026-12-31")),
-            in: context
-        ))
+        // The current period has no eligible commitments, so beginning it creates
+        // nothing (AC-020): neither the earlier-period nor the future commitment leaks in.
         #expect(
-            try MonthlyAccountStore.walkthroughEntries(for: december.id, sort: .alphabetical, in: context)
-                .isEmpty
+            try MonthlyAccountStore.begin(
+                period: AccountingPeriod(startDate: date("2026-12-01"), endDate: date("2026-12-31")),
+                in: context
+            ) == nil
         )
         let february = try #require(try MonthlyAccountStore.begin(
             period: AccountingPeriod(startDate: date("2027-02-01"), endDate: date("2027-02-28")),
@@ -1011,4 +1011,3 @@ struct CommitmentManagementTests {
     }
 
 }
-

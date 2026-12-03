@@ -40,6 +40,9 @@ The mapping audit has identified direct implementation/test references for 27 of
 
 ### Stage 1 scope mapping
 
+Delivery traceability: this Stage 1 evidence reconciliation is tracked by Issue #16 and covers AC-005–AC-026 (including AC-021a/b) and AC-047–AC-050.
+
+
 Stage 1 / Issue #16 is the core commitment-to-account hardening stage. Its approved core acceptance rows map to AC-005–AC-026 (with AC-021a and AC-021b counted separately) plus AC-047–AC-050: 27 scenario rows.
 
 | Stage 1 measure | Result |

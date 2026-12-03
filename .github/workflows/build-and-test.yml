@@ -11,13 +11,13 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Semantic version to publish (for example 0.2.0). Leave blank for CI-only validation."
+        description: "Full version to publish (for example 0.2.0). Leave blank to use the milestone base from project.yml plus the run number."
         required: false
         type: string
       prerelease:
         description: "Publish this milestone as a pre-release."
         required: false
-        default: false
+        default: true
         type: boolean
 
 permissions:
@@ -165,6 +165,9 @@ jobs:
       - thread-sanitizer
     runs-on: macos-latest
     timeout-minutes: 45
+    outputs:
+      marketing_version: ${{ steps.version.outputs.marketing_version }}
+      build_number: ${{ steps.version.outputs.build_number }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -181,13 +184,37 @@ jobs:
           xcodebuild -version
           xcodebuild -showsdks
 
+      - name: Resolve build version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.release_version }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$INPUT_VERSION" ]]; then
+            FULL_VERSION="$INPUT_VERSION"
+          else
+            BASE_VERSION="$(sed -nE 's/^ *MARKETING_VERSION: *"([0-9]+\.[0-9]+)".*/\1/p' project.yml | head -1)"
+            if [[ -z "$BASE_VERSION" ]]; then
+              echo 'project.yml MARKETING_VERSION must be a milestone base like "0.1".' >&2
+              exit 1
+            fi
+            FULL_VERSION="$BASE_VERSION.$RUN_NUMBER"
+          fi
+          if [[ ! "$FULL_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Resolved version $FULL_VERSION is not canonical MAJOR.MINOR.PATCH." >&2
+            exit 1
+          fi
+          echo "marketing_version=$FULL_VERSION" >> "$GITHUB_OUTPUT"
+          echo "build_number=$RUN_NUMBER" >> "$GITHUB_OUTPUT"
+
       - name: Generate Xcode project
         run: xcodegen generate
 
       - name: Archive Release app without signing
         env:
-          MARKETING_VERSION: ${{ inputs.release_version || '0.1.0' }}
-          BUILD_NUMBER: ${{ github.run_number }}
+          MARKETING_VERSION: ${{ steps.version.outputs.marketing_version }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
         run: |
           xcodebuild archive \
             -project account.xcodeproj \
@@ -208,6 +235,8 @@ jobs:
           mkdir -p "$OUTPUT_DIR/Payload"
           ditto "$APP_PATH" "$OUTPUT_DIR/Payload/Account.app"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$OUTPUT_DIR/Payload/Account.app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$OUTPUT_DIR/Payload/Account.app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$OUTPUT_DIR/Payload/Account.app/Info.plist"
           ditto -c -k --sequesterRsrc --keepParent "$OUTPUT_DIR/Payload" "$OUTPUT_DIR/account-sideloadly-unsigned.ipa"
           unzip -t "$OUTPUT_DIR/account-sideloadly-unsigned.ipa"
 
@@ -242,7 +271,7 @@ jobs:
     name: publish-milestone-release
     needs:
       - package-sideloadly-ipa
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_version != ''
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release_version != ''))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -255,9 +284,10 @@ jobs:
           path: release-assets
 
       - name: Validate version, IPA metadata and tag uniqueness
+        id: validate
         env:
-          RELEASE_VERSION: ${{ inputs.release_version }}
-          BUILD_NUMBER: ${{ github.run_number }}
+          RELEASE_VERSION: ${{ needs.package-sideloadly-ipa.outputs.marketing_version }}
+          BUILD_NUMBER: ${{ needs.package-sideloadly-ipa.outputs.build_number }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -269,9 +299,11 @@ jobs:
 
           TAG="v$RELEASE_VERSION"
           if gh api --silent "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
-            echo "Tag $TAG already exists. Refusing to overwrite or duplicate a release." >&2
-            exit 1
+            echo "Tag $TAG already exists (for example a rerun of the same run). Skipping publish."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
 
           IPA_PATH="release-assets/account-sideloadly-unsigned.ipa"
           INSTALL_PATH="release-assets/INSTALL-SIDELOADLY.txt"
@@ -304,11 +336,12 @@ jobs:
 
           echo "Validated $TAG (build $BUILD_NUMBER) for commit $GITHUB_SHA."
 
-      - name: Publish GitHub Release and create exact-commit tag
+      - name: Publish GitHub pre-release and create exact-commit tag
+        if: steps.validate.outputs.skip != 'true'
         env:
-          RELEASE_VERSION: ${{ inputs.release_version }}
-          PRERELEASE: ${{ inputs.prerelease }}
-          BUILD_NUMBER: ${{ github.run_number }}
+          RELEASE_VERSION: ${{ needs.package-sideloadly-ipa.outputs.marketing_version }}
+          PRERELEASE: ${{ github.event_name == 'push' && 'true' || inputs.prerelease }}
+          BUILD_NUMBER: ${{ needs.package-sideloadly-ipa.outputs.build_number }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail

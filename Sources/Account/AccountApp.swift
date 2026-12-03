@@ -3,10 +3,10 @@ import SwiftUI
 
 @main
 struct AccountApp: App {
-    @State private var containerResult: Result<ModelContainer, Error>
+    @State private var opener: DataStoreOpener
 
     init() {
-        _containerResult = State(initialValue: Self.makeContainer())
+        _opener = State(initialValue: DataStoreOpener(open: Self.makeContainer))
     }
 
     private static func makeContainer() -> Result<ModelContainer, Error> {
@@ -22,13 +22,13 @@ struct AccountApp: App {
 
     var body: some Scene {
         WindowGroup {
-            switch containerResult {
+            switch opener.result {
             case .success(let container):
                 ContentView()
                     .modelContainer(container)
             case .failure(let error):
                 DataStoreRecoveryView(message: error.localizedDescription) {
-                    containerResult = Self.makeContainer()
+                    opener.retry()
                 }
             }
         }

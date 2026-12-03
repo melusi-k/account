@@ -468,4 +468,93 @@ struct PersistenceIntegrityTests {
         }
     }
 
+    @MainActor
+    @Test("AC-022 kept, not-kept and partly-kept answers, with and without notes, all survive relaunch exactly")
+    func fileStoreRelaunchPreservesEveryAnswerAndNoteCombination() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let storeURL = directory.appendingPathComponent("account.store")
+
+        let workingID = UUID()
+        let keptWithNote = UUID()
+        let keptNoNote = UUID()
+        let notKeptWithNote = UUID()
+        let notKeptNoNote = UUID()
+        let partlyKeptWithNote = UUID()
+        let partlyKeptNoNote = UUID()
+        let entryIDs = [
+            keptWithNote, keptNoNote,
+            notKeptWithNote, notKeptNoNote,
+            partlyKeptWithNote, partlyKeptNoNote
+        ]
+
+        do {
+            let container = try ModelContainer(
+                for: Schema(versionedSchema: AccountSchemaV1.self),
+                migrationPlan: AccountMigrationPlan.self,
+                configurations: ModelConfiguration(url: storeURL)
+            )
+            let context = container.mainContext
+            context.insert(WorkingAccountRecord(
+                id: workingID,
+                periodStartDateISO: "2026-10-01",
+                periodEndDateISO: "2026-10-31"
+            ))
+            for entryID in entryIDs {
+                context.insert(WorkingAccountEntryRecord(
+                    id: entryID,
+                    workingAccountID: workingID,
+                    commitmentID: UUID()
+                ))
+            }
+            try context.save()
+            try AccountPersistenceOperations.saveAnswer(
+                entryID: keptWithNote, answer: .kept, note: "Paid early", in: context
+            )
+            try AccountPersistenceOperations.saveAnswer(
+                entryID: keptNoNote, answer: .kept, note: nil, in: context
+            )
+            try AccountPersistenceOperations.saveAnswer(
+                entryID: notKeptWithNote, answer: .notKept, note: "Skipped, called them", in: context
+            )
+            try AccountPersistenceOperations.saveAnswer(
+                entryID: notKeptNoNote, answer: .notKept, note: nil, in: context
+            )
+            try AccountPersistenceOperations.saveAnswer(
+                entryID: partlyKeptWithNote, answer: .partlyKept, note: "Half the amount", in: context
+            )
+            try AccountPersistenceOperations.saveAnswer(
+                entryID: partlyKeptNoNote, answer: .partlyKept, note: nil, in: context
+            )
+            try context.save()
+        }
+
+        do {
+            let container = try ModelContainer(
+                for: Schema(versionedSchema: AccountSchemaV1.self),
+                migrationPlan: AccountMigrationPlan.self,
+                configurations: ModelConfiguration(url: storeURL)
+            )
+            let context = container.mainContext
+            let stored = try context.fetch(FetchDescriptor<WorkingAccountEntryRecord>())
+            #expect(stored.count == 6)
+            let byID = Dictionary(uniqueKeysWithValues: stored.map { ($0.id, $0) })
+
+            #expect(byID[keptWithNote]?.answerRawValue == AccountAnswer.kept.rawValue)
+            #expect(byID[keptWithNote]?.note == "Paid early")
+            #expect(byID[keptNoNote]?.answerRawValue == AccountAnswer.kept.rawValue)
+            #expect(byID[keptNoNote]?.note == nil)
+            #expect(byID[notKeptWithNote]?.answerRawValue == AccountAnswer.notKept.rawValue)
+            #expect(byID[notKeptWithNote]?.note == "Skipped, called them")
+            #expect(byID[notKeptNoNote]?.answerRawValue == AccountAnswer.notKept.rawValue)
+            #expect(byID[notKeptNoNote]?.note == nil)
+            #expect(byID[partlyKeptWithNote]?.answerRawValue == AccountAnswer.partlyKept.rawValue)
+            #expect(byID[partlyKeptWithNote]?.note == "Half the amount")
+            #expect(byID[partlyKeptNoNote]?.answerRawValue == AccountAnswer.partlyKept.rawValue)
+            #expect(byID[partlyKeptNoNote]?.note == nil)
+        }
+    }
+
 }

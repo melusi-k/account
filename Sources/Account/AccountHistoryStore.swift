@@ -21,6 +21,9 @@ struct PastAccountOverview: Equatable, Sendable, Identifiable {
     let completedAt: Date
     let amendmentInProgressAccountID: UUID?
     let amendmentInProgressVersion: Int?
+    /// The working amendment's last-saved time, shown on the Past Accounts row (BL-05
+    /// refinement 5.1).
+    let amendmentLastSavedAt: Date? = nil
 }
 
 /// Completed snapshots, version authority and amendment events (BL-05). Every write is
@@ -272,7 +275,8 @@ enum AccountHistoryStore {
                 latestVersionNumber: latest.versionNumber,
                 completedAt: latest.completedAt,
                 amendmentInProgressAccountID: amendment?.id,
-                amendmentInProgressVersion: amendment?.versionNumber
+                amendmentInProgressVersion: amendment?.versionNumber,
+                amendmentLastSavedAt: amendment?.updatedAt
             ))
         }
         return overviews.sorted { $0.periodStartDateISO > $1.periodStartDateISO }

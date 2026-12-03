@@ -14,7 +14,7 @@ struct FirstLaunchSetupView: View {
 
     let onFinished: () -> Void
 
-    private let scheduler = LiveNotificationScheduler()
+    private let scheduler = ReminderEnvironment.makeScheduler()
 
     @State private var reminderPermission: NotificationPermissionState = .notDetermined
     @State private var reminderPermissionAsked = false

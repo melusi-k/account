@@ -177,8 +177,10 @@ struct ArchiveTests {
 
     @Test func tamperedCiphertextIsRejected() throws {
         let sealed = try ArchiveEncryption.seal(Data("hello world".utf8), passphrase: "pw", withRecoveryKey: false, iterations: fast)
-        var object = try #require(try JSONSerialization.jsonObject(with: sealed.data) as? [String: Any])
-        var bytes = try #require(Data(base64Encoded: try #require(object["payload"] as? String)))
+        let parsed = try JSONSerialization.jsonObject(with: sealed.data)
+        var object = try #require(parsed as? [String: Any])
+        let payloadText = try #require(object["payload"] as? String)
+        var bytes = try #require(Data(base64Encoded: payloadText))
         bytes[bytes.count - 1] ^= 0xFF
         object["payload"] = bytes.base64EncodedString()
         let tampered = try JSONSerialization.data(withJSONObject: object)

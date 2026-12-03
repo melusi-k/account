@@ -150,7 +150,7 @@ These are the core fundamentals the review of melusi-k/Feed-Good surfaced. They 
 **Testing and CI**
 - Unit tests on Swift Testing; UI tests on XCUITest.
 - Required checks from the first PR: `build-and-test`, `thread-sanitizer` (unit tests under TSan), `review-rules` (rule ratchet). PRs run their mapped tests with a full-suite fallback; docs-only PRs skip macOS CI via the classifier.
-- Build IPA runs on every merge to main and auto-publishes a GitHub pre-release (`build-N` IPA + checksum, notes in the What to Test / How to Test format). Unsigned; sideloaded.
+- Build IPA runs on every merge to main and auto-publishes a GitHub pre-release (tag `v<milestone base>.<run number>`, for example `v0.1.452`, titled "account v<version> (build N)", with the unsigned IPA, install instructions and generated notes). Unsigned; sideloaded. Only a manual workflow run with the pre-release option off can publish a non-pre-release; no merge does.
 - No-flakes policy: a red is root-caused, never retried green and never fixed by weakening a test or raising a timeout.
 - Repo ruleset: PR required, conversation resolution on, force pushes and branch deletion blocked; the Codex review bot's threads block merge until resolved.
 

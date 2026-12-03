@@ -73,6 +73,48 @@ struct CivilDateDSTRegressionTests {
         #expect(try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: dayAfter, in: period).isEmpty)
     }
 
+    @Test("AC-012 Decision 103 the same instant reads as the local civil date of each device zone")
+    func sameInstantReadsAsLocalCivilDatePerZone() throws {
+        // 2027-03-14 22:30 UTC is already 15 March in Johannesburg (always UTC+2) and
+        // still 14 March in New York (UTC-4 once US daylight saving begins on 2027-03-14).
+        let instant = try #require(ISO8601DateFormatter().date(from: "2027-03-14T22:30:00Z"))
+        var johannesburg = Calendar(identifier: .gregorian)
+        johannesburg.timeZone = try #require(TimeZone(identifier: "Africa/Johannesburg"))
+        var newYork = Calendar(identifier: .gregorian)
+        newYork.timeZone = try #require(TimeZone(identifier: "America/New_York"))
+
+        #expect(CivilDate(localDate: instant, calendar: johannesburg).iso8601 == "2027-03-15")
+        #expect(CivilDate(localDate: instant, calendar: newYork).iso8601 == "2027-03-14")
+    }
+
+    @Test("AC-017 Decision 103 a stored due date keeps its calendar date when the device zone changes")
+    func storedDueDateKeepsCalendarDateAcrossZones() throws {
+        // The stored value is a civil date, not an instant: no device zone can shift it,
+        // and the period containing it comes from pure day arithmetic with no zone at all.
+        let dueDate = try date("2027-03-14")
+        #expect(try CivilDate(iso8601: dueDate.iso8601) == dueDate)
+        let period = try AccountingCalendarEngine.period(containing: dueDate, accountingDay: 1)
+        #expect(period.startDate.iso8601 == "2027-03-01")
+        #expect(period.endDate.iso8601 == "2027-03-31")
+
+        // Only "today" follows the device zone (Decision 103); a period read for the same
+        // instant is identical whichever zone the device is in, because the engine never
+        // sees a time zone.
+        let instant = try #require(ISO8601DateFormatter().date(from: "2027-03-14T22:30:00Z"))
+        var johannesburg = Calendar(identifier: .gregorian)
+        johannesburg.timeZone = try #require(TimeZone(identifier: "Africa/Johannesburg"))
+        var newYork = Calendar(identifier: .gregorian)
+        newYork.timeZone = try #require(TimeZone(identifier: "America/New_York"))
+        let todayJohannesburg = CivilDate(localDate: instant, calendar: johannesburg)
+        let todayNewYork = CivilDate(localDate: instant, calendar: newYork)
+        let periodJohannesburg = try AccountingCalendarEngine.period(containing: todayJohannesburg, accountingDay: 1)
+        let periodNewYork = try AccountingCalendarEngine.period(containing: todayNewYork, accountingDay: 1)
+        #expect(periodJohannesburg.startDate.iso8601 == "2027-03-01")
+        #expect(periodJohannesburg.endDate.iso8601 == "2027-03-31")
+        #expect(periodNewYork.startDate.iso8601 == "2027-03-01")
+        #expect(periodNewYork.endDate.iso8601 == "2027-03-31")
+    }
+
     @Test("AC-012 civil dates carry no time zone, so encoding and decoding preserve the same date")
     func civilDateRoundTripCarriesNoTimeZone() throws {
         let original = try date("2027-03-14")

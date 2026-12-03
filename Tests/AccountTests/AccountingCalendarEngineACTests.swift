@@ -141,6 +141,30 @@ struct AccountingCalendarEngineACTests {
 
     // MARK: Range limits throw instead of trapping
 
+    @Test("AC-017 the full January to April inspection sequence is exact for accounting days 1 and 25")
+    func januaryToAprilInspectionSequenceIsExact() throws {
+        let expectations: [(inside: String, accountingDay: Int, start: String, end: String)] = [
+            ("2027-01-10", 1, "2027-01-01", "2027-01-31"),
+            ("2027-02-10", 1, "2027-02-01", "2027-02-28"),
+            ("2027-03-10", 1, "2027-03-01", "2027-03-31"),
+            ("2027-04-10", 1, "2027-04-01", "2027-04-30"),
+            ("2027-01-10", 25, "2026-12-25", "2027-01-24"),
+            ("2027-02-10", 25, "2027-01-25", "2027-02-24"),
+            ("2027-03-10", 25, "2027-02-25", "2027-03-24"),
+            ("2027-04-10", 25, "2027-03-25", "2027-04-24")
+        ]
+        // The exact boundaries already chain with no gap and no overlap: each period's
+        // start is the day after the previous period's end in both rows above.
+        for expectation in expectations {
+            let period = try AccountingCalendarEngine.period(
+                containing: try date(expectation.inside),
+                accountingDay: expectation.accountingDay
+            )
+            #expect(period.startDate.iso8601 == expectation.start)
+            #expect(period.endDate.iso8601 == expectation.end)
+        }
+    }
+
     @Test("Dates outside years 1 to 9999 throw instead of trapping")
     func outOfRangeDatesThrow() throws {
         #expect(throws: DomainValueError.invalidCivilDate) {

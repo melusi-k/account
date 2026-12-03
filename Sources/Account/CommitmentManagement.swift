@@ -554,9 +554,12 @@ enum CommitmentManagement {
         }
     }
 
-    /// Active (not ended) commitments whose name matches case-insensitively (AC-008).
-    /// Fuzzy similarity thresholds remain an open product gate; this matches identical
-    /// names only and never merges records.
+    /// Active (not ended) commitments whose name is an exact or near duplicate (AC-008).
+    /// Owner-set rule: a likely duplicate warns but never blocks; deliberate continuation
+    /// always creates a separate commitment and records are never merged. Names are
+    /// normalized (case, diacritic, whitespace and punctuation insensitive), then matched
+    /// exactly or by Levenshtein distance: one edit for names up to six normalized
+    /// characters, two edits for longer names.
     private static func activeDuplicateNames(
         matching name: String,
         excluding excludedID: UUID?,
@@ -565,14 +568,50 @@ enum CommitmentManagement {
         let descriptor = FetchDescriptor<CommitmentRecord>(
             predicate: #Predicate { $0.effectiveEndDateISO == nil }
         )
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let target = normalizeForDuplicateMatching(name)
+        guard !target.isEmpty else { return [] }
         return try context.fetch(descriptor)
             .filter { record in
-                record.id != excludedID
-                    && record.name.compare(trimmed, options: [.caseInsensitive]) == .orderedSame
+                guard record.id != excludedID else { return false }
+                let candidate = normalizeForDuplicateMatching(record.name)
+                guard !candidate.isEmpty else { return false }
+                if candidate == target { return true }
+                let allowedEdits = Swift.min(candidate.count, target.count) <= 6 ? 1 : 2
+                return levenshteinDistance(candidate, target) <= allowedEdits
             }
             .map(\.name)
             .sorted()
+    }
+
+    /// Lowercased, diacritic-folded, alphanumeric-only form for duplicate matching (AC-008).
+    private static func normalizeForDuplicateMatching(_ name: String) -> String {
+        String(
+            name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+                .filter { $0.isLetter || $0.isNumber }
+        )
+    }
+
+    /// Two-row Levenshtein edit distance over Characters, used for AC-008 near-matching.
+    private static func levenshteinDistance(_ lhs: String, _ rhs: String) -> Int {
+        let a = Array(lhs)
+        let b = Array(rhs)
+        if a.isEmpty { return b.count }
+        if b.isEmpty { return a.count }
+        var previous = Array(0...b.count)
+        var current = [Int](repeating: 0, count: b.count + 1)
+        for (row, charA) in a.enumerated() {
+            current[0] = row + 1
+            for (column, charB) in b.enumerated() {
+                let substitution = previous[column] + (charA == charB ? 0 : 1)
+                current[column + 1] = Swift.min(
+                    previous[column + 1] + 1,
+                    current[column] + 1,
+                    substitution
+                )
+            }
+            swap(&previous, &current)
+        }
+        return previous[b.count]
     }
 
     /// Blocks a once-off due date that falls in an already completed accounting period

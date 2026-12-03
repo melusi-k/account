@@ -113,9 +113,15 @@ struct CommitmentFormView: View {
                 _note = State(initialValue: prefill.note)
             }
             if prefill?.currencyCode == nil {
+                // Decision 21: prefer the primary display currency (set on first launch
+                // or in Settings), then the device region's currency.
+                let storedPrimary = UserDefaults.standard.string(forKey: "primaryCurrencyCode")
                 let deviceCurrency = Locale.current.currency?.identifier
-                if let deviceCurrency, CurrencyPrecision.minorUnit(for: deviceCurrency) != nil {
-                    _currencyCode = State(initialValue: deviceCurrency)
+                let preferred = [storedPrimary, deviceCurrency]
+                    .compactMap { $0 }
+                    .first { CurrencyPrecision.minorUnit(for: $0) != nil }
+                if let preferred {
+                    _currencyCode = State(initialValue: preferred)
                 }
             }
         }

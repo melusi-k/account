@@ -61,6 +61,60 @@ struct MonthlyAccountStoreTests {
     }
 
     @MainActor
+    @Test("Stage 2: a completed period's overview exposes its latest completed snapshot")
+    func completedOverviewExposesLatestCompletedSnapshot() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        _ = try onceOff(container, due: "2027-01-10")
+        let period = try january2027()
+        let account = try #require(try MonthlyAccountStore.begin(period: period, in: context))
+        let entries = try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context)
+        for entry in entries {
+            try MonthlyAccountStore.recordAnswer(entryID: entry.id, answer: .kept, note: nil, in: context)
+        }
+        let snapshot = try AccountHistoryStore.complete(accountID: account.id, in: context)
+
+        let overview = try MonthlyAccountStore.overview(for: period, in: context)
+        #expect(overview.availability == .completed)
+        #expect(overview.latestCompletedSnapshotID == snapshot.id)
+        let current = try MonthlyAccountStore.currentPeriodOverview(
+            accountingDay: 1,
+            in: context,
+            today: date("2027-01-20")
+        )
+        #expect(current.availability == .completed)
+        #expect(current.latestCompletedSnapshotID == snapshot.id)
+    }
+
+    @MainActor
+    @Test("Stage 2: after an amendment completes, the overview points at the newer completed version")
+    func completedOverviewTracksNewestVersion() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        _ = try onceOff(container, due: "2027-01-10")
+        let period = try january2027()
+        let account = try #require(try MonthlyAccountStore.begin(period: period, in: context))
+        let entries = try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context)
+        for entry in entries {
+            try MonthlyAccountStore.recordAnswer(entryID: entry.id, answer: .kept, note: nil, in: context)
+        }
+        let first = try AccountHistoryStore.complete(accountID: account.id, in: context)
+        #expect(try MonthlyAccountStore.overview(for: period, in: context).latestCompletedSnapshotID == first.id)
+
+        let amendment = try AccountHistoryStore.reopen(snapshotID: first.id, in: context)
+        let amendmentEntries = try MonthlyAccountStore.walkthroughEntries(for: amendment.id, sort: .alphabetical, in: context)
+        for entry in amendmentEntries {
+            try MonthlyAccountStore.recordAnswer(entryID: entry.id, answer: .kept, note: nil, in: context)
+        }
+        let second = try AccountHistoryStore.complete(accountID: amendment.id, in: context)
+
+        let overview = try MonthlyAccountStore.overview(for: period, in: context)
+        #expect(overview.availability == .completed)
+        #expect(overview.latestCompletedSnapshotID == second.id)
+        #expect(second.versionNumber == first.versionNumber + 1)
+    }
+
+    @MainActor
     @Test("AC-020: an empty period creates no account, session or durable record")
     func emptyPeriodCreatesNothing() throws {
         let container = try makeContainer()

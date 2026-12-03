@@ -10,6 +10,7 @@ struct MonthlyWalkthroughView: View {
     let accountID: UUID
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
     @AppStorage("listGroupingEnabled") private var groupingEnabled = true
     @AppStorage("listSortPreference") private var sortStorageKey = "alphabetical"
     @AppStorage("accountingDay") private var accountingDay = 1
@@ -28,6 +29,8 @@ struct MonthlyWalkthroughView: View {
     @State private var completionError: String?
     @State private var completedSnapshotID: UUID?
     @State private var pendingChanges: [AmendmentFieldChange] = []
+    @State private var latestCompletedSnapshotID: UUID?
+    @State private var latestCompletedVersion: Int?
 
     init(accountID: UUID) {
         self.accountID = accountID
@@ -307,6 +310,25 @@ struct MonthlyWalkthroughView: View {
                 }
             }
 
+            if matches.first?.parentSnapshotID != nil {
+                Section {
+                    if let latestCompletedSnapshotID {
+                        NavigationLink {
+                            CompletedAccountDetailView(snapshotID: latestCompletedSnapshotID)
+                        } label: {
+                            Text(AccountVersionState.latestCompleted(version: latestCompletedVersion ?? 1).label)
+                        }
+                    }
+                    Button("Save and close") {
+                        dismiss()
+                    }
+                } header: {
+                    Text("Amendment in progress")
+                } footer: {
+                    Text("Answers save as you go. The latest completed version stays the record until this amendment is completed.")
+                }
+            }
+
             if matches.first?.parentSnapshotID != nil && !pendingChanges.isEmpty {
                 Section("Changed fields") {
                     ForEach(pendingChanges, id: \.fieldKey) { change in
@@ -374,6 +396,7 @@ struct MonthlyWalkthroughView: View {
             currentIndex = MonthlyAccountEngine.resumeIndex(of: entries)
             noteText = currentIndex < entries.count ? (entries[currentIndex].note ?? "") : ""
             pendingChanges = (try? AccountHistoryStore.pendingChanges(workingAccountID: accountID, in: modelContext)) ?? []
+            loadLatestCompleted()
             loadError = nil
         } catch {
             loadError = "The account could not be opened. \(error.localizedDescription)"
@@ -390,6 +413,7 @@ struct MonthlyWalkthroughView: View {
             )
             currentIndex = min(currentIndex, entries.count)
             pendingChanges = (try? AccountHistoryStore.pendingChanges(workingAccountID: accountID, in: modelContext)) ?? []
+            loadLatestCompleted()
         } catch {
             loadError = "The account could not be reloaded. \(error.localizedDescription)"
         }
@@ -419,6 +443,23 @@ struct MonthlyWalkthroughView: View {
         } catch {
             saveError = "The answer could not be saved. Nothing was stored; try again. \(error.localizedDescription)"
         }
+    }
+
+    /// The latest completed version of this amendment's lineage, for the persistent
+    /// "Latest completed · Version N" reference the BL-05 contract requires (section 2.5).
+    private func loadLatestCompleted() {
+        guard let account = matches.first, account.parentSnapshotID != nil else {
+            latestCompletedSnapshotID = nil
+            latestCompletedVersion = nil
+            return
+        }
+        let versions = (try? AccountHistoryStore.completedVersions(
+            lineageKey: account.periodLineageKey,
+            in: modelContext
+        )) ?? []
+        let latest = versions.max { $0.versionNumber < $1.versionNumber }
+        latestCompletedSnapshotID = latest?.id
+        latestCompletedVersion = latest?.versionNumber
     }
 
     private func saveNoteIfPossible() {

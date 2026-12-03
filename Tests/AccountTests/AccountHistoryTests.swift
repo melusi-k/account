@@ -172,6 +172,21 @@ struct AccountHistoryStoreTests {
     }
 
     @MainActor
+    @Test("Stage 2: Past Accounts carries the in-progress amendment's last-saved time (BL-05 5.1)")
+    func pastAccountsIncludeAmendmentLastSavedAt() throws {
+        let container = try makeContainer()
+        _ = try onceOff(container, name: "Aardvark", due: "2027-01-10")
+        let snapshot = try completedJanuaryAccount(container)
+        let amendment = try AccountHistoryStore.reopen(snapshotID: snapshot.id, in: container.mainContext)
+
+        let overviews = try AccountHistoryStore.pastAccountOverviews(in: container.mainContext)
+        let overview = try #require(overviews.first { $0.latestSnapshotID == snapshot.id })
+        #expect(overview.amendmentInProgressAccountID == amendment.id)
+        #expect(overview.amendmentInProgressVersion == amendment.versionNumber)
+        #expect(overview.amendmentLastSavedAt == amendment.updatedAt)
+    }
+
+    @MainActor
     @Test("AC-026: a repeated completion resolves to the same snapshot and never duplicates")
     func completionRetryIsIdempotent() throws {
         let container = try makeContainer()

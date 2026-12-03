@@ -162,7 +162,12 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         XCTAssertTrue(nameField.waitForExistence(timeout: 10))
         nameField.tap()
         nameField.typeText(" bill")
-        XCTAssertEqual(nameField.value as? String, "Water bill")
+        // On a slow runner the field value can lag the typed text, so wait for it.
+        let typed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", "Water bill"),
+            object: nameField
+        )
+        XCTAssertEqual(XCTWaiter().wait(for: [typed], timeout: 10), .completed, "Name field shows \(String(describing: nameField.value))")
         app.buttons["Save"].firstMatch.tap()
 
         // The edit sheet closes on a successful save. If an alert (duplicate, blocked

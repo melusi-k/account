@@ -405,4 +405,3 @@ jobs:
             --generate-notes \
             --target "$GITHUB_SHA" \
             "${ARGS[@]}"
-

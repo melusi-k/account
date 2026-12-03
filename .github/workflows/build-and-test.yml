@@ -62,7 +62,7 @@ jobs:
           fi
           echo "id=$DEVICE_ID" >> "$GITHUB_OUTPUT"
 
-      - name: Build and run unit tests
+      - name: Build and run unit and UI tests
         run: |
           xcodebuild test \
             -project account.xcodeproj \
@@ -114,6 +114,7 @@ jobs:
             -project account.xcodeproj \
             -scheme Account \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
+            -only-testing:AccountTests \
             -enableThreadSanitizer YES \
             -resultBundlePath "$RUNNER_TEMP/AccountThreadSanitizer.xcresult" \
             CODE_SIGNING_ALLOWED=NO

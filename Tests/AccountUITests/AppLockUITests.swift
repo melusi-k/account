@@ -13,17 +13,21 @@ final class AppLockUITests: XCTestCase {
     @MainActor
     private func launch(
         authentication: String,
-        lockEnabled: Bool,
+        lockEnabled: Bool?,
         timeout: String = "immediately"
     ) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = [
+        var arguments = [
             "-hasCompletedFirstLaunchSetup", "YES",
             "-uiTestResetAppLock", "YES",
-            "-uiTestAuthentication", authentication,
-            "-appLockEnabled", lockEnabled ? "YES" : "NO",
-            "-appLockTimeout", timeout
+            "-uiTestAuthentication", authentication
         ]
+        // A launch argument overrides the stored value for the whole run, even when the
+        // app writes the key, so it is left out when a test needs to toggle the setting.
+        if let lockEnabled {
+            arguments += ["-appLockEnabled", lockEnabled ? "YES" : "NO", "-appLockTimeout", timeout]
+        }
+        app.launchArguments = arguments
         app.launch()
         return app
     }
@@ -31,7 +35,14 @@ final class AppLockUITests: XCTestCase {
     @MainActor
     private func sendToBackgroundAndBack(_ app: XCUIApplication) {
         XCUIDevice.shared.press(.home)
-        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))
+        // After Home the app is backgrounded and may already be suspended, so wait for
+        // "no longer in the foreground" rather than for one specific background state.
+        let deadline = Date().addingTimeInterval(15)
+        while app.state == .runningForeground && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        XCTAssertNotEqual(app.state, .runningForeground)
+        Thread.sleep(forTimeInterval: 1)
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
     }
@@ -103,7 +114,7 @@ final class AppLockUITests: XCTestCase {
             reset.launch()
             reset.terminate()
         }
-        let app = launch(authentication: "success", lockEnabled: false)
+        let app = launch(authentication: "success", lockEnabled: nil)
         app.tabBars.buttons["Settings"].tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
 
@@ -118,7 +129,9 @@ final class AppLockUITests: XCTestCase {
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Lock after")).firstMatch.exists)
 
         toggle.tap()
-        XCTAssertEqual(toggle.value as? String, "1")
+        let turnedOn = NSPredicate(format: "value == %@", "1")
+        expectation(for: turnedOn, evaluatedWith: toggle)
+        waitForExpectations(timeout: 10)
         XCTAssertTrue(
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Lock after")).firstMatch
                 .waitForExistence(timeout: 10)

@@ -3,17 +3,19 @@ import SwiftUI
 /// Minimal first-launch setup (Stage 2, owner-approved minimal scope): the essentials
 /// Decision 91 requires before recording — the accounting day and the primary display
 /// currency. Reminders, backup and other optional setup are Stage 3 and are not asked
-/// for here.
+/// for here. The resolution rules live in FirstLaunchSetup so they are unit-tested.
 struct FirstLaunchSetupView: View {
-    @AppStorage("accountingDay") private var accountingDay = 1
-    @AppStorage("primaryCurrencyCode") private var primaryCurrencyCode = ""
+    @AppStorage(FirstLaunchSetup.accountingDayKey) private var accountingDay = 1
+    @AppStorage(FirstLaunchSetup.primaryCurrencyCodeKey) private var primaryCurrencyCode = ""
 
     let onFinished: () -> Void
 
     private var deviceRegionCurrency: String? {
-        guard let code = Locale.current.currency?.identifier,
-              CurrencyPrecision.minorUnit(for: code) != nil else { return nil }
-        return code
+        FirstLaunchSetup.deviceRegionCurrency()
+    }
+
+    private var canFinish: Bool {
+        FirstLaunchSetup.canFinish(selection: primaryCurrencyCode, deviceRegion: deviceRegionCurrency)
     }
 
     var body: some View {
@@ -48,10 +50,17 @@ struct FirstLaunchSetupView: View {
                 }
                 Section {
                     Button("Save and start") {
-                        if primaryCurrencyCode.isEmpty, let device = deviceRegionCurrency {
-                            primaryCurrencyCode = device
-                        }
+                        guard let currency = FirstLaunchSetup.resolvedPrimaryCurrency(
+                            selection: primaryCurrencyCode,
+                            deviceRegion: deviceRegionCurrency
+                        ) else { return }
+                        primaryCurrencyCode = currency
                         onFinished()
+                    }
+                    .disabled(!canFinish)
+                } footer: {
+                    if !canFinish {
+                        Text("Choose a currency to continue. Your device region does not provide a supported one.")
                     }
                 }
             }

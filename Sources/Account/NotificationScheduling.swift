@@ -168,3 +168,59 @@ enum ReminderCoordinator {
         }
     }
 }
+
+/// Chooses the scheduler the app uses. Release builds always get the live
+/// UNUserNotificationCenter wrapper. Debug builds (which the CI UI tests use) can be
+/// launched with `-uiTestNotificationPermission <notDetermined|denied|granted|grantOnRequest>`
+/// to get a fixed-answer scheduler, so permission states that iOS controls can be
+/// asserted without the system prompt. The hook is compiled out of Release.
+enum ReminderEnvironment {
+    static func makeScheduler() -> any NotificationScheduling {
+        #if DEBUG
+        if let mode = UserDefaults.standard.string(forKey: "uiTestNotificationPermission"),
+           let stub = UITestNotificationScheduler(mode: mode) {
+            return stub
+        }
+        #endif
+        return LiveNotificationScheduler()
+    }
+}
+
+#if DEBUG
+/// Fixed-answer scheduler for UI tests: reports a set permission state, optionally
+/// granting it when the explicit "Turn on reminders" request is made, and schedules
+/// nothing.
+struct UITestNotificationScheduler: NotificationScheduling {
+    let state: NotificationPermissionState
+    let grantsOnRequest: Bool
+
+    init?(mode: String) {
+        switch mode {
+        case "notDetermined":
+            state = .notDetermined
+            grantsOnRequest = false
+        case "denied":
+            state = .denied
+            grantsOnRequest = false
+        case "granted":
+            state = .granted
+            grantsOnRequest = false
+        case "grantOnRequest":
+            state = .notDetermined
+            grantsOnRequest = true
+        default:
+            return nil
+        }
+    }
+
+    func authorizationState() async -> NotificationPermissionState { state }
+
+    func requestAuthorization() async -> NotificationPermissionState {
+        grantsOnRequest ? .granted : state
+    }
+
+    func scheduleMonthEndReminder(on date: CivilDate, at time: LocalTimeOfDay) async throws {}
+    func scheduleMidMonthNudge(on date: CivilDate, at time: LocalTimeOfDay) async throws {}
+    func removePendingReminders() async {}
+}
+#endif

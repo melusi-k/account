@@ -1,0 +1,167 @@
+import Foundation
+import SwiftData
+import UserNotifications
+
+/// The notification operations the reminder flow needs (BL-06), behind a protocol so
+/// permission and scheduling stay unit-testable without the system notification
+/// center. Reminder notifications are identified per kind so they can be rebuilt.
+protocol NotificationScheduling {
+    func authorizationState() async -> NotificationPermissionState
+    func requestAuthorization() async -> NotificationPermissionState
+    func scheduleMonthEndReminder(on date: CivilDate, at time: LocalTimeOfDay) async throws
+    func scheduleMidMonthNudge(on date: CivilDate, at time: LocalTimeOfDay) async throws
+    func removePendingReminders() async
+}
+
+enum ReminderNotificationKind {
+    static let monthEndIdentifier = "account.reminder.month-end"
+    static let midMonthIdentifier = "account.reminder.mid-month"
+}
+
+/// The live scheduler: a thin wrapper over UNUserNotificationCenter. It holds no
+/// product rules; every decision comes from ReminderScheduleEngine. A calendar
+/// trigger fires at the picked wall-clock time in the device's current time zone.
+struct LiveNotificationScheduler: NotificationScheduling {
+    private let center = UNUserNotificationCenter.current()
+
+    func authorizationState() async -> NotificationPermissionState {
+        let settings = await center.notificationSettings()
+        return Self.map(settings.authorizationStatus)
+    }
+
+    func requestAuthorization() async -> NotificationPermissionState {
+        let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+        return granted ? .granted : .denied
+    }
+
+    func scheduleMonthEndReminder(on date: CivilDate, at time: LocalTimeOfDay) async throws {
+        let content = UNMutableNotificationContent()
+        content.title = "Time for your monthly account"
+        content.body = "A few honest minutes, then the month is faced."
+        content.sound = .default
+        try await schedule(
+            identifier: ReminderNotificationKind.monthEndIdentifier,
+            content: content,
+            on: date,
+            at: time
+        )
+    }
+
+    func scheduleMidMonthNudge(on date: CivilDate, at time: LocalTimeOfDay) async throws {
+        let content = UNMutableNotificationContent()
+        content.title = "Anything new to record?"
+        content.body = "A quick note now makes the monthly account easier."
+        content.sound = .default
+        try await schedule(
+            identifier: ReminderNotificationKind.midMonthIdentifier,
+            content: content,
+            on: date,
+            at: time
+        )
+    }
+
+    func removePendingReminders() async {
+        center.removePendingNotificationRequests(withIdentifiers: [
+            ReminderNotificationKind.monthEndIdentifier,
+            ReminderNotificationKind.midMonthIdentifier
+        ])
+    }
+
+    private func schedule(
+        identifier: String,
+        content: UNNotificationContent,
+        on date: CivilDate,
+        at time: LocalTimeOfDay
+    ) async throws {
+        var components = DateComponents()
+        components.year = date.year
+        components.month = date.month
+        components.day = date.day
+        components.hour = time.hour
+        components.minute = time.minute
+        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
+        try await center.add(request)
+    }
+
+    static func map(_ status: UNAuthorizationStatus) -> NotificationPermissionState {
+        switch status {
+        case .notDetermined:
+            return .notDetermined
+        case .authorized, .provisional, .ephemeral:
+            return .granted
+        case .denied:
+            return .denied
+        @unknown default:
+            return .denied
+        }
+    }
+}
+
+/// Applies scheduling decisions to the notification scheduler (BL-06): pending
+/// account reminders are rebuilt from the current decisions, so a stale reminder
+/// can never survive a preference, permission or eligibility change. Main-actor
+/// isolated so non-Sendable schedulers never cross actors.
+@MainActor
+enum ReminderSync {
+    static func synchronize(
+        monthEnd: ReminderScheduleDecision,
+        midMonth: ReminderScheduleDecision,
+        time: LocalTimeOfDay?,
+        scheduler: NotificationScheduling
+    ) async throws {
+        await scheduler.removePendingReminders()
+        if case .scheduled(let date) = monthEnd, let time {
+            try await scheduler.scheduleMonthEndReminder(on: date, at: time)
+        }
+        if case .scheduled(let date) = midMonth, let time {
+            try await scheduler.scheduleMidMonthNudge(on: date, at: time)
+        }
+    }
+}
+
+/// Recomputes reminder decisions from live state and applies them (BL-06). Sync is
+/// best-effort: a failure never blocks the app, which stays fully usable without
+/// notifications (Decision 26).
+@MainActor
+enum ReminderCoordinator {
+    static func synchronizeReminders(
+        in context: ModelContext,
+        scheduler: NotificationScheduling,
+        defaults: UserDefaults = .standard,
+        today: CivilDate = CivilDate.today()
+    ) async {
+        let preferences = ReminderPreferences.load(defaults: defaults)
+        let permission = await scheduler.authorizationState()
+        let accountingDay = defaults.object(forKey: FirstLaunchSetup.accountingDayKey) == nil
+            ? 1
+            : defaults.integer(forKey: FirstLaunchSetup.accountingDayKey)
+        do {
+            let period = try AccountingCalendarEngine.period(
+                containing: today,
+                accountingDay: accountingDay
+            )
+            let eligible = try MonthlyAccountStore.eligibleSet(in: period, in: context)
+            let monthEnd = ReminderScheduleEngine.monthEndDecision(
+                period: period,
+                eligibleCommitmentCount: eligible.count,
+                preferences: preferences,
+                permission: permission
+            )
+            let midMonth = ReminderScheduleEngine.midMonthNudgeDecision(
+                period: period,
+                eligibleCommitmentCount: eligible.count,
+                preferences: preferences,
+                permission: permission
+            )
+            try await ReminderSync.synchronize(
+                monthEnd: monthEnd,
+                midMonth: midMonth,
+                time: preferences.monthEndTime,
+                scheduler: scheduler
+            )
+        } catch {
+            // Best-effort: the app never depends on a scheduled notification.
+        }
+    }
+}

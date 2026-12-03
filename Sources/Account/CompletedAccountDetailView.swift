@@ -58,7 +58,7 @@ struct CompletedAccountDetailView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("The completed version stays unchanged and remains the record. A separate working amendment is created for your changes; if one already exists, you resume it.")
+            Text("The completed version stays unchanged and remains the record. A separate working amendment is created for your changes; if one already exists, you resume it. The amendment becomes the latest completed record only when it is completed.")
         }
         .alert(
             "Could not amend",

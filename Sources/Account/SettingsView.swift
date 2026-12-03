@@ -1,18 +1,34 @@
 import SwiftUI
 
 /// Settings tab (Decision 101). Holds the accounting-day preference that drives the
-/// monthly period boundaries, and the primary display currency (Decision 21): it
-/// defaults from the device region on first launch and can be changed at any time.
-/// Conversion of totals into the primary currency arrives with the Stage 4 currency
-/// work; amounts are always stored in their own currency.
+/// monthly period boundaries, the primary display currency (Decision 21): it
+/// defaults from the device region on first launch and can be changed at any time —
+/// and the local reminders (BL-06, Decisions 24–26, 90). Conversion of totals into
+/// the primary currency arrives with the Stage 4 currency work; amounts are always
+/// stored in their own currency.
 struct SettingsView: View {
     @AppStorage("accountingDay") private var accountingDay = 1
     @AppStorage("primaryCurrencyCode") private var primaryCurrencyCode = ""
+    @AppStorage(ReminderPreferences.monthEndEnabledKey) private var monthEndEnabled = true
+    @AppStorage(ReminderPreferences.monthEndTimeKey) private var monthEndTime = ""
+    @AppStorage(ReminderPreferences.midMonthNudgeEnabledKey) private var midMonthNudgeEnabled = false
+
+    @State private var permissionState: NotificationPermissionState = .notDetermined
+
+    private let scheduler = LiveNotificationScheduler()
 
     private var deviceRegionCurrency: String? {
-        guard let code = Locale.current.currency?.identifier,
-              CurrencyPrecision.minorUnit(for: code) != nil else { return nil }
-        return code
+        FirstLaunchSetup.deviceRegionCurrency()
+    }
+
+    /// The reminder time picker shows the stored time, or 18:00 as a starting
+    /// position when none is stored yet; the value is only stored once the user
+    /// picks it (Decision 24: no universal default time is imposed).
+    private var reminderTimeBinding: Binding<Date> {
+        Binding(
+            get: { ReminderTimePicker.displayDate(for: monthEndTime) },
+            set: { monthEndTime = ReminderTimePicker.canonicalString(for: $0) }
+        )
     }
 
     var body: some View {
@@ -40,8 +56,75 @@ struct SettingsView: View {
             } footer: {
                 Text("New commitments default to this currency. Totals converted into this currency arrive with the later currency stage; every amount stays stored in its own currency.")
             }
+            Section {
+                Toggle("Month-end reminder", isOn: $monthEndEnabled)
+                if monthEndEnabled {
+                    DatePicker(
+                        "Reminder time",
+                        selection: reminderTimeBinding,
+                        displayedComponents: .hourAndMinute
+                    )
+                    reminderStatus
+                }
+                Toggle("Mid-month nudge", isOn: $midMonthNudgeEnabled)
+            } header: {
+                Text("Reminders")
+            } footer: {
+                Text("The month-end reminder arrives on the last day of the accounting month, only for a month that has commitments. The optional mid-month nudge asks once, halfway through the month. No notification is ever scheduled without your explicit turn-on.")
+            }
         }
         .navigationTitle("Settings")
+        .task {
+            permissionState = await scheduler.authorizationState()
+        }
+    }
+
+    @ViewBuilder
+    private var reminderStatus: some View {
+        switch permissionState {
+        case .granted:
+            Text("Reminders are on.")
+                .foregroundStyle(.secondary)
+        case .notDetermined:
+            Text("iOS asks for notification permission only after you turn reminders on here.")
+                .foregroundStyle(.secondary)
+            Button("Turn on reminders") {
+                Task {
+                    permissionState = await scheduler.requestAuthorization()
+                }
+            }
+        case .denied:
+            Text("Reminders are unavailable because notifications are off for account. Turn them on in iOS Settings to receive the month-end reminder.")
+                .foregroundStyle(.secondary)
+            Button("Open iOS Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+        }
+    }
+}
+
+/// Shared conversion between the stored canonical reminder time and the Date value
+/// a picker edits (BL-06). Date is only a picker transport here; the stored value
+/// stays a wall-clock time with no time-zone policy.
+enum ReminderTimePicker {
+    static func displayDate(for canonical: String) -> Date {
+        let time = LocalTimeOfDay(canonical: canonical) ?? (try? LocalTimeOfDay(hour: 18, minute: 0))
+        var components = DateComponents()
+        components.year = 2000
+        components.month = 1
+        components.day = 1
+        components.hour = time?.hour ?? 18
+        components.minute = time?.minute ?? 0
+        return Calendar.current.date(from: components) ?? Date(timeIntervalSince1970: 0)
+    }
+
+    static func canonicalString(for date: Date) -> String {
+        let components = Calendar.current.dateComponents([.hour, .minute], from: date)
+        let hour = components.hour ?? 18
+        let minute = components.minute ?? 0
+        return String(format: "%02d:%02d", hour, minute)
     }
 }
 

@@ -4,6 +4,7 @@ import SwiftUI
 /// Root navigation: the three owner-approved tabs (Decision 101).
 struct ContentView: View {
     @AppStorage(FirstLaunchSetup.completionFlagKey) private var hasCompletedFirstLaunchSetup = false
+    @Environment(\.modelContext) private var modelContext
     @State private var showingFirstLaunchSetup = false
 
     var body: some View {
@@ -38,6 +39,14 @@ struct ContentView: View {
             if !hasCompletedFirstLaunchSetup {
                 showingFirstLaunchSetup = true
             }
+        }
+        .task {
+            // BL-06: rebuild reminder notifications from the current preferences,
+            // permission and eligibility whenever the root view appears.
+            await ReminderCoordinator.synchronizeReminders(
+                in: modelContext,
+                scheduler: LiveNotificationScheduler()
+            )
         }
     }
 }

@@ -1,0 +1,190 @@
+import CryptoKit
+import Foundation
+import SwiftData
+
+enum ArchiveError: Error, Equatable {
+    case malformed
+    case unsupportedFormatVersion(Int)
+    case checksumMismatch
+    case integrity([String])
+    case wrongPassphrase
+    case wrongRecoveryKey
+    case notEncrypted
+    case encryptedNeedsSecret
+    case invalidKeyDerivation
+    case encryptionRequired
+    case secretNotAccepted
+    case safetyBackupRequired
+}
+
+/// Archive file format v1 (BL-09a). The file is canonical JSON: sorted keys, dates as seconds
+/// since the 2001 reference date, a format version and a SHA-256 of the canonically encoded payload. A decode
+/// recomputes the checksum and rejects the file when it differs, so a truncated or edited file
+/// never reaches a restore.
+enum ArchiveCodec {
+    static let format = "account-archive"
+    static let currentFormatVersion = 1
+
+    private struct File: Codable {
+        var format: String
+        var formatVersion: Int
+        var payloadSHA256: String
+        var payload: ArchivePayload
+    }
+
+    private struct Header: Codable {
+        var format: String
+        var formatVersion: Int
+    }
+
+    private static func makeEncoder() -> JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        // Reference-date seconds are stored exactly. The 1970 variant adds an offset in floating
+        // point, so a sub-second date would not round-trip and the checksum would then fail.
+        encoder.dateEncodingStrategy = .custom { date, encoder in
+            var container = encoder.singleValueContainer()
+            try container.encode(date.timeIntervalSinceReferenceDate)
+        }
+        return encoder
+    }
+
+    private static func makeDecoder() -> JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            return Date(timeIntervalSinceReferenceDate: try container.decode(Double.self))
+        }
+        return decoder
+    }
+
+    static func checksum(of payload: ArchivePayload) throws -> String {
+        let bytes = try makeEncoder().encode(payload)
+        return hex(SHA256.hash(data: bytes))
+    }
+
+    static func encode(_ payload: ArchivePayload) throws -> Data {
+        let file = File(
+            format: format,
+            formatVersion: currentFormatVersion,
+            payloadSHA256: try checksum(of: payload),
+            payload: payload
+        )
+        return try makeEncoder().encode(file)
+    }
+
+    /// Decodes, checks the version, checks the checksum, then validates references.
+    static func decode(_ data: Data) throws -> ArchivePayload {
+        let decoder = makeDecoder()
+        guard let header = try? decoder.decode(Header.self, from: data), header.format == format else {
+            throw ArchiveError.malformed
+        }
+        guard header.formatVersion == currentFormatVersion else {
+            throw ArchiveError.unsupportedFormatVersion(header.formatVersion)
+        }
+        guard let file = try? decoder.decode(File.self, from: data) else {
+            throw ArchiveError.malformed
+        }
+        guard try checksum(of: file.payload) == file.payloadSHA256 else {
+            throw ArchiveError.checksumMismatch
+        }
+        let problems = validate(file.payload)
+        guard problems.isEmpty else { throw ArchiveError.integrity(problems) }
+        return file.payload
+    }
+
+    /// Referential integrity. Returns one readable line per problem, empty when sound.
+    static func validate(_ payload: ArchivePayload) -> [String] {
+        var problems: [String] = []
+        func duplicates(_ ids: [UUID], _ label: String) {
+            if Set(ids).count != ids.count { problems.append("duplicate \(label) id") }
+        }
+        duplicates(payload.categories.map(\.id), "category")
+        duplicates(payload.commitments.map(\.id), "commitment")
+        duplicates(payload.workingAccounts.map(\.id), "working account")
+        duplicates(payload.completedSnapshots.map(\.id), "completed snapshot")
+
+        let categoryIDs = Set(payload.categories.map(\.id))
+        let commitmentIDs = Set(payload.commitments.map(\.id))
+        let workingIDs = Set(payload.workingAccounts.map(\.id))
+        let snapshotIDs = Set(payload.completedSnapshots.map(\.id))
+
+        for item in payload.commitments where !categoryIDs.contains(item.categoryID) {
+            problems.append("commitment \(item.id) points at a missing category")
+        }
+        for item in payload.pauseIntervals where !commitmentIDs.contains(item.commitmentID) {
+            problems.append("pause interval \(item.id) points at a missing commitment")
+        }
+        for item in payload.workingAccounts {
+            if let parent = item.parentSnapshotID, !snapshotIDs.contains(parent) {
+                problems.append("working account \(item.id) points at a missing parent snapshot")
+            }
+            if let done = item.completedSnapshotID, !snapshotIDs.contains(done) {
+                problems.append("working account \(item.id) points at a missing completed snapshot")
+            }
+        }
+        for item in payload.workingEntries {
+            if !workingIDs.contains(item.workingAccountID) {
+                problems.append("working entry \(item.id) points at a missing working account")
+            }
+            if !commitmentIDs.contains(item.commitmentID) {
+                problems.append("working entry \(item.id) points at a missing commitment")
+            }
+        }
+        for item in payload.completedSnapshots {
+            if let parent = item.parentSnapshotID, !snapshotIDs.contains(parent) {
+                problems.append("snapshot \(item.id) points at a missing parent snapshot")
+            }
+        }
+        for item in payload.completedEntries where !snapshotIDs.contains(item.snapshotID) {
+            problems.append("completed entry \(item.id) points at a missing snapshot")
+        }
+        for item in payload.amendmentEvents {
+            if let from = item.fromSnapshotID, !snapshotIDs.contains(from) {
+                problems.append("amendment \(item.id) points at a missing from snapshot")
+            }
+            if let to = item.toSnapshotID, !snapshotIDs.contains(to) {
+                problems.append("amendment \(item.id) points at a missing to snapshot")
+            }
+        }
+        return problems
+    }
+
+    static func hex<S: Sequence>(_ bytes: S) -> String where S.Element == UInt8 {
+        bytes.map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+/// Reads every record from a store into an archive payload. Nothing is modified.
+enum ArchiveExporter {
+    @MainActor
+    static func export(
+        from context: ModelContext,
+        defaults: UserDefaults,
+        appVersion: String? = nil,
+        now: Date = .now
+    ) throws -> ArchivePayload {
+        ArchivePayload(
+            createdAt: now,
+            appVersion: appVersion,
+            schemaVersion: "1.0.0",
+            settings: ArchiveSettings.capture(from: defaults),
+            categories: try context.fetch(FetchDescriptor<CategoryRecord>())
+                .map(ArchiveCategory.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            commitments: try context.fetch(FetchDescriptor<CommitmentRecord>())
+                .map(ArchiveCommitment.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            pauseIntervals: try context.fetch(FetchDescriptor<CommitmentPauseIntervalRecord>())
+                .map(ArchivePauseInterval.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            workingAccounts: try context.fetch(FetchDescriptor<WorkingAccountRecord>())
+                .map(ArchiveWorkingAccount.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            workingEntries: try context.fetch(FetchDescriptor<WorkingAccountEntryRecord>())
+                .map(ArchiveWorkingEntry.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            completedSnapshots: try context.fetch(FetchDescriptor<CompletedAccountSnapshotRecord>())
+                .map(ArchiveCompletedSnapshot.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            completedEntries: try context.fetch(FetchDescriptor<CompletedAccountEntrySnapshotRecord>())
+                .map(ArchiveCompletedEntry.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            amendmentEvents: try context.fetch(FetchDescriptor<AmendmentEventRecord>())
+                .map(ArchiveAmendmentEvent.init).sorted { $0.id.uuidString < $1.id.uuidString }
+        )
+    }
+}

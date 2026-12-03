@@ -2,13 +2,22 @@ import SwiftUI
 
 /// Minimal first-launch setup (Stage 2, owner-approved minimal scope): the essentials
 /// Decision 91 requires before recording — the accounting day and the primary display
-/// currency. Reminders, backup and other optional setup are Stage 3 and are not asked
-/// for here. The resolution rules live in FirstLaunchSetup so they are unit-tested.
+/// currency — plus the Stage 3 (BL-06, Decision 24) month-end reminder time.
+/// Reminders explain themselves here, but iOS is only asked for notification
+/// permission after the explicit "Turn on reminders" confirmation (Decisions 25, 90);
+/// skipping it leaves the preference visible for later enablement in Settings. The
+/// resolution rules live in FirstLaunchSetup so they are unit-tested.
 struct FirstLaunchSetupView: View {
     @AppStorage(FirstLaunchSetup.accountingDayKey) private var accountingDay = 1
     @AppStorage(FirstLaunchSetup.primaryCurrencyCodeKey) private var primaryCurrencyCode = ""
+    @AppStorage(ReminderPreferences.monthEndTimeKey) private var monthEndTime = ""
 
     let onFinished: () -> Void
+
+    private let scheduler = LiveNotificationScheduler()
+
+    @State private var reminderPermission: NotificationPermissionState = .notDetermined
+    @State private var reminderPermissionAsked = false
 
     private var deviceRegionCurrency: String? {
         FirstLaunchSetup.deviceRegionCurrency()
@@ -16,6 +25,16 @@ struct FirstLaunchSetupView: View {
 
     private var canFinish: Bool {
         FirstLaunchSetup.canFinish(selection: primaryCurrencyCode, deviceRegion: deviceRegionCurrency)
+    }
+
+    /// The picker shows 18:00 as a starting position until the user picks a time;
+    /// saving stores whatever the picker shows, which is the user's selection
+    /// (Decision 24: the time is chosen during setup, not imposed).
+    private var reminderTimeBinding: Binding<Date> {
+        Binding(
+            get: { ReminderTimePicker.displayDate(for: monthEndTime) },
+            set: { monthEndTime = ReminderTimePicker.canonicalString(for: $0) }
+        )
     }
 
     var body: some View {
@@ -49,12 +68,29 @@ struct FirstLaunchSetupView: View {
                     Text("New commitments default to this currency; you can change it any time in Settings.")
                 }
                 Section {
+                    DatePicker(
+                        "Month-end reminder time",
+                        selection: reminderTimeBinding,
+                        displayedComponents: .hourAndMinute
+                    )
+                    reminderConfirmation
+                } header: {
+                    Text("Month-end reminder")
+                } footer: {
+                    Text("On the last day of each accounting month, account reminds you to face the month. A month with no commitments never gets a reminder. You can change or turn off the reminder any time in Settings.")
+                }
+                Section {
                     Button("Save and start") {
                         guard let currency = FirstLaunchSetup.resolvedPrimaryCurrency(
                             selection: primaryCurrencyCode,
                             deviceRegion: deviceRegionCurrency
                         ) else { return }
                         primaryCurrencyCode = currency
+                        if monthEndTime.isEmpty {
+                            monthEndTime = ReminderTimePicker.canonicalString(
+                                for: ReminderTimePicker.displayDate(for: monthEndTime)
+                            )
+                        }
                         onFinished()
                     }
                     .disabled(!canFinish)
@@ -66,6 +102,31 @@ struct FirstLaunchSetupView: View {
             }
             .navigationTitle("Welcome")
             .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    @ViewBuilder
+    private var reminderConfirmation: some View {
+        if reminderPermissionAsked {
+            switch reminderPermission {
+            case .granted:
+                Text("Reminders are on.")
+                    .foregroundStyle(.secondary)
+            case .denied:
+                Text("Notifications are off for account. The preference stays here; you can turn reminders on later from Settings.")
+                    .foregroundStyle(.secondary)
+            case .notDetermined:
+                EmptyView()
+            }
+        } else {
+            Text("iOS asks for notification permission only when you turn reminders on. Skipping this keeps the reminder set up for later.")
+                .foregroundStyle(.secondary)
+            Button("Turn on reminders") {
+                Task {
+                    reminderPermission = await scheduler.requestAuthorization()
+                    reminderPermissionAsked = true
+                }
+            }
         }
     }
 }

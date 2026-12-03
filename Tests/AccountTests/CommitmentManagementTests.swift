@@ -708,4 +708,307 @@ struct CommitmentManagementTests {
         #expect(try context.fetch(FetchDescriptor<CommitmentRecord>()).count == 3)
     }
 
+    @MainActor
+    @Test("AC-005 after a failed save the entered values stay on the draft and only the missing fields need correcting")
+    func correctingAnInvalidDraftKeepsEnteredValuesAndSaves() throws {
+        let container = try makeContainer()
+        let category = try seededCategory(container)
+        let context = container.mainContext
+
+        // The user entered a name, amount, currency and note but missed category and type.
+        var draft = CommitmentDraft()
+        draft.name = "Rent"
+        draft.amountText = "8500.50"
+        draft.currencyCode = "ZAR"
+        draft.note = "Monthly"
+        let firstIssues = CommitmentDraftValidation.issues(in: draft).map(\.field)
+        #expect(firstIssues.contains(.category))
+        #expect(firstIssues.contains(.kind))
+        #expect(CommitmentDraftValidation.validated(draft) == nil)
+
+        // Correcting only the missing fields validates; no valid value was re-entered.
+        draft.categoryID = category.id
+        draft.kind = .onceOff
+        draft.onceOffDueDate = try date("2026-12-15")
+        #expect(CommitmentDraftValidation.issues(in: draft).isEmpty)
+        let record = try CommitmentManagement.createCommitment(
+            try #require(CommitmentDraftValidation.validated(draft)),
+            accountingDay: 1,
+            in: context
+        )
+        #expect(record.name == "Rent")
+        #expect(record.amountCanonical == "8500.5")
+        #expect(record.currencyCode == "ZAR")
+        #expect(record.note == "Monthly")
+    }
+
+    @MainActor
+    @Test("AC-006 a once-off created after its due date is accepted in an earlier unanswered period and in a future period")
+    func dueDateInEarlierUnansweredOrFuturePeriodIsAccepted() throws {
+        let container = try makeContainer()
+        let category = try seededCategory(container)
+        let context = container.mainContext
+        let now = try #require(ISO8601DateFormatter().date(from: "2026-12-20T12:00:00Z"))
+
+        // Earlier unanswered period: November 2026 is in the past but was never
+        // completed, so creation is allowed and the commitment is eligible there.
+        let earlier = try CommitmentManagement.createCommitment(
+            onceOffDraft(name: "November top-up", categoryID: category.id, due: "2026-11-15"),
+            accountingDay: 1,
+            in: context,
+            now: now
+        )
+        let november = try #require(try MonthlyAccountStore.begin(
+            period: AccountingPeriod(startDate: date("2026-11-01"), endDate: date("2026-11-30")),
+            in: context
+        ))
+        #expect(
+            try MonthlyAccountStore.walkthroughEntries(for: november.id, sort: .alphabetical, in: context)
+                .map(\.commitmentID) == [earlier.id]
+        )
+
+        // Future period: also allowed. It is not eligible in the current period,
+        // and appears in its own period when that period is begun.
+        let future = try CommitmentManagement.createCommitment(
+            onceOffDraft(name: "February rates", categoryID: category.id, due: "2027-02-15"),
+            accountingDay: 1,
+            in: context,
+            now: now
+        )
+        let december = try #require(try MonthlyAccountStore.begin(
+            period: AccountingPeriod(startDate: date("2026-12-01"), endDate: date("2026-12-31")),
+            in: context
+        ))
+        #expect(
+            try MonthlyAccountStore.walkthroughEntries(for: december.id, sort: .alphabetical, in: context)
+                .isEmpty
+        )
+        let february = try #require(try MonthlyAccountStore.begin(
+            period: AccountingPeriod(startDate: date("2027-02-01"), endDate: date("2027-02-28")),
+            in: context
+        ))
+        #expect(
+            try MonthlyAccountStore.walkthroughEntries(for: february.id, sort: .alphabetical, in: context)
+                .map(\.commitmentID) == [future.id]
+        )
+    }
+
+    @Test("AC-007 recurrence is anchored to the first due date while the activation date gates earlier occurrences")
+    func recurringEligibilityHonorsAnchorAndActivationDates() throws {
+        let schedule = CommitmentSchedule(
+            kind: .recurring(
+                anchorDate: try date("2027-01-10"),
+                frequency: .monthly,
+                interval: 1,
+                activationDate: try date("2027-03-01")
+            )
+        )
+        // Periods before activation have no eligible occurrences even though the
+        // anchor day recurs in them.
+        let january = try AccountingCalendarEngine.period(containing: try date("2027-01-20"), accountingDay: 1)
+        let february = try AccountingCalendarEngine.period(containing: try date("2027-02-20"), accountingDay: 1)
+        #expect(try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: schedule, in: january).isEmpty)
+        #expect(try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: schedule, in: february).isEmpty)
+
+        // From activation onward the occurrences land on the anchor day (the first
+        // due date's day), not on the activation day.
+        let march = try AccountingCalendarEngine.period(containing: try date("2027-03-20"), accountingDay: 1)
+        let april = try AccountingCalendarEngine.period(containing: try date("2027-04-20"), accountingDay: 1)
+        #expect(
+            try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: schedule, in: march)
+                .map(\.iso8601) == ["2027-03-10"]
+        )
+        #expect(
+            try CommitmentEligibilityEngine.eligibleOccurrenceDates(for: schedule, in: april)
+                .map(\.iso8601) == ["2027-04-10"]
+        )
+    }
+
+    @MainActor
+    @Test("AC-009 an explicit zero amount persists as zero, distinct from a blank amount staying absent")
+    func zeroAndAbsentAmountsPersistDistinctly() throws {
+        let container = try makeContainer()
+        let category = try seededCategory(container)
+        let context = container.mainContext
+
+        let zero = try CommitmentManagement.createCommitment(
+            onceOffDraft(
+                name: "Free trial ends",
+                categoryID: category.id,
+                due: "2026-12-15",
+                amount: "0",
+                currency: "ZAR"
+            ),
+            accountingDay: 1,
+            in: context
+        )
+        let absent = try CommitmentManagement.createCommitment(
+            onceOffDraft(name: "Call mum", categoryID: category.id, due: "2026-12-16"),
+            accountingDay: 1,
+            in: context
+        )
+        #expect(zero.amountCanonical == "0")
+        #expect(zero.currencyCode == "ZAR")
+        #expect(absent.amountCanonical == nil)
+        #expect(absent.currencyCode == nil)
+    }
+
+    @MainActor
+    @Test("AC-010 the combined edit and delete journey keeps answers on the unfinished account and never touches the completed snapshot")
+    func editAndDeleteJourneyPreservesAnswersAndCompletedSnapshot() throws {
+        let container = try makeContainer()
+        let category = try seededCategory(container)
+        let context = container.mainContext
+
+        let record = try CommitmentManagement.createCommitment(
+            onceOffDraft(categoryID: category.id, due: "2026-12-15"),
+            accountingDay: 1,
+            in: context
+        )
+
+        // October finished with this commitment answered kept.
+        let october = try #require(try AccountPersistenceOperations.startOrResumeWorkingAccount(
+            periodStartDate: date("2026-10-01"),
+            periodEndDate: date("2026-10-31"),
+            eligibleCommitmentIDs: [record.id],
+            in: context
+        ))
+        let octoberEntry = try #require(
+            context.fetch(FetchDescriptor<WorkingAccountEntryRecord>())
+                .first(where: { $0.workingAccountID == october.id })
+        )
+        try AccountPersistenceOperations.saveAnswer(
+            entryID: octoberEntry.id, answer: .kept, note: nil, in: context
+        )
+        _ = try AccountHistoryStore.complete(
+            accountID: october.id,
+            in: context,
+            now: try #require(ISO8601DateFormatter().date(from: "2026-11-01T10:00:00Z"))
+        )
+
+        // December is unfinished with an answer and a note on the same commitment.
+        let december = try #require(try AccountPersistenceOperations.startOrResumeWorkingAccount(
+            periodStartDate: date("2026-12-01"),
+            periodEndDate: date("2026-12-31"),
+            eligibleCommitmentIDs: [record.id],
+            in: context
+        ))
+        let decemberEntry = try #require(
+            context.fetch(FetchDescriptor<WorkingAccountEntryRecord>())
+                .first(where: { $0.workingAccountID == december.id })
+        )
+        try AccountPersistenceOperations.saveAnswer(
+            entryID: decemberEntry.id, answer: .partlyKept, note: "Half", in: context
+        )
+
+        // Edit 1: name and amount change; the answer and note survive.
+        var nameEdit = CommitmentDraft()
+        nameEdit.name = "Pay back Thabo (updated)"
+        nameEdit.categoryID = category.id
+        nameEdit.kind = .onceOff
+        nameEdit.onceOffDueDate = try date("2026-12-15")
+        nameEdit.amountText = "250"
+        nameEdit.currencyCode = "ZAR"
+        try CommitmentManagement.updateCommitment(
+            id: record.id,
+            with: try #require(CommitmentDraftValidation.validated(nameEdit)),
+            in: context
+        )
+        let afterNameEdit = try context.fetch(FetchDescriptor<WorkingAccountEntryRecord>())
+            .filter { $0.workingAccountID == december.id }
+        #expect(afterNameEdit.count == 1)
+        #expect(afterNameEdit.first?.answerRawValue == AccountAnswer.partlyKept.rawValue)
+        #expect(afterNameEdit.first?.note == "Half")
+        // The completed snapshot keeps the details it captured at completion.
+        let snapshots = try context.fetch(FetchDescriptor<CompletedAccountSnapshotRecord>())
+        #expect(snapshots.count == 1)
+        #expect(
+            try context.fetch(FetchDescriptor<CompletedAccountEntrySnapshotRecord>())
+                .first?.commitmentName == "Pay back Thabo"
+        )
+
+        // Edit 2: the due date moves out of December; the entry leaves the
+        // unfinished account. Moving it back adds a fresh unanswered entry.
+        var eligibilityEdit = CommitmentDraft()
+        eligibilityEdit.name = "Pay back Thabo (updated)"
+        eligibilityEdit.categoryID = category.id
+        eligibilityEdit.kind = .onceOff
+        eligibilityEdit.onceOffDueDate = try date("2027-01-15")
+        try CommitmentManagement.updateCommitment(
+            id: record.id,
+            with: try #require(CommitmentDraftValidation.validated(eligibilityEdit)),
+            in: context
+        )
+        #expect(
+            try context.fetch(FetchDescriptor<WorkingAccountEntryRecord>())
+                .contains(where: { $0.workingAccountID == december.id }) == false
+        )
+        eligibilityEdit.onceOffDueDate = try date("2026-12-20")
+        try CommitmentManagement.updateCommitment(
+            id: record.id,
+            with: try #require(CommitmentDraftValidation.validated(eligibilityEdit)),
+            in: context
+        )
+        let readded = try context.fetch(FetchDescriptor<WorkingAccountEntryRecord>())
+            .filter { $0.workingAccountID == december.id }
+        #expect(readded.count == 1)
+        #expect(readded.first?.answerRawValue == nil)
+
+        // Delete: working entries go with the commitment; the completed snapshot
+        // and its captured details are untouched.
+        try AccountPersistenceOperations.deleteCommitment(id: record.id, in: context)
+        #expect(try context.fetch(FetchDescriptor<CommitmentRecord>()).isEmpty)
+        #expect(
+            try context.fetch(FetchDescriptor<WorkingAccountEntryRecord>())
+                .contains(where: { $0.workingAccountID == december.id }) == false
+        )
+        #expect(try context.fetch(FetchDescriptor<CompletedAccountSnapshotRecord>()).count == 1)
+        let snapshotEntries = try context.fetch(FetchDescriptor<CompletedAccountEntrySnapshotRecord>())
+        #expect(snapshotEntries.count == 1)
+        #expect(snapshotEntries.first?.commitmentName == "Pay back Thabo")
+        #expect(snapshotEntries.first?.answerRawValue == AccountAnswer.kept.rawValue)
+    }
+
+    @MainActor
+    @Test("AC-011 renaming a custom category updates the list at once; deletion stays blocked until its commitments move")
+    func renameUpdatesListWhileDeletionRequiresReassignment() throws {
+        let container = try makeContainer()
+        let category = try seededCategory(container)
+        let context = container.mainContext
+
+        let custom = try CommitmentManagement.createCustomCategory(name: "Subscriptions", in: context)
+        let record = try CommitmentManagement.createCommitment(
+            onceOffDraft(name: "Internet", categoryID: custom.id),
+            accountingDay: 1,
+            in: context
+        )
+
+        try CommitmentManagement.renameCategory(id: custom.id, to: "Digital services", in: context)
+        // The commitments list reflects the new name immediately.
+        let items = CommitmentListQueryEngine.makeItems(
+            commitments: try context.fetch(FetchDescriptor<CommitmentRecord>()),
+            categories: try context.fetch(FetchDescriptor<CategoryRecord>())
+        )
+        #expect(items.first(where: { $0.id == record.id })?.categoryName == "Digital services")
+
+        // Deletion is still blocked while the active commitment references it.
+        #expect(throws: PersistenceOperationError.categoryHasActiveCommitments) {
+            try AccountPersistenceOperations.deleteCategory(id: custom.id, in: context)
+        }
+
+        let moved = try CommitmentManagement.reassignActiveCommitments(
+            fromCategoryID: custom.id,
+            toCategoryID: category.id,
+            in: context
+        )
+        #expect(moved == 1)
+        try AccountPersistenceOperations.deleteCategory(id: custom.id, in: context)
+        let itemsAfter = CommitmentListQueryEngine.makeItems(
+            commitments: try context.fetch(FetchDescriptor<CommitmentRecord>()),
+            categories: try context.fetch(FetchDescriptor<CategoryRecord>())
+        )
+        #expect(itemsAfter.first(where: { $0.id == record.id })?.categoryName == "Household")
+    }
+
 }
+

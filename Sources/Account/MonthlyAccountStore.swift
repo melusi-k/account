@@ -17,7 +17,7 @@ struct MonthlyAccountPeriodOverview: Equatable, Sendable {
     let entryCount: Int
     /// The latest completed version for this period's lineage, when one exists, so the
     /// Account tab can open the completed account directly (Stage 2 Account journey).
-    let latestCompletedSnapshotID: UUID? = nil
+    let latestCompletedSnapshotID: UUID?
 }
 
 /// SwiftData-facing monthly-account operations. All writes go through

@@ -1,0 +1,212 @@
+import Foundation
+
+// Record construction and field copying for archive restore. Generated from the DTO field lists
+// in ArchiveModels.swift; every stored property except `id` is copied, including the derived
+// version and entry keys, so a restored record is identical to the exported one.
+
+extension ArchiveCategory {
+    func apply(to record: CategoryRecord) {
+        record.kindRawValue = kindRawValue
+        record.canonicalKey = canonicalKey
+        record.name = name
+        record.createdAt = createdAt
+        record.updatedAt = updatedAt
+    }
+
+    func makeRecord() -> CategoryRecord {
+        let record = CategoryRecord(
+            id: id,
+            kindRawValue: kindRawValue,
+            name: name
+        )
+        apply(to: record)
+        return record
+    }
+}
+
+extension ArchiveCommitment {
+    func apply(to record: CommitmentRecord) {
+        record.name = name
+        record.categoryID = categoryID
+        record.kindRawValue = kindRawValue
+        record.dueDateISO = dueDateISO
+        record.activationDateISO = activationDateISO
+        record.recurrenceFrequencyRawValue = recurrenceFrequencyRawValue
+        record.recurrenceInterval = recurrenceInterval
+        record.recurrenceAnchorISO = recurrenceAnchorISO
+        record.recurrenceAnchorDay = recurrenceAnchorDay
+        record.recurrenceAnchorMonth = recurrenceAnchorMonth
+        record.amountCanonical = amountCanonical
+        record.currencyCode = currencyCode
+        record.note = note
+        record.createdAt = createdAt
+        record.updatedAt = updatedAt
+        record.effectiveEndDateISO = effectiveEndDateISO
+    }
+
+    func makeRecord() -> CommitmentRecord {
+        let record = CommitmentRecord(
+            id: id,
+            name: name,
+            categoryID: categoryID,
+            kindRawValue: kindRawValue
+        )
+        apply(to: record)
+        return record
+    }
+}
+
+extension ArchivePauseInterval {
+    func apply(to record: CommitmentPauseIntervalRecord) {
+        record.commitmentID = commitmentID
+        record.startDateISO = startDateISO
+        record.endDateISO = endDateISO
+        record.createdAt = createdAt
+    }
+
+    func makeRecord() -> CommitmentPauseIntervalRecord {
+        let record = CommitmentPauseIntervalRecord(
+            id: id,
+            commitmentID: commitmentID,
+            startDateISO: startDateISO
+        )
+        apply(to: record)
+        return record
+    }
+}
+
+extension ArchiveWorkingAccount {
+    func apply(to record: WorkingAccountRecord) {
+        record.calendarIdentity = calendarIdentity
+        record.periodLineageKey = periodLineageKey
+        record.versionKey = versionKey
+        record.periodStartDateISO = periodStartDateISO
+        record.periodEndDateISO = periodEndDateISO
+        record.versionNumber = versionNumber
+        record.statusRawValue = statusRawValue
+        record.parentSnapshotID = parentSnapshotID
+        record.startedAt = startedAt
+        record.updatedAt = updatedAt
+        record.completedSnapshotID = completedSnapshotID
+    }
+
+    func makeRecord() -> WorkingAccountRecord {
+        let record = WorkingAccountRecord(
+            id: id,
+            periodStartDateISO: periodStartDateISO,
+            periodEndDateISO: periodEndDateISO
+        )
+        apply(to: record)
+        return record
+    }
+}
+
+extension ArchiveWorkingEntry {
+    func apply(to record: WorkingAccountEntryRecord) {
+        record.workingAccountID = workingAccountID
+        record.commitmentID = commitmentID
+        record.entryKey = entryKey
+        record.answerRawValue = answerRawValue
+        record.note = note
+        record.lastSavedAt = lastSavedAt
+    }
+
+    func makeRecord() -> WorkingAccountEntryRecord {
+        let record = WorkingAccountEntryRecord(
+            id: id,
+            workingAccountID: workingAccountID,
+            commitmentID: commitmentID
+        )
+        apply(to: record)
+        return record
+    }
+}
+
+extension ArchiveCompletedSnapshot {
+    func apply(to record: CompletedAccountSnapshotRecord) {
+        record.calendarIdentity = calendarIdentity
+        record.periodLineageKey = periodLineageKey
+        record.versionKey = versionKey
+        record.periodStartDateISO = periodStartDateISO
+        record.periodEndDateISO = periodEndDateISO
+        record.versionNumber = versionNumber
+        record.parentSnapshotID = parentSnapshotID
+        record.completedAt = completedAt
+        record.sourceWorkingAccountID = sourceWorkingAccountID
+        record.snapshotFormatVersion = snapshotFormatVersion
+        record.totalSummaryCanonicalJSON = totalSummaryCanonicalJSON
+    }
+
+    func makeRecord() -> CompletedAccountSnapshotRecord {
+        let record = CompletedAccountSnapshotRecord(
+            id: id,
+            periodStartDateISO: periodStartDateISO,
+            periodEndDateISO: periodEndDateISO,
+            versionNumber: versionNumber,
+            sourceWorkingAccountID: sourceWorkingAccountID
+        )
+        apply(to: record)
+        return record
+    }
+}
+
+extension ArchiveCompletedEntry {
+    func apply(to record: CompletedAccountEntrySnapshotRecord) {
+        record.snapshotID = snapshotID
+        record.originalCommitmentID = originalCommitmentID
+        record.commitmentName = commitmentName
+        record.commitmentKindRawValue = commitmentKindRawValue
+        record.categoryID = categoryID
+        record.categoryLabel = categoryLabel
+        record.dueDateISO = dueDateISO
+        record.recurrenceFrequencyRawValue = recurrenceFrequencyRawValue
+        record.recurrenceAnchorISO = recurrenceAnchorISO
+        record.eligibleOccurrenceDatesJSON = eligibleOccurrenceDatesJSON
+        record.amountCanonical = amountCanonical
+        record.currencyCode = currencyCode
+        record.answerRawValue = answerRawValue
+        record.note = note
+        record.convertedAmountCanonical = convertedAmountCanonical
+        record.targetCurrencyCode = targetCurrencyCode
+        record.conversionEvidenceJSON = conversionEvidenceJSON
+        record.sourceWasEndedAtCompletion = sourceWasEndedAtCompletion
+        record.snapshotFormatVersion = snapshotFormatVersion
+    }
+
+    func makeRecord() -> CompletedAccountEntrySnapshotRecord {
+        let record = CompletedAccountEntrySnapshotRecord(
+            id: id,
+            snapshotID: snapshotID,
+            originalCommitmentID: originalCommitmentID,
+            commitmentName: commitmentName,
+            commitmentKindRawValue: commitmentKindRawValue,
+            categoryID: categoryID,
+            categoryLabel: categoryLabel,
+            answerRawValue: answerRawValue
+        )
+        apply(to: record)
+        return record
+    }
+}
+
+extension ArchiveAmendmentEvent {
+    func apply(to record: AmendmentEventRecord) {
+        record.periodLineageKey = periodLineageKey
+        record.fromSnapshotID = fromSnapshotID
+        record.toSnapshotID = toSnapshotID
+        record.workingAccountID = workingAccountID
+        record.occurredAt = occurredAt
+        record.fieldChangesJSON = fieldChangesJSON
+    }
+
+    func makeRecord() -> AmendmentEventRecord {
+        let record = AmendmentEventRecord(
+            id: id,
+            periodLineageKey: periodLineageKey,
+            workingAccountID: workingAccountID,
+            fieldChangesJSON: fieldChangesJSON
+        )
+        apply(to: record)
+        return record
+    }
+}

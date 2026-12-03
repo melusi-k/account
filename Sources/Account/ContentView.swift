@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Root navigation: the three owner-approved tabs (Decision 101).
 struct ContentView: View {
-    @AppStorage("hasCompletedFirstLaunchSetup") private var hasCompletedFirstLaunchSetup = false
+    @AppStorage(FirstLaunchSetup.completionFlagKey) private var hasCompletedFirstLaunchSetup = false
     @State private var showingFirstLaunchSetup = false
 
     var body: some View {

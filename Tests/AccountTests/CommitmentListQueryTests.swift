@@ -139,4 +139,77 @@ struct CommitmentListQueryTests {
         query = CommitmentListQuery()
         #expect(!query.hasActiveFilters)
     }
+
+    @Test("AC-021b grouping keeps the selected sort and its tie-breaks inside each group")
+    func groupingPreservesSortWithinGroups() throws {
+        let categories = [
+            category(1, name: "Household", key: "household"),
+            category(2, name: "Car", key: "car")
+        ]
+        let items = [
+            try item("zebra", categoryTag: 1, created: 100, due: "2027-01-25", tag: 51),
+            try item("Alpha", categoryTag: 1, created: 200, due: "2027-01-25", tag: 52),
+            try item("Mower", categoryTag: 2, created: 300, due: "2027-01-05", tag: 53)
+        ]
+
+        let sorted = CommitmentListQueryEngine.filteredItems(
+            items, query: CommitmentListQuery(sort: .dueDate)
+        )
+        // Equal due dates: name A-Z ignoring case, then oldest-added first (Decision 104).
+        #expect(sorted.map(\.name) == ["Mower", "Alpha", "zebra"])
+        let groups = CommitmentListQueryEngine.grouped(sorted, categories: categories)
+        #expect(groups.map(\.name) == ["Household", "Car"])
+        // The selected sort and its tie-breaks survive inside each group.
+        #expect(groups[0].items.map(\.name) == ["Alpha", "zebra"])
+        #expect(groups[1].items.map(\.name) == ["Mower"])
+
+        // Switching the preference re-sorts the same items without dropping any.
+        let alphabetical = CommitmentListQueryEngine.filteredItems(
+            items, query: CommitmentListQuery(sort: .alphabetical)
+        )
+        #expect(alphabetical.map(\.name) == ["Alpha", "Mower", "zebra"])
+    }
+
+    @Test("AC-048 the search, filter, grouping and sort journey stays deterministic at every step")
+    func searchFilterGroupSortJourney() throws {
+        let categories = [
+            category(1, name: "Household", key: "household"),
+            category(2, name: "Car", key: "car")
+        ]
+        let items = [
+            try item("Rent", categoryTag: 1, created: 100, due: "2027-01-25", tag: 61),
+            try item("rent top-up", categoryTag: 1, created: 90, due: "2027-01-25", tag: 62),
+            try item("Car insurance", categoryTag: 2, kind: .recurring, created: 300, due: "2027-01-05", tag: 63),
+            try item("Car wash", categoryTag: 2, ended: true, created: 400, due: "2027-01-05", tag: 64)
+        ]
+
+        // Search by name, then narrow by category on top of the search.
+        var query = CommitmentListQuery(searchText: "rent", statusFilter: .all, sort: .dueDate)
+        #expect(CommitmentListQueryEngine.filteredItems(items, query: query).map(\.name) == ["Rent", "rent top-up"])
+        query.categoryID = uuid(1)
+        #expect(CommitmentListQueryEngine.filteredItems(items, query: query).map(\.name) == ["Rent", "rent top-up"])
+
+        // Equal due dates keep the Decision 104 tie-break: name A-Z, then oldest-added.
+        query = CommitmentListQuery(statusFilter: .all, sort: .dueDate)
+        #expect(CommitmentListQueryEngine.filteredItems(items, query: query).map(\.name)
+            == ["Car insurance", "Car wash", "Rent", "rent top-up"])
+
+        // Kind and status filters narrow independently of the sort.
+        query.kindFilter = .recurring
+        #expect(CommitmentListQueryEngine.filteredItems(items, query: query).map(\.name) == ["Car insurance"])
+        query = CommitmentListQuery(statusFilter: .ended, sort: .dueDate)
+        #expect(CommitmentListQueryEngine.filteredItems(items, query: query).map(\.name) == ["Car wash"])
+
+        // Grouping off plus a sort change: one flat list in the new order, nothing dropped.
+        query = CommitmentListQuery(statusFilter: .all, groupingEnabled: false, sort: .recentlyAdded)
+        let flat = CommitmentListQueryEngine.filteredItems(items, query: query)
+        #expect(flat.map(\.name) == ["Car wash", "Car insurance", "Rent", "rent top-up"])
+
+        // Grouping back on keeps category order with the selected sort inside each group.
+        let grouped = CommitmentListQueryEngine.grouped(flat, categories: categories)
+        #expect(grouped.map(\.name) == ["Household", "Car"])
+        #expect(grouped[0].items.map(\.name) == ["Rent", "rent top-up"])
+        #expect(grouped[1].items.map(\.name) == ["Car wash", "Car insurance"])
+    }
 }
+

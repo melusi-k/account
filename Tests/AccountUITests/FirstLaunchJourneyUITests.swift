@@ -11,6 +11,10 @@ final class FirstLaunchJourneyUITests: XCTestCase {
     @MainActor
     func testFirstLaunchSetupCompletesAndDoesNotReturnOnRelaunch() throws {
         let app = XCUIApplication()
+        // UI test classes share one installed app and run alphabetically, so an
+        // earlier journey may already have finished setup. Force the completion
+        // flag off for this launch only to get a deterministic fresh-install state.
+        app.launchArguments = ["-hasCompletedFirstLaunchSetup", "NO"]
         app.launch()
 
         // Fresh install: the setup sheet is up and offers the save action. The
@@ -35,6 +39,7 @@ final class FirstLaunchJourneyUITests: XCTestCase {
 
         // Relaunch: the setup does not come back.
         app.terminate()
+        app.launchArguments = []
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["Commitments"].waitForExistence(timeout: 15))
         XCTAssertFalse(app.buttons["Save and start"].waitForExistence(timeout: 3))

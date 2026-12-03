@@ -45,7 +45,7 @@ struct ContentView: View {
             // permission and eligibility whenever the root view appears.
             await ReminderCoordinator.synchronizeReminders(
                 in: modelContext,
-                scheduler: LiveNotificationScheduler()
+                scheduler: ReminderEnvironment.makeScheduler()
             )
         }
     }

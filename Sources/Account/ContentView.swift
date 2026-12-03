@@ -5,7 +5,18 @@ import SwiftUI
 struct ContentView: View {
     @AppStorage(FirstLaunchSetup.completionFlagKey) private var hasCompletedFirstLaunchSetup = false
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showingFirstLaunchSetup = false
+    @State private var appLock: AppLockCoordinator
+    @State private var privacyWindow = PrivacyWindowPresenter()
+
+    @MainActor
+    init() {
+        AppLockEnvironment.resetForUITestsIfRequested()
+        _appLock = State(initialValue: AppLockCoordinator(
+            authenticator: AppLockEnvironment.makeAuthenticator()
+        ))
+    }
 
     var body: some View {
         TabView {
@@ -28,6 +39,28 @@ struct ContentView: View {
                 Label("Settings", systemImage: "gear")
             }
         }
+        .environment(appLock)
+        .accessibilityHidden(appLock.isLocked)
+        .overlay {
+            if appLock.isLocked || appLock.isObscured {
+                AppLockOverlayView(lock: appLock)
+                    .accessibilityHidden(true)
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .active: appLock.phaseChanged(to: .active)
+            case .inactive: appLock.phaseChanged(to: .inactive)
+            case .background: appLock.phaseChanged(to: .background)
+            @unknown default: appLock.phaseChanged(to: .inactive)
+            }
+            syncPrivacyWindow()
+            if phase == .active, appLock.isLocked {
+                Task { await appLock.unlock() }
+            }
+        }
+        .onChange(of: appLock.isLocked) { _, _ in syncPrivacyWindow() }
+        .onChange(of: appLock.isObscured) { _, _ in syncPrivacyWindow() }
         .sheet(isPresented: $showingFirstLaunchSetup) {
             FirstLaunchSetupView {
                 hasCompletedFirstLaunchSetup = true
@@ -36,8 +69,14 @@ struct ContentView: View {
             .interactiveDismissDisabled(true)
         }
         .onAppear {
+            syncPrivacyWindow()
             if !hasCompletedFirstLaunchSetup {
                 showingFirstLaunchSetup = true
+            }
+        }
+        .task {
+            if appLock.isLocked {
+                await appLock.unlock()
             }
         }
         .task {
@@ -48,6 +87,12 @@ struct ContentView: View {
                 scheduler: ReminderEnvironment.makeScheduler()
             )
         }
+    }
+}
+
+extension ContentView {
+    private func syncPrivacyWindow() {
+        privacyWindow.update(visible: appLock.isLocked || appLock.isObscured, lock: appLock)
     }
 }
 

@@ -48,7 +48,14 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
 
     @MainActor
     private func openSettings(_ app: XCUIApplication) {
-        app.tabBars.buttons["Settings"].tap()
+        // A tab tap can be swallowed while the setup sheet is still dismissing on a slow
+        // runner, so tap again once if the Settings screen has not appeared.
+        let tab = app.tabBars.buttons["Settings"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 10))
+        tab.tap()
+        if !app.navigationBars["Settings"].waitForExistence(timeout: 8) {
+            tab.tap()
+        }
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
     }
 

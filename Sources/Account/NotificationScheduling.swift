@@ -5,7 +5,9 @@ import UserNotifications
 /// The notification operations the reminder flow needs (BL-06), behind a protocol so
 /// permission and scheduling stay unit-testable without the system notification
 /// center. Reminder notifications are identified per kind so they can be rebuilt.
-protocol NotificationScheduling {
+/// Sendable so @MainActor code (ReminderSync, the views) can call its nonisolated
+/// async methods without a sending-across-actors error.
+protocol NotificationScheduling: Sendable {
     func authorizationState() async -> NotificationPermissionState
     func requestAuthorization() async -> NotificationPermissionState
     func scheduleMonthEndReminder(on date: CivilDate, at time: LocalTimeOfDay) async throws
@@ -21,7 +23,8 @@ enum ReminderNotificationKind {
 /// The live scheduler: a thin wrapper over UNUserNotificationCenter. It holds no
 /// product rules; every decision comes from ReminderScheduleEngine. A calendar
 /// trigger fires at the picked wall-clock time in the device's current time zone.
-struct LiveNotificationScheduler: NotificationScheduling {
+/// UNUserNotificationCenter is safe to call from any thread, hence @unchecked.
+struct LiveNotificationScheduler: NotificationScheduling, @unchecked Sendable {
     private let center = UNUserNotificationCenter.current()
 
     func authorizationState() async -> NotificationPermissionState {

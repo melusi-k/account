@@ -911,4 +911,118 @@ struct MonthlyAccountStoreTests {
         #expect(after.map(\.label) == ["1 Apr \u{2013} 30 Apr", "1 Mar \u{2013} 31 Mar", "1 Feb \u{2013} 28 Feb"])
     }
 
+    @MainActor
+    @Test("AC-021a: the four-part January sequence - pause/resume, end, once-off, due-date edit - inspected as one account")
+    func fourPartJanuarySequenceAsOneScenario() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let category = try category(container)
+        let period = try january2027()
+
+        func weekly(_ name: String) throws -> CommitmentRecord {
+            var draft = CommitmentDraft()
+            draft.name = name
+            draft.categoryID = category.id
+            draft.kind = .recurring
+            draft.recurringFirstDueDate = try date("2027-01-05")
+            draft.recurringActivationDate = try date("2027-01-01")
+            draft.recurringFrequency = .weekly
+            let validated = try #require(CommitmentDraftValidation.validated(draft))
+            return try CommitmentManagement.createCommitment(
+                validated,
+                accountingDay: 1,
+                in: context
+            )
+        }
+        func entries(_ accountID: UUID) throws -> [WalkthroughEntry] {
+            try MonthlyAccountStore.walkthroughEntries(
+                for: accountID,
+                sort: .alphabetical,
+                in: context
+            )
+        }
+
+        let alpha = try weekly("Alpha weekly")
+        let bravo = try weekly("Bravo weekly")
+        let account = try #require(try MonthlyAccountStore.begin(period: period, in: context))
+        #expect(try entries(account.id).map(\.name) == ["Alpha weekly", "Bravo weekly"])
+
+        // (1) Pause Alpha from 12 January, resuming 26 January: the paused
+        // occurrences drop out once; the resume date is eligible again.
+        try AccountPersistenceOperations.replacePauseIntervals(
+            for: alpha.id,
+            with: [try PauseIntervalValue(
+                startDate: date("2027-01-12"),
+                endDate: date("2027-01-26")
+            )],
+            in: context
+        )
+        _ = try MonthlyAccountStore.begin(period: period, in: context)
+        var current = try entries(account.id)
+        #expect(current.count == 2)
+        #expect(current[0].eligibleOccurrenceDates.map(\.iso8601) == ["2027-01-05", "2027-01-26"])
+        #expect(current[1].eligibleOccurrenceDates.map(\.iso8601) == [
+            "2027-01-05", "2027-01-12", "2027-01-19", "2027-01-26"
+        ])
+
+        // (2) End Bravo effective 20 January: earlier occurrences stay; later ones go.
+        try CommitmentManagement.endCommitment(
+            id: bravo.id,
+            effectiveEndDate: date("2027-01-20"),
+            in: context
+        )
+        _ = try MonthlyAccountStore.begin(period: period, in: context)
+        current = try entries(account.id)
+        #expect(current.count == 2)
+        #expect(current[1].isEnded)
+        #expect(current[1].eligibleOccurrenceDates.map(\.iso8601) == [
+            "2027-01-05", "2027-01-12", "2027-01-19"
+        ])
+
+        // (3) A once-off created mid-period with a due date of 20 January joins unanswered.
+        _ = try onceOff(container, name: "Charlie once-off", due: "2027-01-20")
+        _ = try MonthlyAccountStore.begin(period: period, in: context)
+        current = try entries(account.id)
+        #expect(current.count == 3)
+        #expect(current[2].name == "Charlie once-off")
+        #expect(current[2].answer == nil)
+        #expect(current[2].eligibleOccurrenceDates.map(\.iso8601) == ["2027-01-20"])
+
+        // (4) A once-off due 15 January, edited on 18 January to 5 February: it leaves
+        // the unfinished January account and appears in February instead.
+        let delta = try onceOff(container, name: "Delta once-off", due: "2027-01-15")
+        _ = try MonthlyAccountStore.begin(period: period, in: context)
+        current = try entries(account.id)
+        #expect(current.count == 4)
+        #expect(current[3].name == "Delta once-off")
+        #expect(current[3].eligibleOccurrenceDates.map(\.iso8601) == ["2027-01-15"])
+
+        var editDraft = CommitmentDraft()
+        editDraft.name = "Delta once-off"
+        editDraft.categoryID = category.id
+        editDraft.kind = .onceOff
+        editDraft.onceOffDueDate = try date("2027-02-05")
+        try CommitmentManagement.updateCommitment(
+            id: delta.id,
+            with: try #require(CommitmentDraftValidation.validated(editDraft)),
+            in: context
+        )
+        _ = try MonthlyAccountStore.begin(period: period, in: context)
+        current = try entries(account.id)
+        #expect(current.map(\.name) == ["Alpha weekly", "Bravo weekly", "Charlie once-off"])
+
+        let february = try AccountingCalendarEngine.period(containing: date("2027-02-10"), accountingDay: 1)
+        let februaryAccount = try #require(try MonthlyAccountStore.begin(period: february, in: context))
+        let februaryEntries = try MonthlyAccountStore.walkthroughEntries(
+            for: februaryAccount.id,
+            sort: .alphabetical,
+            in: context
+        )
+        // February holds the moved once-off plus the still-active weekly Alpha.
+        #expect(februaryEntries.count == 2)
+        let moved = try #require(februaryEntries.first { $0.commitmentID == delta.id })
+        #expect(moved.answer == nil)
+        #expect(moved.eligibleOccurrenceDates.map(\.iso8601) == ["2027-02-05"])
+    }
+
 }

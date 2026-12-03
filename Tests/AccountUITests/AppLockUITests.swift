@@ -89,8 +89,14 @@ final class AppLockUITests: XCTestCase {
             reset.terminate()
         }
         let app = launch(authentication: "success", lockEnabled: nil)
-        app.tabBars.buttons["Settings"].tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+        // Retry the tab tap once or twice: on a slow runner the first tap can be swallowed
+        // while the app is still settling.
+        let settingsBar = app.navigationBars["Settings"]
+        for _ in 0..<3 where !settingsBar.exists {
+            app.tabBars.buttons["Settings"].tap()
+            _ = settingsBar.waitForExistence(timeout: 15)
+        }
+        XCTAssertTrue(settingsBar.exists)
 
         let toggle = app.switches["App lock"]
         var swipes = 0

@@ -87,8 +87,17 @@ struct AccountHomeView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(overview.label)
                     .font(.headline)
-                Text("Completed")
-                    .foregroundStyle(.secondary)
+                if let snapshotID = overview.latestCompletedSnapshotID {
+                    NavigationLink {
+                        CompletedAccountDetailView(snapshotID: snapshotID)
+                    } label: {
+                        Text("Completed — view the completed account")
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text("Completed")
+                        .foregroundStyle(.secondary)
+                }
             }
             .padding(.vertical, 4)
         }

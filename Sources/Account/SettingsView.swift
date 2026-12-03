@@ -13,6 +13,11 @@ struct SettingsView: View {
     @AppStorage(ReminderPreferences.monthEndTimeKey) private var monthEndTime = ""
     @AppStorage(ReminderPreferences.midMonthNudgeEnabledKey) private var midMonthNudgeEnabled = false
 
+    @Environment(AppLockCoordinator.self) private var appLock
+    @AppStorage(AppLockPreferences.enabledKey) private var appLockEnabled = false
+    @AppStorage(AppLockTimeout.storageKey) private var appLockTimeout = AppLockTimeout.immediately.rawValue
+    @State private var showingLockUnavailable = false
+
     @State private var permissionState: NotificationPermissionState = .notDetermined
 
     private let scheduler = ReminderEnvironment.makeScheduler()
@@ -28,6 +33,23 @@ struct SettingsView: View {
         Binding(
             get: { ReminderTimePicker.displayDate(for: monthEndTime) },
             set: { monthEndTime = ReminderTimePicker.canonicalString(for: $0) }
+        )
+    }
+
+    private var appLockBinding: Binding<Bool> {
+        Binding(
+            get: { appLockEnabled },
+            set: { newValue in
+                if newValue {
+                    if appLock.canEnable {
+                        appLockEnabled = true
+                    } else {
+                        showingLockUnavailable = true
+                    }
+                } else {
+                    appLockEnabled = false
+                }
+            }
         )
     }
 
@@ -72,8 +94,27 @@ struct SettingsView: View {
             } footer: {
                 Text("The month-end reminder arrives on the last day of the accounting month, only for a month that has commitments. The optional mid-month nudge asks once, halfway through the month. No notification is ever scheduled without your explicit turn-on.")
             }
+            Section {
+                Toggle("App lock", isOn: appLockBinding)
+                if appLockEnabled {
+                    Picker("Lock after", selection: $appLockTimeout) {
+                        ForEach(AppLockTimeout.allCases) { option in
+                            Text(option.label).tag(option.rawValue)
+                        }
+                    }
+                }
+            } header: {
+                Text("Privacy")
+            } footer: {
+                Text("account always hides its contents in the app switcher. App lock also asks for Face ID, Touch ID or your device passcode when you come back after the selected time, and when the app starts.")
+            }
         }
         .navigationTitle("Settings")
+        .alert("App lock is unavailable", isPresented: $showingLockUnavailable) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Set a device passcode in iOS Settings first. account uses your device passcode or biometrics and never has a passcode of its own.")
+        }
         .task {
             permissionState = await scheduler.authorizationState()
         }

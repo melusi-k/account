@@ -13,10 +13,18 @@ final class FirstLaunchJourneyUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
 
-        // Fresh install: the setup sheet is up and offers the save action.
+        // Fresh install: the setup sheet is up and offers the save action. The
+        // form grew with the Stage 3 reminder section, so the save action can start
+        // below the fold; scroll until it is on screen (its cell only exists in the
+        // accessibility tree while rendered).
         let saveButton = app.buttons["Save and start"]
+        XCTAssertTrue(app.staticTexts["Welcome"].waitForExistence(timeout: 15))
+        var scrolls = 0
+        while !saveButton.exists && scrolls < 6 {
+            app.swipeUp()
+            scrolls += 1
+        }
         XCTAssertTrue(saveButton.waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts["Welcome"].exists)
 
         saveButton.tap()
 

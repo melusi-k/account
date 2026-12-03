@@ -23,7 +23,7 @@ struct PastAccountOverview: Equatable, Sendable, Identifiable {
     let amendmentInProgressVersion: Int?
     /// The working amendment's last-saved time, shown on the Past Accounts row (BL-05
     /// refinement 5.1).
-    let amendmentLastSavedAt: Date? = nil
+    let amendmentLastSavedAt: Date?
 }
 
 /// Completed snapshots, version authority and amendment events (BL-05). Every write is

@@ -52,13 +52,26 @@ final class CommitmentJourneyUITests: XCTestCase {
         nameField.tap()
         nameField.typeText("Rent")
 
-        app.buttons["Category, required"].tap()
-        XCTAssertTrue(app.buttons["Household"].waitForExistence(timeout: 10))
-        app.buttons["Household"].tap()
+        // SwiftUI exposes a labelled Picker as "<title>, <label>" (for example
+        // "Category, Category, required"), so match on the prefix rather than the
+        // exact string. Menu choices appear as buttons.
+        let categoryPicker = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH %@", "Category")
+        ).firstMatch
+        XCTAssertTrue(categoryPicker.waitForExistence(timeout: 10))
+        categoryPicker.tap()
+        let household = app.buttons["Household"].firstMatch
+        XCTAssertTrue(household.waitForExistence(timeout: 10))
+        household.tap()
 
-        app.buttons["Type, required"].tap()
-        XCTAssertTrue(app.buttons["Once-off"].waitForExistence(timeout: 10))
-        app.buttons["Once-off"].tap()
+        let typePicker = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH %@", "Type")
+        ).firstMatch
+        XCTAssertTrue(typePicker.waitForExistence(timeout: 10))
+        typePicker.tap()
+        let onceOff = app.buttons["Once-off"].firstMatch
+        XCTAssertTrue(onceOff.waitForExistence(timeout: 10))
+        onceOff.tap()
 
         app.buttons["Save"].firstMatch.tap()
 

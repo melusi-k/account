@@ -501,4 +501,211 @@ struct CommitmentManagementTests {
         #expect(entries.map(\.commitmentID) == [record.id])
     }
 
+    @MainActor
+    @Test("AC-008 a near-duplicate name warns; deliberately continuing creates a distinct record")
+    func nearDuplicateWarnsButNeverBlocks() throws {
+        let container = try makeContainer()
+        let category = try seededCategory(container)
+        let context = container.mainContext
+
+        _ = try CommitmentManagement.createCommitment(
+            onceOffDraft(name: "Car insurance", categoryID: category.id),
+            accountingDay: 1,
+            in: context
+        )
+
+        // One edit away (missing letter): a likely duplicate warns with the existing name.
+        #expect(throws: CommitmentManagementError.possibleDuplicate(existingNames: ["Car insurance"])) {
+            try CommitmentManagement.createCommitment(
+                onceOffDraft(name: "Car insurnce", categoryID: category.id),
+                accountingDay: 1,
+                in: context
+            )
+        }
+        // Cancelling creates nothing.
+        #expect(try context.fetch(FetchDescriptor<CommitmentRecord>()).count == 1)
+
+        // Deliberate continuation always creates a separate commitment; no merge happens.
+        let continued = try CommitmentManagement.createCommitment(
+            onceOffDraft(name: "Car insurnce", categoryID: category.id),
+            allowDuplicate: true,
+            accountingDay: 1,
+            in: context
+        )
+        #expect(continued.name == "Car insurnce")
+        let records = try context.fetch(FetchDescriptor<CommitmentRecord>())
+        #expect(records.count == 2)
+        #expect(Set(records.map(\.id)).count == 2)
+    }
+
+    @MainActor
+    @Test("AC-008 whitespace, case and punctuation differences alone still warn")
+    func normalizedExactDifferencesWarn() throws {
+        let container = try makeContainer()
+        let category = try seededCategory(container)
+        let context = container.mainContext
+
+        _ = try CommitmentManagement.createCommitment(
+            onceOffDraft(name: "Gym Membership", categoryID: category.id),
+            accountingDay: 1,
+            in: context
+        )
+
+        // Doubled inner whitespace and case differences normalize to the same name.
+        #expect(throws: CommitmentManagementError.possibleDuplicate(existingNames: ["Gym Membership"])) {
+            try CommitmentManagement.createCommitment(
+                onceOffDraft(name: "gym  membership", categoryID: category.id),
+                accountingDay: 1,
+                in: context
+            )
+        }
+        // Punctuation-only difference normalizes to the same name.
+        #expect(throws: CommitmentManagementError.possibleDuplicate(existingNames: ["Gym Membership"])) {
+            try CommitmentManagement.createCommitment(
+                onceOffDraft(name: "Gym-Membership", categoryID: category.id),
+                accountingDay: 1,
+                in: context
+            )
+        }
+        #expect(try context.fetch(FetchDescriptor<CommitmentRecord>()).count == 1)
+    }
+
+    @MainActor
+    @Test("AC-008 names outside the near-match distance do not warn, at both thresholds")
+    func clearlyDistinctNamesDoNotWarn() throws {
+        let container = try makeContainer()
+        let category = try seededCategory(container)
+        let context = container.mainContext
+
+        _ = try CommitmentManagement.createCommitment(
+            onceOffDraft(name: "Netflix", categoryID: category.id),
+            accountingDay: 1,
+            in: context
+        )
+        _ = try CommitmentManagement.createCommitment(
+            onceOffDraft(name: "Gym", categoryID: category.id),
+            accountingDay: 1,
+            in: context
+        )
+        _ = try CommitmentManagement.createCommitment(
+            onceOffDraft(name: "Car insurance", categoryID: category.id),
+            accountingDay: 1,
+            in: context
+        )
+
+        // Four substitutions from a seven-character name: outside the two-edit window.
+        _ = try CommitmentManagement.createCommitment(
+            onceOffDraft(name: "Nexxxxx", categoryID: category.id),
+            accountingDay: 1,
+            in: context
+        )
+        // Two inserts from a three-character name: outside the one-edit window.
+        _ = try CommitmentManagement.createCommitment(
+            onceOffDraft(name: "Gym22", categoryID: category.id),
+            accountingDay: 1,
+            in: context
+        )
+        // A longer deliberate variant, seven inserts away: no warning.
+        _ = try CommitmentManagement.createCommitment(
+            onceOffDraft(name: "Car insurance premium", categoryID: category.id),
+            accountingDay: 1,
+            in: context
+        )
+        #expect(try context.fetch(FetchDescriptor<CommitmentRecord>()).count == 6)
+    }
+
+    @MainActor
+    @Test("AC-008 the near-match boundary warns at the threshold edit distance")
+    func nearMatchWarnsAtThresholdDistance() throws {
+        let container = try makeContainer()
+        let category = try seededCategory(container)
+        let context = container.mainContext
+
+        _ = try CommitmentManagement.createCommitment(
+            onceOffDraft(name: "Netflix", categoryID: category.id),
+            accountingDay: 1,
+            in: context
+        )
+        // Exactly two substitutions from a seven-character name: warns at the boundary.
+        #expect(throws: CommitmentManagementError.possibleDuplicate(existingNames: ["Netflix"])) {
+            try CommitmentManagement.createCommitment(
+                onceOffDraft(name: "Netfxxx", categoryID: category.id),
+                accountingDay: 1,
+                in: context
+            )
+        }
+
+        _ = try CommitmentManagement.createCommitment(
+            onceOffDraft(name: "Gym", categoryID: category.id),
+            accountingDay: 1,
+            in: context
+        )
+        // Exactly one insert from a three-character name: warns at the boundary.
+        #expect(throws: CommitmentManagementError.possibleDuplicate(existingNames: ["Gym"])) {
+            try CommitmentManagement.createCommitment(
+                onceOffDraft(name: "Gym2", categoryID: category.id),
+                accountingDay: 1,
+                in: context
+            )
+        }
+        #expect(try context.fetch(FetchDescriptor<CommitmentRecord>()).count == 2)
+    }
+
+    @MainActor
+    @Test("AC-008 near-match ignores ended commitments and also warns on edit")
+    func nearDuplicateScopeAndEditPath() throws {
+        let container = try makeContainer()
+        let category = try seededCategory(container)
+        let context = container.mainContext
+
+        let ended = try CommitmentManagement.createCommitment(
+            onceOffDraft(name: "Car insurance", categoryID: category.id, due: "2026-12-15"),
+            accountingDay: 1,
+            in: context
+        )
+        try CommitmentManagement.endCommitment(
+            id: ended.id,
+            effectiveEndDate: date("2026-12-16"),
+            in: context
+        )
+
+        // Ended commitments no longer warn: the near-match is allowed immediately.
+        _ = try CommitmentManagement.createCommitment(
+            onceOffDraft(name: "Car insurnce", categoryID: category.id, due: "2026-12-17"),
+            accountingDay: 1,
+            in: context
+        )
+
+        let second = try CommitmentManagement.createCommitment(
+            onceOffDraft(name: "Vehicle cover", categoryID: category.id, due: "2026-12-18"),
+            accountingDay: 1,
+            in: context
+        )
+
+        // Editing a name onto an active near-duplicate warns with that record's name.
+        var editDraft = CommitmentDraft()
+        editDraft.name = "car INSURNCE"
+        editDraft.categoryID = category.id
+        editDraft.kind = .onceOff
+        editDraft.onceOffDueDate = try date("2026-12-18")
+        let validatedEdit = try #require(CommitmentDraftValidation.validated(editDraft))
+        #expect(throws: CommitmentManagementError.possibleDuplicate(existingNames: ["Car insurnce"])) {
+            try CommitmentManagement.updateCommitment(
+                id: second.id,
+                with: validatedEdit,
+                in: context
+            )
+        }
+
+        // Deliberate continuation on edit applies the change; no merge happens.
+        try CommitmentManagement.updateCommitment(
+            id: second.id,
+            with: validatedEdit,
+            allowDuplicate: true,
+            in: context
+        )
+        #expect(second.name == "car INSURNCE")
+        #expect(try context.fetch(FetchDescriptor<CommitmentRecord>()).count == 3)
+    }
+
 }

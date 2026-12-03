@@ -2,7 +2,7 @@ import Foundation
 
 /// BL-09a archive payload, format version 1 (AC-036 and AC-037 depend on it). One DTO per
 /// stored record type, mirroring every stored property so a restore is faithful. Dates are
-/// seconds since 1970 as numbers so they round-trip exactly. Exchange-rate snapshots travel
+/// seconds since the 2001 reference date as numbers so they round-trip exactly. Exchange-rate snapshots travel
 /// inside `conversionEvidenceJSON` on the completed entries.
 struct ArchiveCategory: Codable, Hashable, Sendable {
     var id: UUID

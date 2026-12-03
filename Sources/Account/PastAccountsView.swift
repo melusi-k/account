@@ -36,8 +36,19 @@ struct PastAccountsView: View {
                         NavigationLink {
                             MonthlyWalkthroughView(accountID: amendmentID)
                         } label: {
-                            Text(AccountVersionState.amendmentInProgress(version: version).label)
-                                .foregroundStyle(.orange)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(AccountVersionState.amendmentInProgress(version: version).label)
+                                    .foregroundStyle(.orange)
+                                if let savedAt = overview.amendmentLastSavedAt {
+                                    Text("Last saved \(savedAt.formatted(date: .abbreviated, time: .shortened)) · Resume amendment")
+                                        .font(.footnote)
+                                        .foregroundStyle(.secondary)
+                                } else {
+                                    Text("Resume amendment")
+                                        .font(.footnote)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
                         }
                     }
                 }

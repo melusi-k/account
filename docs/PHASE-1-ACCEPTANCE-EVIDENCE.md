@@ -2,7 +2,7 @@
 
 **Baseline:** 62 approved scenarios from [Phase 1 Acceptance Criteria](./PRDS/PHASE-1-ACCEPTANCE-CRITERIA.md), owner-delegated approval dated 30 November 2026.  
 **Delivery owner:** Product owner (Melusi).  
-**Current stage:** Stage 2 — [Issue #17](https://github.com/melusi-k/account/issues/17), active per the owner's 3 December 2026 instruction (`phonemsg-01M8X997TXH2CJ9Y5PPGS2NTX3`); Stage 1 — [Issue #16](https://github.com/melusi-k/account/issues/16) stays open for the deferred device pass and explicit owner sign-off.  
+**Current stage:** Stage 2 — [Issue #17](https://github.com/melusi-k/account/issues/17), active per the owner's 3 December 2026 instruction (`phonemsg-01M8X997TXH2CJ9Y5PPGS2NTX3`); Stage 1 — [Issue #16](https://github.com/melusi-k/account/issues/16) stays open for the deferred device pass and explicit owner sign-off.
 **Last reconciled:** 3 December 2026.
 
 ## Baseline evolution

@@ -15,7 +15,7 @@ struct SettingsView: View {
 
     @State private var permissionState: NotificationPermissionState = .notDetermined
 
-    private let scheduler = LiveNotificationScheduler()
+    private let scheduler = ReminderEnvironment.makeScheduler()
 
     private var deviceRegionCurrency: String? {
         FirstLaunchSetup.deviceRegionCurrency()

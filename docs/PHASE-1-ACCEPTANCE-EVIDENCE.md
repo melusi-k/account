@@ -218,8 +218,8 @@ For each scenario, record:
 ## Immediate evidence work
 
 1. Current main is `6ae90185bded1cc42f71aab451f88554f8f8b96c`; [run 47045081877](https://github.com/melusi-k/account/actions/runs/47045081877) passed all five jobs, including unsigned Sideloadly IPA packaging and pre-release publishing. Artifact: 469,247 bytes; [pre-release v0.1.433](https://github.com/melusi-k/account/releases/tag/v0.1.433).
-2. PRs #21, #22 and #24–#30 are merged. Their targeted regression coverage is now part of main; the merge itself does not constitute scenario sign-off.
-3. Continue criterion-by-criterion Given/When/Then and assertion review, prioritising the remaining Stage 1 gaps and any unresolved product decisions. Do not upgrade a scenario based only on a test name or merged PR.
+2. PRs #21, #22, #24–#30 and #33–#40 are merged. Their targeted regression coverage and evidence reconciliation are present in main; the merge itself does not constitute scenario sign-off.
+3. Stage 1's 27 core scenario rows have implementation/test mappings and owner-accepted automated assertions. Remaining baseline rows are separately staged or gated; map and verify them when their delivery stage is authorised. Do not upgrade a scenario based only on a test name or merged PR.
 4. Device-level force-quit/relaunch and offline journeys are explicitly deferred to a later validation pass. They do not block current repository implementation, automated regression tests or hosted CI.
 
 

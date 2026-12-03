@@ -53,6 +53,19 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.melusi.account.tests
         GENERATE_INFOPLIST_FILE: YES
 
+  AccountUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: Tests/AccountUITests
+    dependencies:
+      - target: Account
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.melusi.account.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Account
+
 schemes:
   Account:
     build:
@@ -61,3 +74,4 @@ schemes:
     test:
       targets:
         - AccountTests
+        - AccountUITests

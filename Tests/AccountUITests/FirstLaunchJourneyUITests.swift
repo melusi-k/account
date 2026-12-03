@@ -1,0 +1,34 @@
+import XCTest
+
+/// Stage 2 verification work package: the first critical UI journey. A fresh
+/// install shows the first-launch setup, finishing it reaches the main tabs, and
+/// the setup does not return on the next launch.
+final class FirstLaunchJourneyUITests: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    @MainActor
+    func testFirstLaunchSetupCompletesAndDoesNotReturnOnRelaunch() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        // Fresh install: the setup sheet is up and offers the save action.
+        let saveButton = app.buttons["Save and start"]
+        XCTAssertTrue(saveButton.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Welcome"].exists)
+
+        saveButton.tap()
+
+        // Setup completes into the main tabs.
+        XCTAssertTrue(app.tabBars.buttons["Commitments"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.tabBars.buttons["Account"].exists)
+        XCTAssertTrue(app.tabBars.buttons["Settings"].exists)
+
+        // Relaunch: the setup does not come back.
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Commitments"].waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["Save and start"].waitForExistence(timeout: 3))
+    }
+}

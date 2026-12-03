@@ -350,6 +350,84 @@ struct MonthlyAccountStoreTests {
     }
 
     @MainActor
+    @Test("AC-023: carry-forward preserves only the amount explicitly confirmed in the replacement")
+    func carryForwardPersistsUserConfirmedAmountWithoutCalculatingRemainder() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let category = try category(container)
+
+        var originalDraft = CommitmentDraft()
+        originalDraft.name = "Pay back Thabo"
+        originalDraft.categoryID = category.id
+        originalDraft.kind = .onceOff
+        originalDraft.onceOffDueDate = try date("2027-01-20")
+        originalDraft.amountText = "500"
+        originalDraft.currencyCode = "ZAR"
+        let originalValidated = try #require(CommitmentDraftValidation.validated(originalDraft))
+        let original = try CommitmentManagement.createCommitment(
+            originalValidated,
+            accountingDay: 1,
+            in: context
+        )
+
+        let period = try january2027()
+        let account = try #require(try MonthlyAccountStore.begin(period: period, in: context))
+        let entry = try #require(
+            try MonthlyAccountStore.walkthroughEntries(
+                for: account.id,
+                sort: .alphabetical,
+                in: context
+            ).first
+        )
+        try MonthlyAccountStore.recordAnswer(
+            entryID: entry.id,
+            answer: .partlyKept,
+            note: "Remainder agreed separately",
+            in: context
+        )
+
+        // The replacement amount is explicitly supplied by the user; it is not
+        // calculated as a difference from the original R500 commitment.
+        var replacementDraft = CommitmentDraft()
+        replacementDraft.name = "Pay back Thabo"
+        replacementDraft.categoryID = category.id
+        replacementDraft.kind = .onceOff
+        replacementDraft.onceOffDueDate = try date("2027-02-10")
+        replacementDraft.amountText = "125"
+        replacementDraft.currencyCode = "ZAR"
+        let replacementValidated = try #require(
+            CommitmentDraftValidation.validated(replacementDraft)
+        )
+
+        try MonthlyAccountStore.carryForwardOnceOff(
+            replacement: replacementValidated,
+            endingOriginalID: original.id,
+            accountingDay: 1,
+            in: context
+        )
+
+        let all = try context.fetch(FetchDescriptor<CommitmentRecord>())
+        #expect(all.count == 2)
+        let replacement = try #require(all.first { $0.id != original.id })
+        #expect(replacement.amountCanonical == "125")
+        #expect(replacement.currencyCode == "ZAR")
+        #expect(replacement.dueDateISO == "2027-02-10")
+        let endedOriginal = try #require(all.first { $0.id == original.id })
+        #expect(endedOriginal.amountCanonical == "500")
+        #expect(endedOriginal.effectiveEndDateISO == "2027-01-20")
+
+        let preservedEntry = try #require(
+            try MonthlyAccountStore.walkthroughEntries(
+                for: account.id,
+                sort: .alphabetical,
+                in: context
+            ).first
+        )
+        #expect(preservedEntry.answer == .partlyKept)
+        #expect(preservedEntry.note == "Remainder agreed separately")
+    }
+
+    @MainActor
     @Test("AC-023: a failed carry-forward persists nothing - replacement and closure are one transaction")
     func carryForwardFailureLeavesNoPartialResult() throws {
         let container = try makeContainer()

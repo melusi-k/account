@@ -48,7 +48,14 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
 
     @MainActor
     private func openSettings(_ app: XCUIApplication) {
-        app.tabBars.buttons["Settings"].tap()
+        // A tab tap can be swallowed while the setup sheet is still dismissing on a slow
+        // runner, so tap again once if the Settings screen has not appeared.
+        let tab = app.tabBars.buttons["Settings"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 10))
+        tab.tap()
+        if !app.navigationBars["Settings"].waitForExistence(timeout: 8) {
+            tab.tap()
+        }
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
     }
 
@@ -155,13 +162,19 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         XCTAssertTrue(nameField.waitForExistence(timeout: 10))
         nameField.tap()
         nameField.typeText(" bill")
+        XCTAssertEqual(nameField.value as? String, "Water bill")
         app.buttons["Save"].firstMatch.tap()
 
-        let renamedTitle = app.navigationBars["Water bill"]
-        let renamedText = app.staticTexts["Water bill"]
-        XCTAssertTrue(
-            renamedTitle.waitForExistence(timeout: 15) || renamedText.waitForExistence(timeout: 5)
-        )
+        // The edit sheet closes on a successful save. If an alert (duplicate, blocked
+        // period or save error) is up instead, report which one it is.
+        let alert = app.alerts.firstMatch
+        XCTAssertFalse(alert.waitForExistence(timeout: 3), "Unexpected alert after saving the edit: \(alert.debugDescription)")
+        XCTAssertTrue(nameField.waitForNonExistence(timeout: 20), "The edit sheet did not close after Save")
+
+        let renamed = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@", "Water bill"))
+            .firstMatch
+        XCTAssertTrue(renamed.waitForExistence(timeout: 20), "The renamed commitment is not shown")
     }
 
     // MARK: AC-044

@@ -15,7 +15,7 @@ enum ArchiveError: Error, Equatable {
 }
 
 /// Archive file format v1 (BL-09a). The file is canonical JSON: sorted keys, dates as seconds
-/// since 1970, a format version and a SHA-256 of the canonically encoded payload. A decode
+/// since the 2001 reference date, a format version and a SHA-256 of the canonically encoded payload. A decode
 /// recomputes the checksum and rejects the file when it differs, so a truncated or edited file
 /// never reaches a restore.
 enum ArchiveCodec {
@@ -37,13 +37,21 @@ enum ArchiveCodec {
     private static func makeEncoder() -> JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        encoder.dateEncodingStrategy = .secondsSince1970
+        // Reference-date seconds are stored exactly. The 1970 variant adds an offset in floating
+        // point, so a sub-second date would not round-trip and the checksum would then fail.
+        encoder.dateEncodingStrategy = .custom { date, encoder in
+            var container = encoder.singleValueContainer()
+            try container.encode(date.timeIntervalSinceReferenceDate)
+        }
         return encoder
     }
 
     private static func makeDecoder() -> JSONDecoder {
         let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .secondsSince1970
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            return Date(timeIntervalSinceReferenceDate: try container.decode(Double.self))
+        }
         return decoder
     }
 

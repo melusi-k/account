@@ -1,6 +1,6 @@
 # Phase 2 plan: product expansion
 
-Status: proposed order, built as small PRs. Owner decision of 2026-12-03 ("2. Yes"): the "no forecasting" line in PRD-001 section 5 is lifted so Phase 2 can include planning and forecasting. Phase 2 follows Phase 1 (merged through Stage 5, main fa2429c). Nothing here implies sign-off of Phase 1; the owner closes the issues.
+Status: built as small PRs, one per item. Owner decision of 2026-12-03 ("2. Yes"): the "no forecasting" line in PRD-001 section 5 is lifted so Phase 2 can include planning and forecasting. Phase 2 follows Phase 1 (merged through Stage 5, main fa2429c). Nothing here implies sign-off of Phase 1; the owner closes the issues.
 
 ## Themes (from the owner-accepted recommendation)
 
@@ -41,9 +41,25 @@ Each PR is small, reviewed on its own, and merged only when build-and-test, thre
 
 The order puts read-only, pure-domain work first so the riskiest piece (any schema change in P2-6) lands after the screens that depend on it are proven.
 
-## Open product calls
+## Product calls (decided 4 December 2026)
 
-These are proposals, not decisions. Each is reported to the owner before the PR that depends on it merges.
+Decided by the owner's Instinct under the "2. Yes" and merge-when-ready instructions, and reported to the owner.
 
-- P2-5: whether the forecast horizon is fixed at 3 months or user-selectable.
-- P2-6: whether a skipped occurrence is recorded in the monthly account as "skipped" or only removed from the schedule.
+- P2-5: the forecast horizon is fixed at three accounting periods (the one containing today and the next two). It is not user-selectable. The "Hide amounts" toggle is on the Coming up screen itself (stored as `forecastHideAmounts`), not in Settings.
+- P2-6: a skipped occurrence is only removed from the schedule. It is stored as a one-day pause interval, so no account state is created and no schema change or migration was needed.
+
+## Delivery status
+
+Acceptance criteria and evidence for each item are in [PHASE-2-ACCEPTANCE.md](./PHASE-2-ACCEPTANCE.md).
+
+| # | PR | Status |
+|---|----|--------|
+| P2-0 | #66 | Merged |
+| P2-1 | #67 | Merged |
+| P2-2 | #68 | Merged |
+| P2-3 | #69 | Merged |
+| P2-4 | #70 | Merged |
+| P2-5 | #71 | Merged |
+| P2-6 | #72 | Merged |
+| P2-7 | #73 | Merged |
+| P2-8 | this PR | Evidence |

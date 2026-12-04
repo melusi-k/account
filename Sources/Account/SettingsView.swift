@@ -95,6 +95,13 @@ struct SettingsView: View {
                 Text("The month-end reminder arrives on the last day of the accounting month, only for a month that has commitments. The optional mid-month nudge asks once, halfway through the month. No notification is ever scheduled without your explicit turn-on.")
             }
             Section {
+                NavigationLink("Backup and restore") {
+                    BackupRestoreView()
+                }
+            } footer: {
+                Text("A backup is a file you control. Save it and open it with the Files app; iCloud Drive is used when it is available.")
+            }
+            Section {
                 Toggle("App lock", isOn: appLockBinding)
                 if appLockEnabled {
                     Picker("Lock after", selection: $appLockTimeout) {

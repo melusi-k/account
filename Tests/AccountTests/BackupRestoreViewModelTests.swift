@@ -1,0 +1,148 @@
+import Foundation
+import Testing
+@testable import Account
+
+/// Unit tests for the rules behind the backup and restore screens (S5-B2): form validation,
+/// the automatic-backup preference and its persisted state, and the restore plan's defaults and
+/// per-record choices.
+struct BackupRestoreViewModelTests {
+    private func makeDefaults() throws -> (UserDefaults, () -> Void) {
+        let suite = "backup-restore-vm-tests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        return (defaults, { defaults.removePersistentDomain(forName: suite) })
+    }
+
+    // MARK: Automatic-backup preference
+
+    @Test func automaticBackupDefaultsToOff() throws {
+        let (defaults, cleanup) = try makeDefaults()
+        defer { cleanup() }
+        #expect(AutomaticBackupPreferences.isEnabled(in: defaults) == false)
+    }
+
+    @Test func automaticBackupTogglePersists() throws {
+        let (defaults, cleanup) = try makeDefaults()
+        defer { cleanup() }
+        AutomaticBackupPreferences.setEnabled(true, in: defaults)
+        #expect(AutomaticBackupPreferences.isEnabled(in: defaults) == true)
+        AutomaticBackupPreferences.setEnabled(false, in: defaults)
+        #expect(AutomaticBackupPreferences.isEnabled(in: defaults) == false)
+    }
+
+    @Test func backupStateRoundTripsThroughDefaults() throws {
+        let (defaults, cleanup) = try makeDefaults()
+        defer { cleanup() }
+        var state = BackupState()
+        #expect(AutomaticBackupPreferences.state(in: defaults) == state)
+        state.markChanged()
+        state.lastSuccessAt = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        state.lastContentChecksum = "abc123"
+        AutomaticBackupPreferences.saveState(state, in: defaults)
+        #expect(AutomaticBackupPreferences.state(in: defaults) == state)
+    }
+
+    @Test func corruptStoredStateFallsBackToEmpty() throws {
+        let (defaults, cleanup) = try makeDefaults()
+        defer { cleanup() }
+        defaults.set(Data("not json".utf8), forKey: AutomaticBackupPreferences.stateKey)
+        #expect(AutomaticBackupPreferences.state(in: defaults) == BackupState())
+    }
+
+    // MARK: Create-backup form
+
+    @Test func encryptedBackupNeedsMatchingPassphraseAndAcknowledgement() {
+        var form = CreateBackupForm()
+        #expect(form.canCreate == false)
+        form.passphrase = "correct horse"
+        form.confirmPassphrase = "correct horse"
+        #expect(form.canCreate == false, "The lost-passphrase warning must be acknowledged")
+        form.acknowledgedLossRisk = true
+        #expect(form.canCreate)
+        form.confirmPassphrase = "different"
+        #expect(form.canCreate == false)
+        #expect(form.showsPassphraseMismatch)
+    }
+
+    @Test func emptyPassphraseCannotCreate() {
+        var form = CreateBackupForm()
+        form.acknowledgedLossRisk = true
+        #expect(form.canCreate == false)
+    }
+
+    @Test func unencryptedBackupIsAnExplicitChoice() {
+        var form = CreateBackupForm()
+        form.useEncryption = false
+        #expect(form.canCreate)
+        #expect(form.protection == .none)
+        #expect(form.showsPassphraseMismatch == false)
+    }
+
+    @Test func protectionCarriesPassphraseAndRecoveryKeyChoice() {
+        var form = CreateBackupForm()
+        form.passphrase = "pw"
+        form.withRecoveryKey = true
+        #expect(form.protection == .encrypted(passphrase: "pw", withRecoveryKey: true))
+    }
+
+    // MARK: Restore plan
+
+    private func makePreview() -> ArchiveMergeSummary {
+        var summary = ArchiveMergeSummary()
+        summary.conflicts = [
+            ArchiveConflict(kind: .commitment, itemID: UUID(uuidString: "00000000-0000-0000-0000-0000000000B1")!, label: "Rent")
+        ]
+        summary.similarNames = [
+            ArchiveConflict(kind: .category, itemID: UUID(uuidString: "00000000-0000-0000-0000-0000000000A1")!, label: "Home")
+        ]
+        return summary
+    }
+
+    @Test func restorePlanDefaultsKeepLocalAndImportSimilar() {
+        let preview = makePreview()
+        let plan = RestorePlan(preview: preview)
+        let conflictID = preview.conflicts[0].itemID
+        let similarID = preview.similarNames[0].itemID
+        #expect(plan.choice(for: conflictID) == .keepLocal)
+        #expect(plan.skipsSimilar(similarID) == false)
+        #expect(plan.settingsChoice == .keepLocal)
+        #expect(plan.mode == .merge)
+        if case .merge(let choices, let settings) = plan.restoreMode {
+            #expect(choices.isEmpty)
+            #expect(settings == .keepLocal)
+        } else {
+            Issue.record("Expected a merge mode")
+        }
+    }
+
+    @Test func perRecordChoicesReachTheRestoreMode() {
+        let preview = makePreview()
+        var plan = RestorePlan(preview: preview)
+        let conflictID = preview.conflicts[0].itemID
+        let similarID = preview.similarNames[0].itemID
+        plan.setChoice(.useImported, for: conflictID)
+        plan.setChoice(.skipImported, for: similarID)
+        plan.settingsChoice = .fillUnset
+        guard case .merge(let choices, let settings) = plan.restoreMode else {
+            Issue.record("Expected a merge mode")
+            return
+        }
+        #expect(choices[conflictID] == .useImported)
+        #expect(choices[similarID] == .skipImported)
+        #expect(settings == .fillUnset)
+    }
+
+    @Test func replaceModeIgnoresChoices() {
+        let preview = makePreview()
+        var plan = RestorePlan(preview: preview)
+        plan.mode = .replace
+        plan.setChoice(.useImported, for: preview.conflicts[0].itemID)
+        #expect(plan.restoreMode == .replace)
+    }
+
+    // MARK: Copy
+
+    @Test func lostPassphraseWarningIsPlain() {
+        #expect(BackupSectionCopy.lostPassphraseWarning.contains("cannot be recovered"))
+        #expect(BackupSectionCopy.iCloudUnavailable.contains("Files app"))
+    }
+}

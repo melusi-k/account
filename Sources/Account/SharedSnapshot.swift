@@ -38,7 +38,7 @@ struct SharedSnapshotStore {
     init(fileManager: FileManager = .default, groupIdentifier: String = SharedSnapshotStore.appGroupIdentifier) {
         fileURL = fileManager
             .containerURL(forSecurityApplicationGroupIdentifier: groupIdentifier)?
-            .appendingPathComponent(fileName)
+            .appendingPathComponent(SharedSnapshotStore.fileName)
     }
 
     /// For tests: point the store at any directory.

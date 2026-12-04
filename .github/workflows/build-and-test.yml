@@ -237,11 +237,21 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
-          if [[ -z "$INPUT_VERSION" ]]; then
+          if [[ -n "$INPUT_VERSION" ]]; then
+            FULL_VERSION="$INPUT_VERSION"
+          elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             echo "A semantic release_version input is required for a manually approved release." >&2
             exit 1
+          else
+            # Push and pull_request runs are not releases: keep the milestone
+            # base plus the run number so the Sideloadly artifact still builds.
+            BASE_VERSION="$(sed -nE 's/^ *MARKETING_VERSION: *"([0-9]+\.[0-9]+)".*/\1/p' project.yml | head -1)"
+            if [[ -z "$BASE_VERSION" ]]; then
+              echo 'project.yml MARKETING_VERSION must be a milestone base like "0.1".' >&2
+              exit 1
+            fi
+            FULL_VERSION="$BASE_VERSION.$RUN_NUMBER"
           fi
-          FULL_VERSION="$INPUT_VERSION"
           if [[ ! "$FULL_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
             echo "Resolved version $FULL_VERSION is not canonical MAJOR.MINOR.PATCH." >&2
             exit 1

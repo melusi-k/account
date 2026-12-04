@@ -11,6 +11,7 @@ struct MonthlyWalkthroughView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("listGroupingEnabled") private var groupingEnabled = true
     @AppStorage("listSortPreference") private var sortStorageKey = "alphabetical"
     @AppStorage("accountingDay") private var accountingDay = 1
@@ -41,6 +42,18 @@ struct MonthlyWalkthroughView: View {
         CommitmentSortPreference(storageKey: sortStorageKey) ?? .alphabetical
     }
 
+    /// What the Live Activity may show (Decisions 61-62): period label, status, counts only.
+    private func liveActivityContent(
+        status: LiveActivityContent.LiveActivityAccountStatus = .inProgress
+    ) -> LiveActivityContent {
+        LiveActivityContent(
+            periodLabel: periodLabel,
+            status: status,
+            answered: entries.count(where: { $0.answer != nil }),
+            total: entries.count
+        )
+    }
+
     private var amendmentStateLabel: String? {
         guard let account = matches.first, account.parentSnapshotID != nil else { return nil }
         return AccountVersionState.amendmentInProgress(version: account.versionNumber).label
@@ -56,7 +69,43 @@ struct MonthlyWalkthroughView: View {
         return MonthlyAccountEngine.periodLabel(period)
     }
 
-    var body: some View {
+    private var carryForwardDialogBinding: Binding<Bool> {
+        Binding(
+            get: { carryForwardEntry != nil && !showingCarryForwardForm },
+            set: { if !$0 { carryForwardEntry = nil } }
+        )
+    }
+
+    private var closeAlertBinding: Binding<Bool> {
+        Binding(
+            get: { confirmingCloseEntry != nil },
+            set: { if !$0 { confirmingCloseEntry = nil } }
+        )
+    }
+
+    private var saveErrorBinding: Binding<Bool> {
+        Binding(
+            get: { saveError != nil },
+            set: { if !$0 { saveError = nil } }
+        )
+    }
+
+    private var completionErrorBinding: Binding<Bool> {
+        Binding(
+            get: { completionError != nil },
+            set: { if !$0 { completionError = nil } }
+        )
+    }
+
+    private func handleScenePhase(_ phase: ScenePhase) {
+        // A Live Activity that vanished while its session is active was dismissed by the
+        // user; record it so nothing recreates it this session (Decision 68).
+        if phase == .active {
+            LiveActivityEnvironment.coordinator.reconcileVisibility(sessionID: accountID)
+        }
+    }
+
+    private var pageContent: some View {
         Group {
             if let loadError {
                 ContentUnavailableView(
@@ -86,12 +135,16 @@ struct MonthlyWalkthroughView: View {
             }
         }
         .onAppear(perform: initialLoad)
+        .onChange(of: scenePhase) { _, phase in
+            handleScenePhase(phase)
+        }
+    }
+
+    private var dialogLayer: some View {
+        pageContent
         .confirmationDialog(
             "Partly kept",
-            isPresented: Binding(
-                get: { carryForwardEntry != nil && !showingCarryForwardForm },
-                set: { if !$0 { carryForwardEntry = nil } }
-            ),
+            isPresented: carryForwardDialogBinding,
             presenting: carryForwardEntry
         ) { entry in
             Button("Carry the rest forward") {
@@ -133,12 +186,13 @@ struct MonthlyWalkthroughView: View {
                 }
             }
         }
+    }
+
+    private var closeAlertLayer: some View {
+        dialogLayer
         .alert(
             "Close commitment?",
-            isPresented: Binding(
-                get: { confirmingCloseEntry != nil },
-                set: { if !$0 { confirmingCloseEntry = nil } }
-            ),
+            isPresented: closeAlertBinding,
             presenting: confirmingCloseEntry
         ) { entry in
             Button("Close commitment", role: .destructive) {
@@ -153,12 +207,13 @@ struct MonthlyWalkthroughView: View {
         } message: { entry in
             Text("\(entry.name) leaves the active list. Your \(periodLabel) answer stays recorded in this account.")
         }
+    }
+
+    var body: some View {
+        closeAlertLayer
         .alert(
             "Could not save",
-            isPresented: Binding(
-                get: { saveError != nil },
-                set: { if !$0 { saveError = nil } }
-            )
+            isPresented: saveErrorBinding
         ) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -166,10 +221,7 @@ struct MonthlyWalkthroughView: View {
         }
         .alert(
             "Could not complete",
-            isPresented: Binding(
-                get: { completionError != nil },
-                set: { if !$0 { completionError = nil } }
-            )
+            isPresented: completionErrorBinding
         ) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -373,6 +425,10 @@ struct MonthlyWalkthroughView: View {
         do {
             let snapshot = try AccountHistoryStore.complete(accountID: accountID, in: modelContext)
             completedSnapshotID = snapshot.id
+            LiveActivityEnvironment.coordinator.sessionCompleted(
+                sessionID: accountID,
+                content: liveActivityContent(status: .completed)
+            )
         } catch AccountHistoryStoreError.unansweredEntriesRemaining(let count) {
             completionError = "\(count) commitment(s) still need an answer before completion."
         } catch AccountHistoryStoreError.unsavedChangesMustBeSaved {
@@ -398,6 +454,12 @@ struct MonthlyWalkthroughView: View {
             pendingChanges = (try? AccountHistoryStore.pendingChanges(workingAccountID: accountID, in: modelContext)) ?? []
             loadLatestCompleted()
             loadError = nil
+            // Opening the walkthrough is the user beginning (or resuming) accounting for this
+            // session (Decision 65/69). Reopening refreshes rather than restarts.
+            LiveActivityEnvironment.coordinator.sessionBegan(
+                sessionID: accountID,
+                content: liveActivityContent()
+            )
         } catch {
             loadError = "The account could not be opened. \(error.localizedDescription)"
         }
@@ -440,6 +502,10 @@ struct MonthlyWalkthroughView: View {
                MonthlyAccountEngine.requiresOnceOffDecision(entries[currentIndex]) {
                 carryForwardEntry = entries[currentIndex]
             }
+            LiveActivityEnvironment.coordinator.progressChanged(
+                sessionID: accountID,
+                content: liveActivityContent()
+            )
         } catch {
             saveError = "The answer could not be saved. Nothing was stored; try again. \(error.localizedDescription)"
         }

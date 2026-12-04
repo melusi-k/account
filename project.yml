@@ -61,6 +61,11 @@ targets:
       - path: Sources/Account/SharedSnapshot.swift
       - path: Sources/Account/LiveActivityController.swift
       - path: Sources/Account/AccountLiveActivity.swift
+    info:
+      path: Config/AccountWidgets-Info.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:
       path: Config/AccountWidgets.entitlements
       properties:
@@ -79,6 +84,11 @@ targets:
     sources:
       - path: Sources/AccountWatch
       - path: Sources/Account/SharedSnapshot.swift
+    info:
+      path: Config/AccountWatch-Info.plist
+      properties:
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: com.melusi.account
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.melusi.account.watch

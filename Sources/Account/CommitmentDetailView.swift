@@ -11,16 +11,19 @@ struct CommitmentDetailView: View {
     @Environment(\.modelContext) private var modelContext
     @Query private var matches: [CommitmentRecord]
     @Query private var categories: [CategoryRecord]
+    @Query private var pauseRecords: [CommitmentPauseIntervalRecord]
 
     @State private var showingEdit = false
     @State private var showingEndSheet = false
     @State private var endDate = Date()
     @State private var showingDeleteConfirmation = false
     @State private var actionErrorMessage: String? = nil
+    @State private var occurrenceToSkip: CivilDate?
 
     init(commitmentID: UUID) {
         self.commitmentID = commitmentID
         _matches = Query(filter: #Predicate<CommitmentRecord> { $0.id == commitmentID })
+        _pauseRecords = Query(filter: #Predicate<CommitmentPauseIntervalRecord> { $0.commitmentID == commitmentID })
     }
 
     private var record: CommitmentRecord? {
@@ -101,6 +104,7 @@ struct CommitmentDetailView: View {
                     row("Due date", format(due))
                 }
             }
+            upcomingSection(record)
             if record.amountCanonical != nil || record.note != nil {
                 Section("Details") {
                     if let amount = record.amountCanonical, let currency = record.currencyCode {
@@ -126,10 +130,101 @@ struct CommitmentDetailView: View {
                 }
             }
         }
+        .alert(skipAlertTitle, isPresented: Binding(
+            get: { occurrenceToSkip != nil },
+            set: { if !$0 { occurrenceToSkip = nil } }
+        )) {
+            Button("Skip") {
+                if let date = occurrenceToSkip {
+                    skip(date)
+                }
+                occurrenceToSkip = nil
+            }
+            Button("Cancel", role: .cancel) {
+                occurrenceToSkip = nil
+            }
+        } message: {
+            Text("Only this occurrence is removed from the schedule. The commitment and everything else stay as they are.")
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             // iOS 26's floating tab bar overlaps the bottom of the list; keep the
             // action rows clear of it.
             Color.clear.frame(height: 64)
+        }
+    }
+
+    private func upcomingOccurrences(_ record: CommitmentRecord) -> [UpcomingOccurrence] {
+        let pauses = pauseRecords.compactMap { stored -> PauseIntervalValue? in
+            guard let start = civilDate(stored.startDateISO) else { return nil }
+            return try? PauseIntervalValue(
+                id: stored.id,
+                startDate: start,
+                endDate: civilDate(stored.endDateISO)
+            )
+        }
+        return (try? RecurringOccurrences.upcoming(
+            for: record, pauses: pauses, from: CivilDate.today(), count: 6
+        )) ?? []
+    }
+
+    @ViewBuilder
+    private func upcomingSection(_ record: CommitmentRecord) -> some View {
+        let occurrences = record.isEnded ? [] : upcomingOccurrences(record)
+        if !occurrences.isEmpty {
+            Section {
+                ForEach(occurrences) { occurrence in
+                    HStack {
+                        Text(format(occurrence.date))
+                            .strikethrough(occurrence.isSkipped)
+                        if occurrence.isSkipped {
+                            Text("Skipped")
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button(occurrence.isSkipped ? "Restore" : "Skip") {
+                            if occurrence.isSkipped {
+                                restore(occurrence.date)
+                            } else {
+                                occurrenceToSkip = occurrence.date
+                            }
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
+            } header: {
+                Text("Next occurrences")
+            } footer: {
+                Text("Skipping removes one occurrence from the schedule. Nothing else changes, and you can restore it.")
+            }
+        }
+    }
+
+    private var skipAlertTitle: String {
+        "Skip \(occurrenceToSkip.map(format) ?? "this occurrence")?"
+    }
+
+    private func skip(_ date: CivilDate) {
+        do {
+            try CommitmentManagement.skipOccurrence(
+                commitmentID: commitmentID,
+                on: date,
+                today: CivilDate.today(),
+                in: modelContext
+            )
+        } catch {
+            actionErrorMessage = "That occurrence could not be skipped. Nothing changed; try again. (\(error.localizedDescription))"
+        }
+    }
+
+    private func restore(_ date: CivilDate) {
+        do {
+            try CommitmentManagement.restoreOccurrence(
+                commitmentID: commitmentID,
+                on: date,
+                in: modelContext
+            )
+        } catch {
+            actionErrorMessage = "That occurrence could not be restored. Nothing changed; try again. (\(error.localizedDescription))"
         }
     }
 

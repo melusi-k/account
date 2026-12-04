@@ -1,5 +1,22 @@
 # Phase 1 — Acceptance Evidence Tracker
 
+# Current implementation reconciliation — 4 December 2026
+
+> This dated note supersedes stale "current stage", latest-main, CI-run and release references in the historical sections below. Those sections remain as an audit trail; use [DELIVERY-STATUS.md](./DELIVERY-STATUS.md) for the live stage and release-policy view.
+
+- Stage 1 core slice remains 27/27 owner-accepted automated store/engine passes under the 3 December instruction; explicit sign-off remains 0/27 and the physical-device pass is deferred.
+- Stage 2 (Issue #17) implementation has advanced through PRs #42 and #44 plus subsequent UI/test work; the issue remains open pending a criterion-by-criterion exit reconciliation.
+- Stage 3 (Issue #18) reminder, onboarding, accessibility audit and UI journey work is merged across PRs #45–#53. Simulator/UI automation is not physical-device or full VoiceOver verification; those checks remain deferred as directed.
+- Stage 4 (Issue #19): PR #51 app lock, #55 currency core, #56 Frankfurter provider and #58 fallback provider are merged. This does not prove the separate monthly insights/trends scope is implemented.
+- Stage 5 (Issue #20): PR #57 archive export/format is merged. PR #59 restore/automatic backup is open and its archive tests are failing; it is not accepted or merged.
+- Release policy is now manual-dispatch-only on `main`, with a required semantic version input (workflow policy commit `58d7d0771e8ba9e26b3952fcddfdd34c8013f06b`). The resulting main CI run still needs to pass before this change is treated as verified.
+- Open PR #60's simulator warm-up work remains subject to the full test suites and review-rules; its PR description now references Issue #16 and AC-047.
+
+Scenario counts must not be increased merely because implementation PRs mention an AC. Add a scenario to "automated verified" only after its relevant test passes on the exact reviewed main commit; preserve separate owner-accepted, device-verified and signed-off states.
+
+---
+
+
 **Baseline:** 62 approved scenarios from [Phase 1 Acceptance Criteria](./PRDS/PHASE-1-ACCEPTANCE-CRITERIA.md), owner-delegated approval dated 30 November 2026.  
 **Delivery owner:** Product owner (Melusi).  
 **Current stage:** Stage 2 — [Issue #17](https://github.com/melusi-k/account/issues/17), active per the owner's 3 December 2026 instruction (`phonemsg-01M8X997TXH2CJ9Y5PPGS2NTX3`); Stage 1 — [Issue #16](https://github.com/melusi-k/account/issues/16) stays open for the deferred device pass and explicit owner sign-off.

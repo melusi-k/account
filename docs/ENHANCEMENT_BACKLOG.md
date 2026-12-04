@@ -4,6 +4,8 @@
 
 **Product principle:** Accountability without judgement.
 
+**Live implementation and release-policy ledger:** [docs/DELIVERY-STATUS.md](./DELIVERY-STATUS.md). Use that file for current merged/open work and policy state; this roadmap defines intended stage scope and exit gates.
+
 ## Delivery sequence
 
 | Stage | GitHub issue | Focus | Exit gate |
@@ -16,7 +18,7 @@
 
 ## Sequencing rules
 
-1. Work in stage order. Stage 1 is the immediate priority; do not pull optional Stage 4 or 5 features ahead of core reliability.
+1. Preserve the core journey as the product priority while allowing already-authorised Stage 4 and Stage 5 batches to proceed in parallel where their contracts are stable. Do not let optional work compromise or block core accounting.
 2. Each stage is tracked by its GitHub issue. Keep implementation tasks, pull requests and acceptance evidence linked to that issue.
 3. Existing BL work packages remain the detailed technical breakdown; the stage issues group and sequence that work rather than replace it:
    - Stage 1–2: BL-00–BL-05 and the 62-scenario Phase 1 acceptance baseline.
@@ -30,7 +32,7 @@
 
 ## Current priority
 
-**Stage 1 — Issue #16.** Close the history persistence boundary risk, strengthen failure/relaunch tests, reconcile delivery documentation and establish traceable evidence for the 62-scenario baseline. Device-level testing will be performed in a later validation pass; it does not block continued repository implementation, automated tests or hosted CI. Move to Stage 2 when the repository-level Stage 1 exit gate is met.
+**Current delivery:** Stages 1–3 remain open for evidence reconciliation and explicit closure decisions. Stage 4 has merged app-lock and currency-conversion batches; Stage 5 has merged archive export/format and has restore/automatic-backup work under review. See [the live delivery ledger](./DELIVERY-STATUS.md) for exact PRs, blockers and the release-policy state. Device-level testing remains a deferred follow-on and does not block repository implementation, automated tests or hosted CI.
 
 ## Source documents
 

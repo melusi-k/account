@@ -11,8 +11,8 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Full version to publish (for example 0.2.0). Leave blank to use the milestone base from project.yml plus the run number."
-        required: false
+        description: "Required semantic version to publish (for example 0.2.0). Releases are created only by manually dispatching this workflow on main."
+        required: true
         type: string
       prerelease:
         description: "Publish this milestone as a pre-release."
@@ -62,9 +62,32 @@ jobs:
           fi
           echo "id=$DEVICE_ID" >> "$GITHUB_OUTPUT"
 
+      - name: Warm up the simulator
+        run: |
+          # On a fresh macOS runner the first few test-host app launches on a cold
+          # simulator stall and get killed (logged as "unexpected exit, crash, or
+          # test timeout" with no crash text, taking down whatever test is running).
+          # Boot the simulator ahead of time and run one small suite first so those
+          # cold launches land here. The warm-up result is discarded on purpose:
+          # the full run below executes every test and stays the result of record.
+          xcrun simctl boot "${{ steps.simulator.outputs.id }}" || true
+          xcrun simctl bootstatus "${{ steps.simulator.outputs.id }}" -b
+          xcodebuild build-for-testing \
+            -project account.xcodeproj \
+            -scheme Account \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
+            CODE_SIGNING_ALLOWED=NO
+          xcodebuild test-without-building \
+            -project account.xcodeproj \
+            -scheme Account \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
+            -only-testing:AccountTests/AccountAppTests \
+            -resultBundlePath "$RUNNER_TEMP/AccountWarmUp.xcresult" \
+            CODE_SIGNING_ALLOWED=NO || true
+
       - name: Build and run unit and UI tests
         run: |
-          xcodebuild test \
+          xcodebuild test-without-building \
             -project account.xcodeproj \
             -scheme Account \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
@@ -108,9 +131,31 @@ jobs:
           fi
           echo "id=$DEVICE_ID" >> "$GITHUB_OUTPUT"
 
+      - name: Warm up the simulator
+        run: |
+          # Same cold-simulator protection as the build-and-test job. The warm-up
+          # result is discarded on purpose; the full sanitizer run below stays the
+          # result of record.
+          xcrun simctl boot "${{ steps.simulator.outputs.id }}" || true
+          xcrun simctl bootstatus "${{ steps.simulator.outputs.id }}" -b
+          xcodebuild build-for-testing \
+            -project account.xcodeproj \
+            -scheme Account \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
+            -enableThreadSanitizer YES \
+            CODE_SIGNING_ALLOWED=NO
+          xcodebuild test-without-building \
+            -project account.xcodeproj \
+            -scheme Account \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
+            -only-testing:AccountTests/AccountAppTests \
+            -enableThreadSanitizer YES \
+            -resultBundlePath "$RUNNER_TEMP/AccountThreadSanitizerWarmUp.xcresult" \
+            CODE_SIGNING_ALLOWED=NO || true
+
       - name: Run unit tests with Thread Sanitizer
         run: |
-          xcodebuild test \
+          xcodebuild test-without-building \
             -project account.xcodeproj \
             -scheme Account \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
@@ -194,7 +239,12 @@ jobs:
           set -euo pipefail
           if [[ -n "$INPUT_VERSION" ]]; then
             FULL_VERSION="$INPUT_VERSION"
+          elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "A semantic release_version input is required for a manually approved release." >&2
+            exit 1
           else
+            # Push and pull_request runs are not releases: keep the milestone
+            # base plus the run number so the Sideloadly artifact still builds.
             BASE_VERSION="$(sed -nE 's/^ *MARKETING_VERSION: *"([0-9]+\.[0-9]+)".*/\1/p' project.yml | head -1)"
             if [[ -z "$BASE_VERSION" ]]; then
               echo 'project.yml MARKETING_VERSION must be a milestone base like "0.1".' >&2
@@ -272,7 +322,7 @@ jobs:
     name: publish-milestone-release
     needs:
       - package-sideloadly-ipa
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release_version != ''))
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_version != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -341,7 +391,7 @@ jobs:
         if: steps.validate.outputs.skip != 'true'
         env:
           RELEASE_VERSION: ${{ needs.package-sideloadly-ipa.outputs.marketing_version }}
-          PRERELEASE: ${{ github.event_name == 'push' && 'true' || inputs.prerelease }}
+          PRERELEASE: ${{ inputs.prerelease }}
           BUILD_NUMBER: ${{ needs.package-sideloadly-ipa.outputs.build_number }}
           GH_TOKEN: ${{ github.token }}
         run: |

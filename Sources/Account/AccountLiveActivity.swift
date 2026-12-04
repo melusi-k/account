@@ -123,31 +123,48 @@ final class AccountLiveActivityCoordinator {
         case .nothing:
             break
         case .start(let sessionID, let content):
-            // One at a time: end anything running before requesting the new one.
-            for activity in Activity<AccountActivityAttributes>.activities {
-                Task { await activity.end(dismissalPolicy: .immediate) }
-            }
-            let attributes = AccountActivityAttributes(sessionID: sessionID)
-            let activityContent = ActivityContent(state: content.contentState, staleDate: nil)
-            _ = try? Activity<AccountActivityAttributes>.request(
-                attributes: attributes,
-                content: activityContent,
-                pushType: nil
-            )
+            // One at a time: end anything running, then request the new one, in that order.
+            Task { await Self.restart(sessionID: sessionID, content: content) }
         case .update(let content):
-            for activity in Activity<AccountActivityAttributes>.activities {
-                Task { await activity.update(using: content.contentState) }
-            }
+            Task { await Self.updateAll(content) }
         case .endNow:
-            for activity in Activity<AccountActivityAttributes>.activities {
-                Task { await activity.end(dismissalPolicy: .immediate) }
-            }
+            Task { await Self.endAll() }
         case .endAfterDelay(let content, let minutes):
             let dismissal = Date().addingTimeInterval(TimeInterval(minutes * 60))
-            for activity in Activity<AccountActivityAttributes>.activities {
-                Task { await activity.end(using: content.contentState, dismissalPolicy: .after(dismissal)) }
+            Task { await Self.endAll(finalContent: content, dismissal: dismissal) }
+        }
+    }
+
+    // The activity objects are only touched inside these nonisolated helpers, so no
+    // main-actor-isolated Activity value is sent across an isolation boundary.
+    private nonisolated static func endAll(
+        finalContent: LiveActivityContent? = nil,
+        dismissal: Date? = nil
+    ) async {
+        for activity in Activity<AccountActivityAttributes>.activities {
+            if let finalContent, let dismissal {
+                await activity.end(using: finalContent.contentState, dismissalPolicy: .after(dismissal))
+            } else {
+                await activity.end(dismissalPolicy: .immediate)
             }
         }
+    }
+
+    private nonisolated static func updateAll(_ content: LiveActivityContent) async {
+        for activity in Activity<AccountActivityAttributes>.activities {
+            await activity.update(using: content.contentState)
+        }
+    }
+
+    private nonisolated static func restart(sessionID: UUID, content: LiveActivityContent) async {
+        await endAll()
+        let attributes = AccountActivityAttributes(sessionID: sessionID)
+        let activityContent = ActivityContent(state: content.contentState, staleDate: nil)
+        _ = try? Activity<AccountActivityAttributes>.request(
+            attributes: attributes,
+            content: activityContent,
+            pushType: nil
+        )
     }
 }
 

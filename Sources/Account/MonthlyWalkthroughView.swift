@@ -429,6 +429,7 @@ struct MonthlyWalkthroughView: View {
                 sessionID: accountID,
                 content: liveActivityContent(status: .completed)
             )
+            SharedSnapshotPublisher.publish(in: modelContext, accountingDay: accountingDay)
         } catch AccountHistoryStoreError.unansweredEntriesRemaining(let count) {
             completionError = "\(count) commitment(s) still need an answer before completion."
         } catch AccountHistoryStoreError.unsavedChangesMustBeSaved {
@@ -460,6 +461,7 @@ struct MonthlyWalkthroughView: View {
                 sessionID: accountID,
                 content: liveActivityContent()
             )
+            SharedSnapshotPublisher.publish(in: modelContext, accountingDay: accountingDay)
         } catch {
             loadError = "The account could not be opened. \(error.localizedDescription)"
         }
@@ -506,6 +508,7 @@ struct MonthlyWalkthroughView: View {
                 sessionID: accountID,
                 content: liveActivityContent()
             )
+            SharedSnapshotPublisher.publish(in: modelContext, accountingDay: accountingDay)
         } catch {
             saveError = "The answer could not be saved. Nothing was stored; try again. \(error.localizedDescription)"
         }

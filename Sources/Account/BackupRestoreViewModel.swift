@@ -1,0 +1,140 @@
+import Foundation
+
+/// Unit-testable logic behind the backup and restore Settings screens (S5-B2). The views keep
+/// no rules of their own; every decision a test can reach lives here.
+
+/// The fixed user-facing wording for the backup section. Kept in one place so the screens and
+/// the tests agree on it.
+enum BackupSectionCopy {
+    /// Shown next to the passphrase field and required to be acknowledged before an encrypted
+    /// backup can be created (product call 5: the UI states the consequence plainly).
+    static let lostPassphraseWarning =
+        "If you lose this passphrase, the backup cannot be recovered. There is no reset and no other way in."
+    /// Shown when iCloud Drive is not available. Plain wording, per the S5-B2 decision: the
+    /// Files app is the working path and iCloud is shown only when it is actually available.
+    static let iCloudUnavailable =
+        "iCloud backup is unavailable on this device. You can still save and open backup files with the Files app."
+    static let automaticBackupFooter =
+        "When on, account makes at most one automatic backup a day, only after something changed, and keeps daily backups for a week plus weekly ones for a month. An automatic backup always uses a passphrase."
+}
+
+/// Backup store locations. iCloud Drive is optional; the Files app (the on-device store plus
+/// save/open panels) always works, including in a sideloaded build with no iCloud entitlement.
+enum BackupStoreLocations {
+    /// The on-device backup folder, visible to the user through save/open panels.
+    static func localStore(fileManager: FileManager = .default) -> ArchiveBackupStore {
+        let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? fileManager.temporaryDirectory
+        return ArchiveBackupStore(
+            directory: documents.appendingPathComponent("Backups", isDirectory: true),
+            requiresEncryption: false
+        )
+    }
+
+    /// The iCloud Drive backup store, or nil when iCloud Drive is off, the user is signed out,
+    /// or the build has no iCloud entitlement. The first lookup can block; call it off the main
+    /// thread.
+    static func iCloudStore(fileManager: FileManager = .default) -> ArchiveBackupStore? {
+        guard let directory = ArchiveBackupStore.iCloudDirectory(fileManager: fileManager) else { return nil }
+        return ArchiveBackupStore(directory: directory, requiresEncryption: true)
+    }
+}
+
+/// The automatic-backup toggle and its persisted run state (AC-032..034 wiring). The toggle is
+/// a plain preference; the state survives launches so the 24-hour limit and the failure backoff
+/// keep working across them. Scheduling the runner is the background-task wiring and is not
+/// part of this change.
+enum AutomaticBackupPreferences {
+    static let enabledKey = "automaticBackupEnabled"
+    static let stateKey = "automaticBackupState"
+
+    static func isEnabled(in defaults: UserDefaults) -> Bool {
+        defaults.bool(forKey: enabledKey)
+    }
+
+    static func setEnabled(_ enabled: Bool, in defaults: UserDefaults) {
+        defaults.set(enabled, forKey: enabledKey)
+    }
+
+    static func state(in defaults: UserDefaults) -> BackupState {
+        guard let data = defaults.data(forKey: stateKey),
+              let state = try? JSONDecoder().decode(BackupState.self, from: data)
+        else { return BackupState() }
+        return state
+    }
+
+    static func saveState(_ state: BackupState, in defaults: UserDefaults) {
+        defaults.set(try? JSONEncoder().encode(state), forKey: stateKey)
+    }
+}
+
+/// Validation for the create-backup form. Choosing no encryption is always explicit.
+struct CreateBackupForm: Equatable {
+    var useEncryption = true
+    var passphrase = ""
+    var confirmPassphrase = ""
+    var withRecoveryKey = false
+    /// The user has read and accepted the lost-passphrase warning. Required for encryption.
+    var acknowledgedLossRisk = false
+
+    var showsPassphraseMismatch: Bool {
+        useEncryption && !confirmPassphrase.isEmpty && passphrase != confirmPassphrase
+    }
+
+    var canCreate: Bool {
+        guard useEncryption else { return true }
+        return !passphrase.isEmpty && passphrase == confirmPassphrase && acknowledgedLossRisk
+    }
+
+    var protection: ArchiveProtection {
+        useEncryption ? .encrypted(passphrase: passphrase, withRecoveryKey: withRecoveryKey) : .none
+    }
+}
+
+/// The plan a restore screen builds up: merge or replace, a settings choice, and one choice per
+/// flagged record. Defaults are the conservative ones: keep local data, import lookalikes as
+/// separate records, and keep local settings (AC-036).
+struct RestorePlan: Equatable {
+    enum Mode: String, CaseIterable, Equatable, Sendable {
+        case merge = "Merge"
+        case replace = "Replace everything"
+    }
+
+    var mode: Mode = .merge
+    var settingsChoice: ArchiveSettingsChoice = .keepLocal
+    /// Same-ID conflicts from the preview, in preview order.
+    let conflictIDs: [UUID]
+    /// Similar-name records from the preview, in preview order.
+    let similarIDs: [UUID]
+    private var choices: [UUID: ArchiveConflictChoice] = [:]
+
+    init(preview: ArchiveMergeSummary) {
+        conflictIDs = preview.conflicts.map(\.itemID)
+        similarIDs = preview.similarNames.map(\.itemID)
+    }
+
+    /// The effective choice for a record: the explicit one, or the default for its kind.
+    func choice(for itemID: UUID) -> ArchiveConflictChoice {
+        if let explicit = choices[itemID] { return explicit }
+        return .keepLocal
+    }
+
+    /// Whether a similar-name record is skipped. Default is to import it as a separate record.
+    func skipsSimilar(_ itemID: UUID) -> Bool {
+        choices[itemID] == .skipImported
+    }
+
+    mutating func setChoice(_ choice: ArchiveConflictChoice, for itemID: UUID) {
+        choices[itemID] = choice
+    }
+
+    /// Only the choices that mean something for the mode go in: a Replace ignores them all.
+    var restoreMode: ArchiveRestoreMode {
+        switch mode {
+        case .replace:
+            return .replace
+        case .merge:
+            return .merge(choices: choices, settings: settingsChoice)
+        }
+    }
+}

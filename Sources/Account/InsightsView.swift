@@ -33,6 +33,13 @@ struct InsightsView: View {
                 )
             } else {
                 rangeSection
+                if allPeriods.count >= 2 {
+                    Section {
+                        NavigationLink("Compare two periods") {
+                            ComparisonView()
+                        }
+                    }
+                }
                 periodsSection
                 commitmentsSection
             }

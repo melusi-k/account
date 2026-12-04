@@ -88,8 +88,20 @@ struct CommitmentsHomeView: View {
         }
     }
 
+    private var showsOverview: Bool {
+        !commitments.isEmpty && !query.hasActiveFilters
+    }
+
+    private var overviewRefreshKey: String {
+        let latest = commitments.map(\.updatedAt).max()?.timeIntervalSince1970 ?? 0
+        return "\(commitments.count)|\(pauses.count)|\(latest)|\(accountingDay)"
+    }
+
     var body: some View {
         List {
+            if showsOverview {
+                OverviewSectionView(refreshKey: overviewRefreshKey)
+            }
             if groupingEnabled {
                 ForEach(CommitmentListQueryEngine.grouped(visibleItems, categories: orderedCategories)) { group in
                     Section(group.name) {

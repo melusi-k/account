@@ -104,6 +104,11 @@ enum AutomaticBackupOutcome: Equatable, Sendable {
 enum AutomaticBackupRunner {
     typealias CandidateWriter = (ArchiveBackupStore, Data) throws -> URL
 
+    /// Diagnostic breadcrumb on stderr so a CI log shows the last stage reached. No behaviour change.
+    private static func stage(_ name: String) {
+        FileHandle.standardError.write(Data("[backup-stage] \(name)\n".utf8))
+    }
+
     /// One automatic backup attempt. The candidate is validated by opening it again exactly as
     /// a restore would, and promoted only if it matches what was exported. Any failure discards
     /// the candidate, leaves every earlier backup and all local data alone, and records the
@@ -130,9 +135,12 @@ enum AutomaticBackupRunner {
         case .backUpNow: break
         }
         var candidate: URL?
+        Self.stage("begin")
         do {
             let payload = try ArchiveExporter.export(from: context, defaults: defaults, appVersion: appVersion, now: now)
+            Self.stage("exported")
             let checksum = try ArchiveCodec.contentChecksum(of: payload)
+            Self.stage("checksummed")
             if checksum == state.lastContentChecksum {
                 state.pendingChanges = false
                 return .unchanged
@@ -141,13 +149,17 @@ enum AutomaticBackupRunner {
                 try ArchiveCodec.encode(payload), passphrase: passphrase,
                 withRecoveryKey: withRecoveryKey, iterations: iterations
             )
+            Self.stage("sealed")
             let url = try candidateWriter(store, sealed.data)
+            Self.stage("candidate written")
             candidate = url
             let written = try Data(contentsOf: url)
             let reopened = try ArchiveBackupService.openArchive(written, secret: .passphrase(passphrase))
+            Self.stage("reopened")
             guard reopened == payload else { throw ArchiveError.checksumMismatch }
             let file = try store.promote(url, at: now)
             candidate = nil
+            Self.stage("promoted")
             state.pendingChanges = false
             state.lastSuccessAt = now
             state.lastFailureAt = nil
@@ -158,6 +170,7 @@ enum AutomaticBackupRunner {
         } catch {
             if let candidate { store.discardCandidate(candidate) }
             state.lastFailureAt = now
+            Self.stage("failed: \(error)")
             return .failed(String(describing: error))
         }
     }

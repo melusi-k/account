@@ -1,0 +1,339 @@
+import Foundation
+import SwiftData
+
+enum ArchiveItemKind: String, Hashable, Sendable {
+    case category
+    case commitment
+    case pauseInterval
+    case workingAccount
+    case workingEntry
+    case completedSnapshot
+    case completedEntry
+    case amendmentEvent
+}
+
+/// A per-record decision. `keepLocal` and `useImported` settle a same-ID conflict (the default is
+/// keep local). `skipImported` leaves out an archive record that is only similar by name to a
+/// local one; without it such a record is imported as a separate record. A record is never
+/// replaced on name alone.
+enum ArchiveConflictChoice: Hashable, Sendable {
+    case keepLocal
+    case useImported
+    case skipImported
+}
+
+/// How a merge treats the archive's preferences. Local settings win by default (AC-036).
+enum ArchiveSettingsChoice: Hashable, Sendable {
+    case keepLocal
+    case fillUnset
+    case useImported
+}
+
+/// The same record ID exists locally and in the archive with different content.
+struct ArchiveConflict: Hashable, Sendable, Identifiable {
+    var kind: ArchiveItemKind
+    var itemID: UUID
+    var label: String
+    var id: UUID { itemID }
+}
+
+/// What a merge would do (or did). `skippedDifferentIdentity` counts archive working accounts
+/// and completed versions that cover the same period version as a local record under a
+/// different ID. The local record always wins there, and everything hanging off the skipped
+/// archive record is skipped with it, so no record is ever left pointing at nothing.
+struct ArchiveMergeSummary: Hashable, Sendable {
+    var inserted = 0
+    var identical = 0
+    var keptLocal = 0
+    var replacedByImport = 0
+    var skippedDifferentIdentity = 0
+    var skippedChildren = 0
+    var skippedByChoice = 0
+    var conflicts: [ArchiveConflict] = []
+    /// Archive records with a different ID but the same name as a local record (categories and
+    /// commitments). Imported separately unless the caller chooses `skipImported`.
+    var similarNames: [ArchiveConflict] = []
+}
+
+struct ArchiveRestoreSummary: Hashable, Sendable {
+    var counts: ArchiveCounts
+}
+
+/// Restores an archive into a store. Replace makes the store match the archive. Merge keeps
+/// both sides: new records are added, identical ones are skipped, and records with the same
+/// ID but different content are conflicts the caller resolves one by one (default keep local).
+/// Both validate the archive before touching the store and save once, so a failure leaves the
+/// store as it was. Take a backup before a Replace: it cannot be undone.
+enum ArchiveImporter {
+    // MARK: Replace
+
+    @MainActor
+    static func replace(
+        _ payload: ArchivePayload,
+        into context: ModelContext,
+        defaults: UserDefaults
+    ) throws -> ArchiveRestoreSummary {
+        let problems = ArchiveCodec.validate(payload)
+        guard problems.isEmpty else { throw ArchiveError.integrity(problems) }
+        do {
+            try reconcile(payload.categories, in: context, id: \.id, localID: \CategoryRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
+            try reconcile(payload.commitments, in: context, id: \.id, localID: \CommitmentRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
+            try reconcile(payload.pauseIntervals, in: context, id: \.id, localID: \CommitmentPauseIntervalRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
+            try reconcile(payload.workingAccounts, in: context, id: \.id, localID: \WorkingAccountRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
+            try reconcile(payload.workingEntries, in: context, id: \.id, localID: \WorkingAccountEntryRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
+            try reconcile(payload.completedSnapshots, in: context, id: \.id, localID: \CompletedAccountSnapshotRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
+            try reconcile(payload.completedEntries, in: context, id: \.id, localID: \CompletedAccountEntrySnapshotRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
+            try reconcile(payload.amendmentEvents, in: context, id: \.id, localID: \AmendmentEventRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+        apply(payload.settings, to: defaults, onlyWhereUnset: false)
+        return ArchiveRestoreSummary(counts: payload.counts)
+    }
+
+    /// Makes the store's records of one type equal to the archive's: update matches, insert new,
+    /// delete the rest.
+    @MainActor
+    private static func reconcile<DTO, Rec: PersistentModel>(
+        _ items: [DTO],
+        in context: ModelContext,
+        id: KeyPath<DTO, UUID>,
+        localID: KeyPath<Rec, UUID>,
+        make: (DTO) -> Rec,
+        update: (DTO, Rec) -> Void
+    ) throws {
+        let locals = try context.fetch(FetchDescriptor<Rec>())
+        var byID: [UUID: Rec] = [:]
+        for record in locals { byID[record[keyPath: localID]] = record }
+        let incoming = Set(items.map { $0[keyPath: id] })
+        for record in locals where !incoming.contains(record[keyPath: localID]) {
+            context.delete(record)
+        }
+        for item in items {
+            if let existing = byID[item[keyPath: id]] {
+                update(item, existing)
+            } else {
+                context.insert(make(item))
+            }
+        }
+    }
+
+    // MARK: Merge
+
+    /// What a merge would do, without changing anything.
+    @MainActor
+    static func previewMerge(_ payload: ArchivePayload, into context: ModelContext) throws -> ArchiveMergeSummary {
+        try runMerge(payload, into: context, choices: [:], dryRun: true)
+    }
+
+    @MainActor
+    static func merge(
+        _ payload: ArchivePayload,
+        into context: ModelContext,
+        defaults: UserDefaults,
+        choices: [UUID: ArchiveConflictChoice] = [:],
+        settings: ArchiveSettingsChoice = .keepLocal
+    ) throws -> ArchiveMergeSummary {
+        let summary: ArchiveMergeSummary
+        do {
+            summary = try runMerge(payload, into: context, choices: choices, dryRun: false)
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+        switch settings {
+        case .keepLocal: break
+        case .fillUnset: apply(payload.settings, to: defaults, onlyWhereUnset: true)
+        case .useImported: apply(payload.settings, to: defaults, onlyWhereUnset: false)
+        }
+        return summary
+    }
+
+    private struct Tally {
+        var summary = ArchiveMergeSummary()
+        var skipped: Set<UUID> = []
+    }
+
+    @MainActor
+    private static func runMerge(
+        _ payload: ArchivePayload,
+        into context: ModelContext,
+        choices: [UUID: ArchiveConflictChoice],
+        dryRun: Bool
+    ) throws -> ArchiveMergeSummary {
+        let problems = ArchiveCodec.validate(payload)
+        guard problems.isEmpty else { throw ArchiveError.integrity(problems) }
+        var tally = Tally()
+
+        try mergeKind(
+            payload.categories, kind: .category, context: context, choices: choices, dryRun: dryRun, tally: &tally,
+            id: \.id, label: { $0.name }, localID: \CategoryRecord.id,
+            localDTO: { ArchiveCategory($0) }, secondaryKey: nil, localSecondary: nil,
+            similarKey: { Self.normalized($0.name) }, localSimilar: { Self.normalized($0.name) },
+            parentSkipped: nil,
+            make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
+        )
+        let afterCategories = tally.skipped
+        try mergeKind(
+            payload.commitments, kind: .commitment, context: context, choices: choices, dryRun: dryRun, tally: &tally,
+            id: \.id, label: { $0.name }, localID: \CommitmentRecord.id,
+            localDTO: { ArchiveCommitment($0) }, secondaryKey: nil, localSecondary: nil,
+            similarKey: { Self.normalized($0.name) }, localSimilar: { Self.normalized($0.name) },
+            parentSkipped: { afterCategories.contains($0.categoryID) },
+            make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
+        )
+        let afterCommitments = tally.skipped
+        try mergeKind(
+            payload.pauseIntervals, kind: .pauseInterval, context: context, choices: choices, dryRun: dryRun, tally: &tally,
+            id: \.id, label: { $0.startDateISO }, localID: \CommitmentPauseIntervalRecord.id,
+            localDTO: { ArchivePauseInterval($0) }, secondaryKey: nil, localSecondary: nil,
+            similarKey: nil, localSimilar: nil,
+            parentSkipped: { afterCommitments.contains($0.commitmentID) },
+            make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
+        )
+        try mergeKind(
+            payload.completedSnapshots, kind: .completedSnapshot, context: context, choices: choices, dryRun: dryRun, tally: &tally,
+            id: \.id, label: { $0.versionKey }, localID: \CompletedAccountSnapshotRecord.id,
+            localDTO: { ArchiveCompletedSnapshot($0) }, secondaryKey: { $0.versionKey },
+            localSecondary: { $0.versionKey }, similarKey: nil, localSimilar: nil, parentSkipped: nil,
+            make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
+        )
+        let snapshotsSkipped = tally.skipped
+        try mergeKind(
+            payload.completedEntries, kind: .completedEntry, context: context, choices: choices, dryRun: dryRun, tally: &tally,
+            id: \.id, label: { $0.commitmentName }, localID: \CompletedAccountEntrySnapshotRecord.id,
+            localDTO: { ArchiveCompletedEntry($0) }, secondaryKey: nil, localSecondary: nil,
+            similarKey: nil, localSimilar: nil,
+            parentSkipped: { snapshotsSkipped.contains($0.snapshotID) },
+            make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
+        )
+        try mergeKind(
+            payload.workingAccounts, kind: .workingAccount, context: context, choices: choices, dryRun: dryRun, tally: &tally,
+            id: \.id, label: { $0.versionKey }, localID: \WorkingAccountRecord.id,
+            localDTO: { ArchiveWorkingAccount($0) }, secondaryKey: { $0.versionKey },
+            localSecondary: { $0.versionKey }, similarKey: nil, localSimilar: nil,
+            parentSkipped: { account in
+                let references = [account.completedSnapshotID, account.parentSnapshotID].compactMap { $0 }
+                return references.contains { snapshotsSkipped.contains($0) }
+            },
+            make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
+        )
+        let beforeEntries = tally.skipped
+        try mergeKind(
+            payload.workingEntries, kind: .workingEntry, context: context, choices: choices, dryRun: dryRun, tally: &tally,
+            id: \.id, label: { $0.entryKey }, localID: \WorkingAccountEntryRecord.id,
+            localDTO: { ArchiveWorkingEntry($0) }, secondaryKey: { $0.entryKey },
+            localSecondary: { $0.entryKey }, similarKey: nil, localSimilar: nil,
+            parentSkipped: { beforeEntries.contains($0.workingAccountID) || beforeEntries.contains($0.commitmentID) },
+            make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
+        )
+        try mergeKind(
+            payload.amendmentEvents, kind: .amendmentEvent, context: context, choices: choices, dryRun: dryRun, tally: &tally,
+            id: \.id, label: { $0.periodLineageKey }, localID: \AmendmentEventRecord.id,
+            localDTO: { ArchiveAmendmentEvent($0) }, secondaryKey: nil, localSecondary: nil,
+            similarKey: nil, localSimilar: nil,
+            parentSkipped: { beforeEntries.contains($0.workingAccountID) },
+            make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
+        )
+        return tally.summary
+    }
+
+    private static func normalized(_ name: String) -> String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    }
+
+    @MainActor
+    private static func mergeKind<DTO: Hashable, Rec: PersistentModel>(
+        _ items: [DTO],
+        kind: ArchiveItemKind,
+        context: ModelContext,
+        choices: [UUID: ArchiveConflictChoice],
+        dryRun: Bool,
+        tally: inout Tally,
+        id: KeyPath<DTO, UUID>,
+        label: (DTO) -> String,
+        localID: KeyPath<Rec, UUID>,
+        localDTO: (Rec) -> DTO,
+        secondaryKey: ((DTO) -> String)?,
+        localSecondary: ((Rec) -> String)?,
+        similarKey: ((DTO) -> String)?,
+        localSimilar: ((Rec) -> String)?,
+        parentSkipped: ((DTO) -> Bool)?,
+        make: (DTO) -> Rec,
+        update: (DTO, Rec) -> Void
+    ) throws {
+        let locals = try context.fetch(FetchDescriptor<Rec>())
+        var byID: [UUID: Rec] = [:]
+        var bySecondary: [String: Rec] = [:]
+        var bySimilar: [String: Rec] = [:]
+        for record in locals {
+            byID[record[keyPath: localID]] = record
+            if let localSecondary { bySecondary[localSecondary(record)] = record }
+            if let localSimilar { bySimilar[localSimilar(record)] = record }
+        }
+        for item in items {
+            let itemID = item[keyPath: id]
+            if let parentSkipped, parentSkipped(item) {
+                tally.summary.skippedChildren += 1
+                tally.skipped.insert(itemID)
+                continue
+            }
+            if let existing = byID[itemID] {
+                if localDTO(existing) == item {
+                    tally.summary.identical += 1
+                    continue
+                }
+                tally.summary.conflicts.append(ArchiveConflict(kind: kind, itemID: itemID, label: label(item)))
+                if choices[itemID] == .useImported {
+                    tally.summary.replacedByImport += 1
+                    if !dryRun { update(item, existing) }
+                } else {
+                    tally.summary.keptLocal += 1
+                }
+                continue
+            }
+            if let secondaryKey, bySecondary[secondaryKey(item)] != nil {
+                tally.summary.skippedDifferentIdentity += 1
+                tally.skipped.insert(itemID)
+                continue
+            }
+            if let similarKey, bySimilar[similarKey(item)] != nil {
+                tally.summary.similarNames.append(ArchiveConflict(kind: kind, itemID: itemID, label: label(item)))
+                if choices[itemID] == .skipImported {
+                    tally.summary.skippedByChoice += 1
+                    tally.skipped.insert(itemID)
+                    continue
+                }
+            }
+            tally.summary.inserted += 1
+            if !dryRun { context.insert(make(item)) }
+        }
+    }
+
+    // MARK: Settings
+
+    /// Replace overwrites stored preferences with the archive's values (a value the archive
+    /// does not carry is cleared). Merge only fills preferences that are not set locally.
+    static func apply(_ settings: ArchiveSettings, to defaults: UserDefaults, onlyWhereUnset: Bool) {
+        func put(_ value: Any?, _ key: String) {
+            if onlyWhereUnset {
+                guard let value, defaults.object(forKey: key) == nil else { return }
+                defaults.set(value, forKey: key)
+            } else if let value {
+                defaults.set(value, forKey: key)
+            } else {
+                defaults.removeObject(forKey: key)
+            }
+        }
+        put(settings.accountingDay, FirstLaunchSetup.accountingDayKey)
+        put(settings.primaryCurrencyCode, FirstLaunchSetup.primaryCurrencyCodeKey)
+        put(settings.monthEndReminderEnabled, ReminderPreferences.monthEndEnabledKey)
+        put(settings.monthEndReminderTime, ReminderPreferences.monthEndTimeKey)
+        put(settings.midMonthNudgeEnabled, ReminderPreferences.midMonthNudgeEnabledKey)
+        put(settings.listGroupingEnabled, "listGroupingEnabled")
+        put(settings.listSortPreference, "listSortPreference")
+    }
+}

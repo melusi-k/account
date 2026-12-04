@@ -12,6 +12,9 @@ enum ArchiveError: Error, Equatable {
     case notEncrypted
     case encryptedNeedsSecret
     case invalidKeyDerivation
+    case encryptionRequired
+    case secretNotAccepted
+    case safetyBackupRequired
 }
 
 /// Archive file format v1 (BL-09a). The file is canonical JSON: sorted keys, dates as seconds

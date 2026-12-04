@@ -14,6 +14,7 @@ struct ArchiveRestoreTests {
             migrationPlan: AccountMigrationPlan.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )
+        TestContainerKeeper.hold(container)
         return container.mainContext
     }
 

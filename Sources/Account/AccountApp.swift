@@ -7,6 +7,17 @@ struct AccountApp: App {
 
     init() {
         _opener = State(initialValue: DataStoreOpener(open: Self.makeContainer))
+        // Watch companion: answer refresh requests by republishing the shared snapshot.
+        WatchSnapshotSender.shared.refreshHandler = {
+            guard let container = try? ModelContainer(
+                for: Schema(versionedSchema: AccountSchemaV1.self),
+                migrationPlan: AccountMigrationPlan.self
+            ) else { return }
+            let defaults = UserDefaults.standard
+            let day = defaults.object(forKey: "accountingDay") as? Int ?? 1
+            SharedSnapshotPublisher.publish(in: container.mainContext, accountingDay: day)
+        }
+        WatchSnapshotSender.shared.activate()
     }
 
     private static func makeContainer() -> Result<ModelContainer, Error> {

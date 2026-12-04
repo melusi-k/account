@@ -1,0 +1,41 @@
+import Foundation
+import SwiftData
+
+/// Reads completed snapshots into plain `TrendPeriod` values for `TrendsEngine`. Read-only:
+/// nothing here inserts, edits or deletes a stored record.
+@MainActor
+enum TrendsStore {
+    /// One `TrendPeriod` per period lineage, taken from its latest completed version.
+    /// An entry whose stored answer is not a known answer is skipped, never guessed.
+    static func completedPeriods(in context: ModelContext) throws -> [TrendPeriod] {
+        let snapshots = try context.fetch(FetchDescriptor<CompletedAccountSnapshotRecord>())
+        let byLineage = Dictionary(grouping: snapshots, by: \.periodLineageKey)
+        var periods: [TrendPeriod] = []
+        for lineageSnapshots in byLineage.values {
+            guard let latest = lineageSnapshots.max(by: { $0.versionNumber < $1.versionNumber }) else {
+                continue
+            }
+            let snapshotID = latest.id
+            let records = try context.fetch(FetchDescriptor<CompletedAccountEntrySnapshotRecord>(
+                predicate: #Predicate { $0.snapshotID == snapshotID }
+            ))
+            let entries = records.compactMap { record -> TrendEntry? in
+                guard let answer = AccountAnswer(rawValue: record.answerRawValue) else { return nil }
+                return TrendEntry(
+                    commitmentID: record.originalCommitmentID,
+                    commitmentName: record.commitmentName,
+                    categoryID: record.categoryID,
+                    categoryLabel: record.categoryLabel,
+                    answer: answer
+                )
+            }
+            periods.append(TrendPeriod(
+                periodStartDateISO: latest.periodStartDateISO,
+                periodEndDateISO: latest.periodEndDateISO,
+                versionNumber: latest.versionNumber,
+                entries: entries
+            ))
+        }
+        return periods
+    }
+}

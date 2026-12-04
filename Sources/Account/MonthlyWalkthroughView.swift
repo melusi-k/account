@@ -11,6 +11,7 @@ struct MonthlyWalkthroughView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("listGroupingEnabled") private var groupingEnabled = true
     @AppStorage("listSortPreference") private var sortStorageKey = "alphabetical"
     @AppStorage("accountingDay") private var accountingDay = 1
@@ -39,6 +40,18 @@ struct MonthlyWalkthroughView: View {
 
     private var sortPreference: CommitmentSortPreference {
         CommitmentSortPreference(storageKey: sortStorageKey) ?? .alphabetical
+    }
+
+    /// What the Live Activity may show (Decisions 61-62): period label, status, counts only.
+    private func liveActivityContent(
+        status: LiveActivityContent.LiveActivityAccountStatus = .inProgress
+    ) -> LiveActivityContent {
+        LiveActivityContent(
+            periodLabel: periodLabel,
+            status: status,
+            answered: entries.count(where: { $0.answer != nil }),
+            total: entries.count
+        )
     }
 
     private var amendmentStateLabel: String? {
@@ -86,6 +99,13 @@ struct MonthlyWalkthroughView: View {
             }
         }
         .onAppear(perform: initialLoad)
+        .onChange(of: scenePhase) { _, phase in
+            // A Live Activity that vanished while its session is active was dismissed by the
+            // user; record it so nothing recreates it this session (Decision 68).
+            if phase == .active {
+                LiveActivityEnvironment.coordinator.reconcileVisibility(sessionID: accountID)
+            }
+        }
         .confirmationDialog(
             "Partly kept",
             isPresented: Binding(
@@ -373,6 +393,10 @@ struct MonthlyWalkthroughView: View {
         do {
             let snapshot = try AccountHistoryStore.complete(accountID: accountID, in: modelContext)
             completedSnapshotID = snapshot.id
+            LiveActivityEnvironment.coordinator.sessionCompleted(
+                sessionID: accountID,
+                content: liveActivityContent(status: .completed)
+            )
         } catch AccountHistoryStoreError.unansweredEntriesRemaining(let count) {
             completionError = "\(count) commitment(s) still need an answer before completion."
         } catch AccountHistoryStoreError.unsavedChangesMustBeSaved {
@@ -398,6 +422,12 @@ struct MonthlyWalkthroughView: View {
             pendingChanges = (try? AccountHistoryStore.pendingChanges(workingAccountID: accountID, in: modelContext)) ?? []
             loadLatestCompleted()
             loadError = nil
+            // Opening the walkthrough is the user beginning (or resuming) accounting for this
+            // session (Decision 65/69). Reopening refreshes rather than restarts.
+            LiveActivityEnvironment.coordinator.sessionBegan(
+                sessionID: accountID,
+                content: liveActivityContent()
+            )
         } catch {
             loadError = "The account could not be opened. \(error.localizedDescription)"
         }
@@ -440,6 +470,10 @@ struct MonthlyWalkthroughView: View {
                MonthlyAccountEngine.requiresOnceOffDecision(entries[currentIndex]) {
                 carryForwardEntry = entries[currentIndex]
             }
+            LiveActivityEnvironment.coordinator.progressChanged(
+                sessionID: accountID,
+                content: liveActivityContent()
+            )
         } catch {
             saveError = "The answer could not be saved. Nothing was stored; try again. \(error.localizedDescription)"
         }

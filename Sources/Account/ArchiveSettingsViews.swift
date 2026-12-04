@@ -205,7 +205,7 @@ struct CreateBackupView: View {
         .fileExporter(
             isPresented: $showingExporter,
             item: exportData,
-            contentType: archiveContentType,
+            contentTypes: [archiveContentType],
             defaultFilename: created?.file.name ?? "account-backup.\(ArchiveBackupStore.fileExtension)"
         ) { result in
             if case .failure(let error) = result {

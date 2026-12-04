@@ -11,6 +11,9 @@ enum CommitmentManagementError: Error, Equatable {
     case carryForwardRequiresOnceOffOriginal
     case originalMissingDueDate
     case unsavedChangesMustBeSaved
+    case notARecurringCommitment
+    case notAScheduledOccurrence
+    case occurrenceAlreadyPassed
 }
 
 /// The four fixed starter categories, seeded deterministically (AC-005).
@@ -478,6 +481,100 @@ enum CommitmentManagement {
                     workingAccountID: account.id,
                     commitmentID: commitment.id
                 ))
+            }
+        }
+    }
+
+    // MARK: Skip one occurrence
+
+    /// Removes one scheduled occurrence from a recurring commitment's schedule. It is stored
+    /// as a one-day pause interval, so nothing else changes: the commitment, its amounts and
+    /// completed accounts stay as they were. An unfinished account re-evaluates eligibility
+    /// in the same transaction (AC-016), so a period whose only occurrence was skipped no
+    /// longer lists the commitment. Skipping an occurrence that is already skipped does nothing.
+    static func skipOccurrence(
+        commitmentID: UUID,
+        on date: CivilDate,
+        today: CivilDate,
+        in context: ModelContext
+    ) throws {
+        try requireCleanContext(context)
+        let id = commitmentID
+        try context.transaction {
+            let descriptor = FetchDescriptor<CommitmentRecord>(predicate: #Predicate { $0.id == id })
+            guard let record = try context.fetch(descriptor).first else {
+                throw CommitmentManagementError.commitmentNotFound
+            }
+            guard record.kindRawValue == CommitmentKind.recurring.rawValue else {
+                throw CommitmentManagementError.notARecurringCommitment
+            }
+            guard date >= today else {
+                throw CommitmentManagementError.occurrenceAlreadyPassed
+            }
+            let stored = try storedPauseValues(for: id, in: context)
+            guard let first = try RecurringOccurrences.upcoming(
+                for: record, pauses: stored, from: date, count: 1
+            ).first, first.date == date, let next = date.addingDays(1) else {
+                throw CommitmentManagementError.notAScheduledOccurrence
+            }
+            if first.isSkipped {
+                return
+            }
+            do {
+                let value = try PauseIntervalValue(startDate: date, endDate: next)
+                context.insert(CommitmentPauseIntervalRecord(
+                    id: value.id,
+                    commitmentID: id,
+                    startDateISO: date.iso8601,
+                    endDateISO: next.iso8601
+                ))
+                try reconcileInProgressAccountsInCurrentTransaction(
+                    for: record, pauses: stored + [value], in: context
+                )
+            } catch {
+                context.rollback()
+                throw error
+            }
+        }
+    }
+
+    /// Puts a skipped occurrence back on the schedule. Restoring one that is not skipped does nothing.
+    static func restoreOccurrence(
+        commitmentID: UUID,
+        on date: CivilDate,
+        in context: ModelContext
+    ) throws {
+        try requireCleanContext(context)
+        let id = commitmentID
+        try context.transaction {
+            let descriptor = FetchDescriptor<CommitmentRecord>(predicate: #Predicate { $0.id == id })
+            guard let record = try context.fetch(descriptor).first else {
+                throw CommitmentManagementError.commitmentNotFound
+            }
+            guard let next = date.addingDays(1) else {
+                throw CommitmentManagementError.notAScheduledOccurrence
+            }
+            let pauseDescriptor = FetchDescriptor<CommitmentPauseIntervalRecord>(
+                predicate: #Predicate { $0.commitmentID == id }
+            )
+            let matches = try context.fetch(pauseDescriptor).filter {
+                $0.startDateISO == date.iso8601 && $0.endDateISO == next.iso8601
+            }
+            if matches.isEmpty {
+                return
+            }
+            let removed = Set(matches.map(\.id))
+            let remaining = try storedPauseValues(for: id, in: context).filter { !removed.contains($0.id) }
+            do {
+                for match in matches {
+                    context.delete(match)
+                }
+                try reconcileInProgressAccountsInCurrentTransaction(
+                    for: record, pauses: remaining, in: context
+                )
+            } catch {
+                context.rollback()
+                throw error
             }
         }
     }

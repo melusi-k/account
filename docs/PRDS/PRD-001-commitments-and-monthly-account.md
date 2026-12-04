@@ -88,7 +88,8 @@ Make it effortless to record financial commitments as they arise, keep them in o
 ## 5. Out of scope
 
 - Bank account linking, transaction import, or any connection to financial institutions.
-- Budgeting, forecasting, savings goals, debt payoff plans or financial advice of any kind.
+- Budgeting, savings goals, debt payoff plans or financial advice of any kind.
+- Forecasting is out of scope for Phase 1. Owner decision 2026-12-03 ("2. Yes"): it is allowed in Phase 2, bounded by [PHASE-2-PLAN.md](../PHASE-2-PLAN.md). It lifts only this word, and no other line in this section.
 - Scores, streaks, badges, rankings or completion percentages on the monthly account.
 - Multiple household, personal or business profiles in the MVP. The initial release has one profile per app installation; keep the model structured so multiple profiles can be introduced in a future release without making them part of the current scope.
 - Mandatory account creation, general-purpose cloud sync, cross-device collaboration or sharing. Automatic backup to the user's private iCloud storage is in scope; it is a backup/recovery mechanism, not a shared or collaborative data service.

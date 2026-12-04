@@ -69,7 +69,43 @@ struct MonthlyWalkthroughView: View {
         return MonthlyAccountEngine.periodLabel(period)
     }
 
-    var body: some View {
+    private var carryForwardDialogBinding: Binding<Bool> {
+        Binding(
+            get: { carryForwardEntry != nil && !showingCarryForwardForm },
+            set: { if !$0 { carryForwardEntry = nil } }
+        )
+    }
+
+    private var closeAlertBinding: Binding<Bool> {
+        Binding(
+            get: { confirmingCloseEntry != nil },
+            set: { if !$0 { confirmingCloseEntry = nil } }
+        )
+    }
+
+    private var saveErrorBinding: Binding<Bool> {
+        Binding(
+            get: { saveError != nil },
+            set: { if !$0 { saveError = nil } }
+        )
+    }
+
+    private var completionErrorBinding: Binding<Bool> {
+        Binding(
+            get: { completionError != nil },
+            set: { if !$0 { completionError = nil } }
+        )
+    }
+
+    private func handleScenePhase(_ phase: ScenePhase) {
+        // A Live Activity that vanished while its session is active was dismissed by the
+        // user; record it so nothing recreates it this session (Decision 68).
+        if phase == .active {
+            LiveActivityEnvironment.coordinator.reconcileVisibility(sessionID: accountID)
+        }
+    }
+
+    private var pageContent: some View {
         Group {
             if let loadError {
                 ContentUnavailableView(
@@ -100,18 +136,15 @@ struct MonthlyWalkthroughView: View {
         }
         .onAppear(perform: initialLoad)
         .onChange(of: scenePhase) { _, phase in
-            // A Live Activity that vanished while its session is active was dismissed by the
-            // user; record it so nothing recreates it this session (Decision 68).
-            if phase == .active {
-                LiveActivityEnvironment.coordinator.reconcileVisibility(sessionID: accountID)
-            }
+            handleScenePhase(phase)
         }
+    }
+
+    private var dialogLayer: some View {
+        pageContent
         .confirmationDialog(
             "Partly kept",
-            isPresented: Binding(
-                get: { carryForwardEntry != nil && !showingCarryForwardForm },
-                set: { if !$0 { carryForwardEntry = nil } }
-            ),
+            isPresented: carryForwardDialogBinding,
             presenting: carryForwardEntry
         ) { entry in
             Button("Carry the rest forward") {
@@ -153,12 +186,13 @@ struct MonthlyWalkthroughView: View {
                 }
             }
         }
+    }
+
+    private var closeAlertLayer: some View {
+        dialogLayer
         .alert(
             "Close commitment?",
-            isPresented: Binding(
-                get: { confirmingCloseEntry != nil },
-                set: { if !$0 { confirmingCloseEntry = nil } }
-            ),
+            isPresented: closeAlertBinding,
             presenting: confirmingCloseEntry
         ) { entry in
             Button("Close commitment", role: .destructive) {
@@ -173,12 +207,13 @@ struct MonthlyWalkthroughView: View {
         } message: { entry in
             Text("\(entry.name) leaves the active list. Your \(periodLabel) answer stays recorded in this account.")
         }
+    }
+
+    var body: some View {
+        closeAlertLayer
         .alert(
             "Could not save",
-            isPresented: Binding(
-                get: { saveError != nil },
-                set: { if !$0 { saveError = nil } }
-            )
+            isPresented: saveErrorBinding
         ) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -186,10 +221,7 @@ struct MonthlyWalkthroughView: View {
         }
         .alert(
             "Could not complete",
-            isPresented: Binding(
-                get: { completionError != nil },
-                set: { if !$0 { completionError = nil } }
-            )
+            isPresented: completionErrorBinding
         ) {
             Button("OK", role: .cancel) {}
         } message: {

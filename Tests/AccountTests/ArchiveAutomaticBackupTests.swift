@@ -4,6 +4,12 @@ import Testing
 @testable import Account
 
 @MainActor
+enum TestContainerKeeper {
+    private static var held: [ModelContainer] = []
+    static func hold(_ container: ModelContainer) { held.append(container) }
+}
+
+@MainActor
 struct ArchiveAutomaticBackupTests {
     private let fast = 1_000
     private let base = Date(timeIntervalSince1970: 1_800_000_000)
@@ -14,11 +20,15 @@ struct ArchiveAutomaticBackupTests {
     }
 
     private func makeContext() throws -> ModelContext {
-        try ModelContainer(
+        let container = try ModelContainer(
             for: Schema(versionedSchema: AccountSchemaV1.self),
             migrationPlan: AccountMigrationPlan.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
-        ).mainContext
+        )
+        // A ModelContext does not keep its container alive. Hold it for the test process, or
+        // the first save or fetch runs against a released store and kills the test host.
+        TestContainerKeeper.hold(container)
+        return container.mainContext
     }
 
     private func makeDefaults() throws -> (UserDefaults, () -> Void) {

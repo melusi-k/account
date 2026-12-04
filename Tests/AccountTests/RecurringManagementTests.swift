@@ -70,15 +70,19 @@ struct RecurringManagementTests {
     @Test func skippingRemovesOnlyThatOccurrence() throws {
         let context = try makeContext()
         let record = try addMonthly(in: context)
-        let today = try date("2027-01-10")
         try CommitmentManagement.skipOccurrence(
-            commitmentID: record.id, on: date("2027-02-15"), today: today, in: context
+            commitmentID: record.id, on: date("2027-02-15"), today: date("2027-01-10"), in: context
         )
         let result = try upcoming(record, in: context, from: "2027-01-10", count: 3)
         #expect(result.map(\.date.iso8601) == ["2027-01-15", "2027-02-15", "2027-03-15"])
         #expect(result.map(\.isSkipped) == [false, true, false])
-        let forecast = try ForecastStore.forecast(today: today, accountingDay: 1, in: context)
-        #expect(forecast.map(\.items.count) == [1, 0, 1])
+        // The monthly eligibility the accounts use agrees: February has nothing due.
+        let january = try AccountingPeriod(startDate: date("2027-01-01"), endDate: date("2027-01-31"))
+        let february = try AccountingPeriod(startDate: date("2027-02-01"), endDate: date("2027-02-28"))
+        let march = try AccountingPeriod(startDate: date("2027-03-01"), endDate: date("2027-03-31"))
+        #expect(try MonthlyAccountStore.eligibleSet(in: january, in: context).count == 1)
+        #expect(try MonthlyAccountStore.eligibleSet(in: february, in: context).isEmpty)
+        #expect(try MonthlyAccountStore.eligibleSet(in: march, in: context).count == 1)
     }
 
     @Test func skippingStoresOneDayAndChangesNothingElse() throws {

@@ -29,6 +29,9 @@ struct AccountHomeView: View {
                 }
             }
             Section {
+                NavigationLink("Coming up") {
+                    ComingUpView()
+                }
                 NavigationLink("Past accounts") {
                     PastAccountsView()
                 }

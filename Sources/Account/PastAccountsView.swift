@@ -12,6 +12,13 @@ struct PastAccountsView: View {
 
     var body: some View {
         List {
+            if !overviews.isEmpty {
+                Section {
+                    NavigationLink("Insights") {
+                        InsightsView()
+                    }
+                }
+            }
             if overviews.isEmpty && loadError == nil {
                 ContentUnavailableView(
                     "No past accounts",

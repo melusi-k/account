@@ -14,9 +14,14 @@ struct SettingsView: View {
     @AppStorage(ReminderPreferences.midMonthNudgeEnabledKey) private var midMonthNudgeEnabled = false
 
     @Environment(AppLockCoordinator.self) private var appLock
+    @Environment(\.modelContext) private var modelContext
     @AppStorage(AppLockPreferences.enabledKey) private var appLockEnabled = false
     @AppStorage(AppLockTimeout.storageKey) private var appLockTimeout = AppLockTimeout.immediately.rawValue
     @State private var showingLockUnavailable = false
+
+    @State private var liveActivitiesEnabled = LiveActivityPreferences.isEnabled(in: .standard)
+    @State private var liveActivitiesAvailable = true
+    @State private var showingLiveActivityInfo = false
 
     @State private var permissionState: NotificationPermissionState = .notDetermined
 
@@ -50,6 +55,39 @@ struct SettingsView: View {
                     appLockEnabled = false
                 }
             }
+        )
+    }
+
+    /// The toggle routes through the coordinator so switching off ends the current activity at
+    /// once and switching on restarts it for a live session (Decisions 70, 71, 95).
+    private var liveActivityBinding: Binding<Bool> {
+        Binding(
+            get: { liveActivitiesEnabled },
+            set: { newValue in
+                liveActivitiesEnabled = newValue
+                let session = currentLiveActivitySession()
+                LiveActivityEnvironment.coordinator.preferenceChanged(
+                    enabled: newValue,
+                    sessionID: session?.id,
+                    content: session?.content
+                )
+            }
+        )
+    }
+
+    private func currentLiveActivitySession() -> (id: UUID, content: LiveActivityContent)? {
+        guard let overview = try? MonthlyAccountStore.currentPeriodOverview(
+            accountingDay: accountingDay,
+            in: modelContext
+        ), let id = overview.workingAccountID else { return nil }
+        return (
+            id,
+            LiveActivityContent(
+                periodLabel: overview.label,
+                status: .inProgress,
+                answered: overview.answeredCount,
+                total: overview.entryCount
+            )
         )
     }
 
@@ -95,6 +133,23 @@ struct SettingsView: View {
                 Text("The month-end reminder arrives on the last day of the accounting month, only for a month that has commitments. The optional mid-month nudge asks once, halfway through the month. No notification is ever scheduled without your explicit turn-on.")
             }
             Section {
+                Toggle("Live Activities", isOn: liveActivityBinding)
+                Button {
+                    showingLiveActivityInfo = true
+                } label: {
+                    LiveActivityPreview()
+                }
+                .buttonStyle(.plain)
+            } header: {
+                Text("Live Activities")
+            } footer: {
+                if liveActivitiesAvailable {
+                    Text("While you work through a monthly account, the Lock Screen can show its period, status and progress count. Never amounts or notes.")
+                } else {
+                    Text("Live Activities are off for account in iOS Settings, so nothing appears on the Lock Screen. Monthly accounting in the app is unaffected.")
+                }
+            }
+            Section {
                 NavigationLink("Backup and restore") {
                     BackupRestoreView()
                 }
@@ -124,6 +179,10 @@ struct SettingsView: View {
         }
         .task {
             permissionState = await scheduler.authorizationState()
+            liveActivitiesAvailable = ActivityKitLiveActivityDriver().isAvailable
+        }
+        .sheet(isPresented: $showingLiveActivityInfo) {
+            LiveActivityInfoView()
         }
     }
 

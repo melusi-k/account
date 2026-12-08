@@ -105,6 +105,147 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Reminders are on."].exists)
     }
 
+    /// AC-001: choose a reminder time during onboarding and see it saved. The picker
+    /// starts at the 18:00 starting position; the test drives it to 19:30, finishes
+    /// setup, and Settings shows the chosen time, proving the choice was stored
+    /// rather than imposed.
+    @MainActor
+    func testChoosingAReminderTimeDuringOnboardingIsSavedAndShown() throws {
+        let app = launchFresh(permission: "notDetermined")
+        XCTAssertTrue(app.staticTexts["Welcome"].waitForExistence(timeout: 15))
+
+        // The interactive control is the value chip ("6:00 PM") or the DatePicker
+        // element itself, not the row's label text: tapping the label does not
+        // expand the picker (run 48021721407 evidence). The chip's element type
+        // varies by iOS version, so match the time pattern, not a type or the
+        // picker label. On this screen only the reminder row renders an H:MM value.
+        let timePattern = "^\\d{1,2}:\\d{2}( [AP]M)?$"
+        func reminderTimeControl() -> XCUIElement {
+            let chipButton = app.buttons
+                .matching(NSPredicate(format: "label MATCHES %@", timePattern))
+                .firstMatch
+            if chipButton.exists { return chipButton }
+            if app.datePickers.firstMatch.exists { return app.datePickers.firstMatch }
+            return app.descendants(matching: .any)
+                .matching(NSPredicate(format: "label MATCHES %@", timePattern))
+                .firstMatch
+        }
+
+        // The wheels may already be expanded; only tap when they are not. Tap once:
+        // a blind re-tap can collapse a picker that expanded slowly.
+        let hourWheel = app.pickerWheels.element(boundBy: 0)
+        var tappedControl = "already expanded"
+        if !hourWheel.waitForExistence(timeout: 2) {
+            var control = reminderTimeControl()
+            var swipes = 0
+            while !control.exists && swipes < 8 {
+                app.swipeUp()
+                swipes += 1
+                control = reminderTimeControl()
+            }
+            XCTAssertTrue(control.exists, "The reminder-time value chip or date picker was not found in onboarding.\n\(app.debugDescription)")
+            tappedControl = control.label
+            control.tap()
+        }
+        XCTAssertTrue(
+            hourWheel.waitForExistence(timeout: 10),
+            "The reminder-time wheels did not open after tapping \(tappedControl).\n\(app.debugDescription)"
+        )
+
+        // Drive one hour and thirty minutes forward from the 18:00 starting
+        // position. adjust(toPickerWheelValue:) takes one of the wheel's SELECTABLE
+        // values (bare numbers: "7", "30"), while wheel.value reads the DISPLAY
+        // string ("7 o’clock", "0 minutes") — run 48027611206 evidence. Derive both
+        // from the live display: the display target keeps the width and suffix, and
+        // the adjust target is that target's bare leading number.
+        func advancedDisplay(_ current: String, by step: Int) -> String? {
+            let digits = current.prefix(while: { $0.isNumber })
+            guard let value = Int(digits) else { return nil }
+            return String(format: "%0\(digits.count)d", value + step) + current.dropFirst(digits.count)
+        }
+        func bareNumber(_ display: String) -> String? {
+            let digits = display.prefix(while: { $0.isNumber })
+            guard let value = Int(digits) else { return nil }
+            return String(value)
+        }
+
+        let hourStart = hourWheel.value as? String ?? ""
+        guard let hourDisplay = advancedDisplay(hourStart, by: 1),
+              let hourTarget = bareNumber(hourDisplay) else {
+            XCTFail("Unrecognised hour wheel value: \(hourStart)\n\(app.debugDescription)")
+            return
+        }
+        hourWheel.adjust(toPickerWheelValue: hourTarget)
+
+        let minuteWheel = app.pickerWheels.element(boundBy: 1)
+        XCTAssertTrue(minuteWheel.waitForExistence(timeout: 5))
+        let minuteStart = minuteWheel.value as? String ?? ""
+        guard let minuteDisplay = advancedDisplay(minuteStart, by: 30),
+              let minuteTarget = bareNumber(minuteDisplay) else {
+            XCTFail("Unrecognised minute wheel value: \(minuteStart)\n\(app.debugDescription)")
+            return
+        }
+        minuteWheel.adjust(toPickerWheelValue: minuteTarget)
+
+        // The wheels must actually have moved to the expected displays. A silent
+        // no-op adjust fails here, loudly, instead of surfacing later as a wrong time.
+        XCTAssertEqual(hourWheel.value as? String, hourDisplay, "The hour wheel did not move to \(hourDisplay) (value: \(String(describing: hourWheel.value)))")
+        XCTAssertEqual(minuteWheel.value as? String, minuteDisplay, "The minute wheel did not move to \(minuteDisplay) (value: \(String(describing: minuteWheel.value)))")
+
+        // A 12-hour locale exposes a third AM/PM wheel. The 18:00 start is PM and
+        // one hour forward stays PM; pin it so "7:30 AM" can never pass as 19:30.
+        // The period wheel is never adjusted, only read.
+        if app.pickerWheels.count > 2 {
+            let period = app.pickerWheels.element(boundBy: 2).value as? String ?? ""
+            XCTAssertTrue(period.contains("PM"), "The period wheel should stay PM, got \(period)")
+        }
+
+        // Close the picker before saving: while it is expanded it covers Save and
+        // start, which then exists but is not hittable (run 48032391586 evidence).
+        // Close with the same chip that opened it, the commit-and-toggle gesture;
+        // only if the wheels survive that, fall back to an outside tap on the
+        // navigation bar. Verify the close, then record the chip's label so a later
+        // failure can say what time onboarding actually ended with.
+        reminderTimeControl().tap()
+        if hourWheel.waitForExistence(timeout: 2) {
+            app.navigationBars["Welcome"].tap()
+        }
+        XCTAssertTrue(
+            hourWheel.waitForNonExistence(timeout: 10),
+            "The reminder-time picker did not close before saving.\n\(app.debugDescription)"
+        )
+        let onboardingChipTime = reminderTimeControl().label
+
+        finishSetup(app)
+        openSettings(app)
+
+        // The chosen time is 19:30: rendered "19:30" in 24-hour locales and
+        // "7:30 PM" in 12-hour ones (the word boundary keeps "17:30" from matching).
+        // Read the Settings DatePicker row itself first: the time may be exposed in
+        // its label OR its value, and a label-only query can miss it.
+        let reminderPicker = app.datePickers.firstMatch
+        scrollUntilExists(reminderPicker, in: app)
+        let rowLabel = reminderPicker.exists ? reminderPicker.label : "(no datePicker row)"
+        let rowValue = reminderPicker.exists ? String(describing: reminderPicker.value ?? "") : ""
+        let rowText = "\(rowLabel) \(rowValue)"
+
+        func showsChosenTime(_ text: String) -> Bool {
+            text.contains("19:30")
+                || text.range(of: #"\b7:30"#, options: .regularExpression) != nil
+        }
+
+        let savedTime = app.descendants(matching: .any)
+            .matching(NSPredicate(
+                format: "label CONTAINS %@ OR label MATCHES %@ OR value CONTAINS %@ OR value MATCHES %@",
+                "19:30", ".*\\b7:30.*", "19:30", ".*\\b7:30.*"
+            ))
+            .firstMatch
+        XCTAssertTrue(
+            showsChosenTime(rowText) || savedTime.exists,
+            "Settings does not show the 19:30 reminder time chosen during setup. Onboarding chip after close: \(onboardingChipTime). Settings reminder row: \(rowText).\n\(app.debugDescription)"
+        )
+    }
+
     /// AC-002: affirmatively confirm the reminder explanation during onboarding.
     @MainActor
     func testConfirmingTheReminderExplanationDuringOnboardingTurnsRemindersOn() throws {

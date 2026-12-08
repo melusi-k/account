@@ -67,11 +67,15 @@ struct ArchiveRestoreSummary: Hashable, Sendable {
 enum ArchiveImporter {
     // MARK: Replace
 
+    /// `beforeSave` runs after every record is reconciled and before the single save.
+    /// A throw rolls everything back; tests use it to simulate an interruption during
+    /// replacement (AC-035).
     @MainActor
     static func replace(
         _ payload: ArchivePayload,
         into context: ModelContext,
-        defaults: UserDefaults
+        defaults: UserDefaults,
+        beforeSave: (() throws -> Void)? = nil
     ) throws -> ArchiveRestoreSummary {
         let problems = ArchiveCodec.validate(payload)
         guard problems.isEmpty else { throw ArchiveError.integrity(problems) }
@@ -84,6 +88,7 @@ enum ArchiveImporter {
             try reconcile(payload.completedSnapshots, in: context, id: \.id, localID: \CompletedAccountSnapshotRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
             try reconcile(payload.completedEntries, in: context, id: \.id, localID: \CompletedAccountEntrySnapshotRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
             try reconcile(payload.amendmentEvents, in: context, id: \.id, localID: \AmendmentEventRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
+            try beforeSave?()
             try context.save()
         } catch {
             context.rollback()

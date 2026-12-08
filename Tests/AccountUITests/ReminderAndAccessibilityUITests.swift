@@ -105,6 +105,52 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Reminders are on."].exists)
     }
 
+    /// AC-001: choose a reminder time during onboarding and see it saved. The picker
+    /// starts at the 18:00 starting position; the test drives it to 19:30, finishes
+    /// setup, and Settings shows the chosen time, proving the choice was stored
+    /// rather than imposed.
+    @MainActor
+    func testChoosingAReminderTimeDuringOnboardingIsSavedAndShown() throws {
+        let app = launchFresh(permission: "notDetermined")
+        XCTAssertTrue(app.staticTexts["Welcome"].waitForExistence(timeout: 15))
+
+        // The reminder row carries the current time in its label; it may be one cell
+        // ("Month-end reminder time, 6:00 PM") or a separate time button.
+        var timeControl = app.buttons
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "Month-end reminder time"))
+            .firstMatch
+        if !timeControl.exists {
+            timeControl = app.buttons
+                .matching(NSPredicate(format: "label MATCHES %@", ".*\\d{1,2}:\\d{2}.*"))
+                .firstMatch
+        }
+        scrollUntilExists(timeControl, in: app)
+        XCTAssertTrue(timeControl.waitForExistence(timeout: 10))
+        timeControl.tap()
+
+        let hourWheel = app.pickerWheels.element(boundBy: 0)
+        XCTAssertTrue(hourWheel.waitForExistence(timeout: 10))
+        hourWheel.adjust(toPickerWheelValue: "7 o'clock")
+        let minuteWheel = app.pickerWheels.element(boundBy: 1)
+        XCTAssertTrue(minuteWheel.waitForExistence(timeout: 5))
+        minuteWheel.adjust(toPickerWheelValue: "30 minutes")
+        if app.pickerWheels.count > 2 {
+            // 12-hour locale: pin the period so the choice is 19:30, shown as 7:30 PM.
+            app.pickerWheels.element(boundBy: 2).adjust(toPickerWheelValue: "PM")
+        }
+
+        finishSetup(app)
+        openSettings(app)
+
+        // 12-hour locales show "7:30 PM"; 24-hour locales show "19:30" or "07:30",
+        // all of which contain "7:30". The 18:00 starting position never would.
+        let savedTime = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "7:30"))
+            .firstMatch
+        scrollUntilExists(savedTime, in: app)
+        XCTAssertTrue(savedTime.exists, "Settings shows the 19:30 reminder time chosen during setup")
+    }
+
     /// AC-002: affirmatively confirm the reminder explanation during onboarding.
     @MainActor
     func testConfirmingTheReminderExplanationDuringOnboardingTurnsRemindersOn() throws {

@@ -153,18 +153,26 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         )
 
         // Drive one hour and thirty minutes forward from the 18:00 starting
-        // position. Target strings reuse the live value format (width and suffix),
-        // so "6 o'clock", "6", "18" and "0 minutes", "00" all work across iOS
-        // versions and locales.
-        func advanced(_ current: String, by step: Int) -> String? {
+        // position. adjust(toPickerWheelValue:) takes one of the wheel's SELECTABLE
+        // values (bare numbers: "7", "30"), while wheel.value reads the DISPLAY
+        // string ("7 o’clock", "0 minutes") — run 48027611206 evidence. Derive both
+        // from the live display: the display target keeps the width and suffix, and
+        // the adjust target is that target's bare leading number.
+        func advancedDisplay(_ current: String, by step: Int) -> String? {
             let digits = current.prefix(while: { $0.isNumber })
             guard let value = Int(digits) else { return nil }
             return String(format: "%0\(digits.count)d", value + step) + current.dropFirst(digits.count)
         }
+        func bareNumber(_ display: String) -> String? {
+            let digits = display.prefix(while: { $0.isNumber })
+            guard let value = Int(digits) else { return nil }
+            return String(value)
+        }
 
         let hourStart = hourWheel.value as? String ?? ""
-        guard let hourTarget = advanced(hourStart, by: 1) else {
-            XCTFail("Unrecognised hour wheel value: \(hourStart)")
+        guard let hourDisplay = advancedDisplay(hourStart, by: 1),
+              let hourTarget = bareNumber(hourDisplay) else {
+            XCTFail("Unrecognised hour wheel value: \(hourStart)\n\(app.debugDescription)")
             return
         }
         hourWheel.adjust(toPickerWheelValue: hourTarget)
@@ -172,16 +180,31 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         let minuteWheel = app.pickerWheels.element(boundBy: 1)
         XCTAssertTrue(minuteWheel.waitForExistence(timeout: 5))
         let minuteStart = minuteWheel.value as? String ?? ""
-        guard let minuteTarget = advanced(minuteStart, by: 30) else {
-            XCTFail("Unrecognised minute wheel value: \(minuteStart)")
+        guard let minuteDisplay = advancedDisplay(minuteStart, by: 30),
+              let minuteTarget = bareNumber(minuteDisplay) else {
+            XCTFail("Unrecognised minute wheel value: \(minuteStart)\n\(app.debugDescription)")
             return
         }
         minuteWheel.adjust(toPickerWheelValue: minuteTarget)
 
-        // The wheels must actually have moved. A silent no-op adjust (an unmatched
-        // value string) fails here, loudly, instead of surfacing later as a wrong time.
-        XCTAssertEqual(hourWheel.value as? String, hourTarget, "The hour wheel did not move to \(hourTarget) (value: \(String(describing: hourWheel.value)))")
-        XCTAssertEqual(minuteWheel.value as? String, minuteTarget, "The minute wheel did not move to \(minuteTarget) (value: \(String(describing: minuteWheel.value)))")
+        // The wheels must actually have moved to the expected displays. A silent
+        // no-op adjust fails here, loudly, instead of surfacing later as a wrong time.
+        XCTAssertEqual(hourWheel.value as? String, hourDisplay, "The hour wheel did not move to \(hourDisplay) (value: \(String(describing: hourWheel.value)))")
+        XCTAssertEqual(minuteWheel.value as? String, minuteDisplay, "The minute wheel did not move to \(minuteDisplay) (value: \(String(describing: minuteWheel.value)))")
+
+        // A 12-hour locale exposes a third AM/PM wheel. The 18:00 start is PM and
+        // one hour forward stays PM; pin it so "7:30 AM" can never pass as 19:30.
+        // The period wheel is never adjusted, only read.
+        if app.pickerWheels.count > 2 {
+            let period = app.pickerWheels.element(boundBy: 2).value as? String ?? ""
+            XCTAssertTrue(period.contains("PM"), "The period wheel should stay PM, got \(period)")
+        }
+
+        // Collapse the picker before saving: where the expansion is a popover, a
+        // tap on Save and start would only dismiss it. Tapping the same control
+        // again toggles inline expansion closed and dismisses a popover; the chip
+        // now reads the new time and still matches the pattern.
+        reminderTimeControl().tap()
 
         finishSetup(app)
         openSettings(app)

@@ -328,6 +328,11 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
     /// label, the same path VoiceOver traverses, and each control used is asserted
     /// hittable. Real VoiceOver audio, announcements and focus return are not
     /// exercised; those stay deferred to the device pass.
+    ///
+    /// The simulator's store persists across UI tests, so commitments added by
+    /// earlier tests in the suite are eligible for this period too. The walkthrough
+    /// is driven for however many entries exist (run 48049444024 evidence: the
+    /// header reads "Commitment 1 of N", never "Commitment 1 of 1").
     @MainActor
     func testTheMonthlyAccountAndHistoryJourneyUsesLabelledControlsOnly() throws {
         let app = launchFresh(permission: "notDetermined")
@@ -337,46 +342,75 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         // Account tab: the current period offers accounting, reached by its label.
         app.tabBars.buttons["Account"].tap()
         let begin = app.buttons["Begin accounting"]
-        XCTAssertTrue(begin.waitForExistence(timeout: 15))
+        XCTAssertTrue(begin.waitForExistence(timeout: 15), "No Begin accounting on the Account tab.\n\(app.debugDescription)")
         XCTAssertTrue(begin.isHittable)
         begin.tap()
 
-        // The walkthrough: one entry, answered through its labelled answer button.
-        XCTAssertTrue(app.staticTexts["Commitment 1 of 1"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts["Labelled journey commitment"].exists)
-        let kept = app.buttons["Kept"]
-        XCTAssertTrue(kept.waitForExistence(timeout: 10))
-        XCTAssertTrue(kept.isHittable)
-        kept.tap()
+        // The walkthrough opens on its first entry; how many entries exist depends
+        // on commitments left by earlier tests. If it does not open, name what is
+        // on screen instead.
+        let header = app.staticTexts
+            .matching(NSPredicate(format: "label MATCHES %@", "Commitment [0-9]+ of [0-9]+"))
+            .firstMatch
+        XCTAssertTrue(
+            header.waitForExistence(timeout: 15),
+            "The walkthrough did not open after Begin accounting. Static texts on screen: \(app.staticTexts.allElementsBoundByIndex.prefix(15).map(\.label))\n\(app.debugDescription)"
+        )
+        XCTAssertTrue(header.isHittable)
 
-        // The note field is labelled by its placeholder and becomes usable once an
-        // answer is chosen.
-        let note = app.textFields["Optional one-line note"]
-        XCTAssertTrue(note.waitForExistence(timeout: 10))
-        note.tap()
-        note.typeText("Paid from the joint account")
+        // Answer every entry Kept and advance with the bottom bar's Next/Review
+        // button (scoped to the scroll view so the toolbar Review is never picked
+        // up early). The note is typed on the first entry; its keyboard must be
+        // dismissed before the advance button is hittable.
+        var answered = 0
+        while app.buttons["Kept"].firstMatch.waitForExistence(timeout: 3), answered < 25 {
+            let kept = app.buttons["Kept"].firstMatch
+            if answered == 0 {
+                XCTAssertTrue(kept.isHittable)
+            }
+            kept.tap()
+            if answered == 0 {
+                let note = app.textFields["Optional one-line note"]
+                XCTAssertTrue(note.waitForExistence(timeout: 5), "No note field after answering.\n\(app.debugDescription)")
+                note.tap()
+                note.typeText("Paid from the joint account")
+                // Dismiss the keyboard so the advance button stays hittable; the
+                // note itself is saved by the advance button's action either way.
+                if app.keyboards.buttons["return"].waitForExistence(timeout: 2) {
+                    app.keyboards.buttons["return"].tap()
+                }
+            }
+            let next = app.scrollViews.buttons["Next"].firstMatch
+            let advance = next.exists ? next : app.scrollViews.buttons["Review"].firstMatch
+            XCTAssertTrue(
+                advance.waitForExistence(timeout: 5),
+                "No Next/Review button on entry \(answered + 1).\n\(app.debugDescription)"
+            )
+            advance.tap()
+            answered += 1
+        }
+        XCTAssertGreaterThan(answered, 0, "The walkthrough showed no entries.\n\(app.debugDescription)")
+        XCTAssertLessThan(answered, 25, "The walkthrough did not reach its review page after 24 entries.\n\(app.debugDescription)")
 
-        // One entry, so the advance control is the labelled Review button (the
-        // toolbar and the bottom bar both offer it; either advances to the review).
-        let review = app.buttons["Review"].firstMatch
-        XCTAssertTrue(review.waitForExistence(timeout: 10))
-        XCTAssertTrue(review.isHittable)
-        review.tap()
-
-        // Review page: the answer and note are listed, and completion is a labelled
-        // action.
-        XCTAssertTrue(app.staticTexts["Labelled journey commitment"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Paid from the joint account"].exists)
+        // Review page: every entry is listed with its answer, and completion is a
+        // labelled action.
+        let ownEntry = app.staticTexts["Labelled journey commitment"]
+        scrollUntilExists(ownEntry, in: app)
+        XCTAssertTrue(ownEntry.waitForExistence(timeout: 10), "Own entry missing from the review.\n\(app.debugDescription)")
+        XCTAssertTrue(app.staticTexts["Paid from the joint account"].exists, "The saved note is missing from the review.\n\(app.debugDescription)")
         let complete = app.buttons["Complete account"]
-        XCTAssertTrue(complete.waitForExistence(timeout: 10))
+        scrollUntilExists(complete, in: app)
+        XCTAssertTrue(complete.waitForExistence(timeout: 10), "No Complete account action on the review.\n\(app.debugDescription)")
         XCTAssertTrue(complete.isHittable)
         complete.tap()
 
         // Completion opens the completed account: the immutable record, labelled
         // throughout.
-        XCTAssertTrue(app.navigationBars["Completed account"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts["Labelled journey commitment"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Paid from the joint account"].exists)
+        XCTAssertTrue(app.navigationBars["Completed account"].waitForExistence(timeout: 15), "Completion did not open the completed account.\n\(app.debugDescription)")
+        let recordedEntry = app.staticTexts["Labelled journey commitment"]
+        scrollUntilExists(recordedEntry, in: app)
+        XCTAssertTrue(recordedEntry.waitForExistence(timeout: 10), "Own entry missing from the completed account.\n\(app.debugDescription)")
+        XCTAssertTrue(app.staticTexts["Paid from the joint account"].exists, "The note is missing from the completed account.\n\(app.debugDescription)")
         let amendmentHistory = app.buttons["Amendment history"]
         scrollUntilExists(amendmentHistory, in: app)
         XCTAssertTrue(amendmentHistory.exists)
@@ -387,12 +421,12 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         let pastAccounts = app.buttons["Past accounts"]
-        XCTAssertTrue(pastAccounts.waitForExistence(timeout: 10))
+        XCTAssertTrue(pastAccounts.waitForExistence(timeout: 10), "No Past accounts row on the Account tab.\n\(app.debugDescription)")
         pastAccounts.tap()
         let row = app.buttons.matching(
             NSPredicate(format: "label BEGINSWITH %@", "Latest completed")
         ).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "No completed account row in history.\n\(app.debugDescription)")
         row.tap()
         XCTAssertTrue(app.navigationBars["Completed account"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.staticTexts["Labelled journey commitment"].waitForExistence(timeout: 10))

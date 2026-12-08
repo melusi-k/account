@@ -108,6 +108,56 @@ struct ArchiveRestoreTests {
         #expect(try export(target, defaults) == before)
     }
 
+    /// AC-035 interruption path: a replace interrupted after its records are reconciled
+    /// but before the single save throws, rolls back, and leaves the persisted store
+    /// exactly as it was, in memory and across a relaunch of the same file.
+    @Test func anInterruptionBeforeTheSaveLeavesTheStoreAsItWas() throws {
+        struct Interruption: Error {}
+        let (defaults, clean) = try makeDefaults()
+        defer { clean() }
+        let source = try makeContext()
+        try populate(source)
+        let payload = try export(source, defaults)
+
+        let directory = try tempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let storeURL = directory.appendingPathComponent("account.store")
+
+        do {
+            let container = try ModelContainer(
+                for: Schema(versionedSchema: AccountSchemaV1.self),
+                migrationPlan: AccountMigrationPlan.self,
+                configurations: ModelConfiguration(url: storeURL)
+            )
+            let context = container.mainContext
+            context.autosaveEnabled = false
+            context.insert(CategoryRecord(id: categoryA, kindRawValue: "custom", name: "Keep me", createdAt: t0, updatedAt: t0))
+            try context.save()
+
+            // The interruption lands after every record is reconciled, before the save.
+            #expect(throws: Interruption.self) {
+                try ArchiveImporter.replace(payload, into: context, defaults: defaults) {
+                    throw Interruption()
+                }
+            }
+            #expect(try context.fetch(FetchDescriptor<CategoryRecord>()).map(\.name) == ["Keep me"])
+            #expect(try context.fetch(FetchDescriptor<CommitmentRecord>()).isEmpty)
+        }
+
+        // A relaunch of the same file sees only what was ever confirmed.
+        do {
+            let container = try ModelContainer(
+                for: Schema(versionedSchema: AccountSchemaV1.self),
+                migrationPlan: AccountMigrationPlan.self,
+                configurations: ModelConfiguration(url: storeURL)
+            )
+            let context = container.mainContext
+            #expect(try context.fetch(FetchDescriptor<CategoryRecord>()).map(\.name) == ["Keep me"])
+            #expect(try context.fetch(FetchDescriptor<CommitmentRecord>()).isEmpty)
+            #expect(try context.fetch(FetchDescriptor<WorkingAccountRecord>()).isEmpty)
+        }
+    }
+
     // MARK: Merge
 
     @Test func mergeIntoAnEmptyStoreAddsEverything() throws {

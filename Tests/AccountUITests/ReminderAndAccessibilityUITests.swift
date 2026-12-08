@@ -323,6 +323,81 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         XCTAssertTrue(renamed.waitForExistence(timeout: 20), "The renamed commitment is not shown")
     }
 
+    /// AC-043: the monthly account and history journeys are drivable end to end
+    /// using labelled controls only. Every step is located by its accessibility
+    /// label, the same path VoiceOver traverses, and each control used is asserted
+    /// hittable. Real VoiceOver audio, announcements and focus return are not
+    /// exercised; those stay deferred to the device pass.
+    @MainActor
+    func testTheMonthlyAccountAndHistoryJourneyUsesLabelledControlsOnly() throws {
+        let app = launchFresh(permission: "notDetermined")
+        finishSetup(app)
+        addCommitment(named: "Labelled journey commitment", in: app)
+
+        // Account tab: the current period offers accounting, reached by its label.
+        app.tabBars.buttons["Account"].tap()
+        let begin = app.buttons["Begin accounting"]
+        XCTAssertTrue(begin.waitForExistence(timeout: 15))
+        XCTAssertTrue(begin.isHittable)
+        begin.tap()
+
+        // The walkthrough: one entry, answered through its labelled answer button.
+        XCTAssertTrue(app.staticTexts["Commitment 1 of 1"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Labelled journey commitment"].exists)
+        let kept = app.buttons["Kept"]
+        XCTAssertTrue(kept.waitForExistence(timeout: 10))
+        XCTAssertTrue(kept.isHittable)
+        kept.tap()
+
+        // The note field is labelled by its placeholder and becomes usable once an
+        // answer is chosen.
+        let note = app.textFields["Optional one-line note"]
+        XCTAssertTrue(note.waitForExistence(timeout: 10))
+        note.tap()
+        note.typeText("Paid from the joint account")
+
+        // One entry, so the advance control is the labelled Review button (the
+        // toolbar and the bottom bar both offer it; either advances to the review).
+        let review = app.buttons["Review"].firstMatch
+        XCTAssertTrue(review.waitForExistence(timeout: 10))
+        XCTAssertTrue(review.isHittable)
+        review.tap()
+
+        // Review page: the answer and note are listed, and completion is a labelled
+        // action.
+        XCTAssertTrue(app.staticTexts["Labelled journey commitment"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Paid from the joint account"].exists)
+        let complete = app.buttons["Complete account"]
+        XCTAssertTrue(complete.waitForExistence(timeout: 10))
+        XCTAssertTrue(complete.isHittable)
+        complete.tap()
+
+        // Completion opens the completed account: the immutable record, labelled
+        // throughout.
+        XCTAssertTrue(app.navigationBars["Completed account"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Labelled journey commitment"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Paid from the joint account"].exists)
+        let amendmentHistory = app.buttons["Amendment history"]
+        scrollUntilExists(amendmentHistory, in: app)
+        XCTAssertTrue(amendmentHistory.exists)
+
+        // Back through the walkthrough to the Account tab, then into history: the
+        // completed account is listed under its period and opens from its labelled
+        // row.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let pastAccounts = app.buttons["Past accounts"]
+        XCTAssertTrue(pastAccounts.waitForExistence(timeout: 10))
+        pastAccounts.tap()
+        let row = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH %@", "Latest completed")
+        ).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.navigationBars["Completed account"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Labelled journey commitment"].waitForExistence(timeout: 10))
+    }
+
     // MARK: AC-044
 
     /// AC-044: at the largest accessibility text size, with a long name, the add

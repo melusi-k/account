@@ -654,4 +654,29 @@ struct AccountHistoryStoreTests {
         #expect(try context.fetch(FetchDescriptor<CategoryRecord>()).first(where: { $0.id == custom.id })?.name == "Digital services")
     }
 
+    @MainActor
+    @Test("AC-030: after the primary display currency changes, the completed account reads back frozen, in its recorded currency")
+    func changingThePrimaryCurrencyLeavesTheCompletedAccountFrozen() throws {
+        let container = try makeContainer()
+        _ = try onceOff(container, name: "Aardvark", due: "2027-01-10", amount: "100")
+        let snapshot = try completedJanuaryAccount(container)
+
+        func frozenRows() throws -> [String] {
+            try AccountHistoryStore.snapshotEntries(snapshotID: snapshot.id, in: container.mainContext).map {
+                "\($0.commitmentName)|\($0.answerRawValue)|\($0.amountCanonical ?? "none")|\($0.currencyCode ?? "none")|converted:\($0.convertedAmountCanonical ?? "none")"
+            }
+        }
+        let before = try frozenRows()
+
+        // The owner changes the display currency after the account completed.
+        let suite = "ac030-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set("EUR", forKey: FirstLaunchSetup.primaryCurrencyCodeKey)
+
+        let after = try frozenRows()
+        #expect(after == before)
+        #expect(after == ["Aardvark|kept|100|ZAR|converted:none"])
+    }
+
 }

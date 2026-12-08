@@ -114,41 +114,78 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         let app = launchFresh(permission: "notDetermined")
         XCTAssertTrue(app.staticTexts["Welcome"].waitForExistence(timeout: 15))
 
-        // The reminder row carries the current time in its label; it may be one cell
-        // ("Month-end reminder time, 6:00 PM") or a separate time button.
-        var timeControl = app.buttons
-            .matching(NSPredicate(format: "label BEGINSWITH %@", "Month-end reminder time"))
-            .firstMatch
-        if !timeControl.exists {
-            timeControl = app.buttons
-                .matching(NSPredicate(format: "label MATCHES %@", ".*\\d{1,2}:\\d{2}.*"))
-                .firstMatch
+        // The compact DatePicker row is exposed under different element types on
+        // different iOS versions (a datePickers element, a button, a cell). Find
+        // whatever carries its label rather than assuming one type.
+        func reminderTimeControl() -> XCUIElement {
+            let predicate = NSPredicate(format: "label BEGINSWITH %@", "Month-end reminder time")
+            for query in [app.datePickers, app.buttons, app.cells, app.otherElements] {
+                let match = query.matching(predicate).firstMatch
+                if match.exists { return match }
+            }
+            return app.descendants(matching: .any).matching(predicate).firstMatch
         }
-        scrollUntilExists(timeControl, in: app)
-        XCTAssertTrue(timeControl.waitForExistence(timeout: 10))
-        timeControl.tap()
 
+        // The wheels may already be expanded; only tap the row when they are not.
         let hourWheel = app.pickerWheels.element(boundBy: 0)
-        XCTAssertTrue(hourWheel.waitForExistence(timeout: 10))
-        hourWheel.adjust(toPickerWheelValue: "7 o'clock")
+        if !hourWheel.waitForExistence(timeout: 3) {
+            var control = reminderTimeControl()
+            var swipes = 0
+            while !control.exists && swipes < 8 {
+                app.swipeUp()
+                swipes += 1
+                control = reminderTimeControl()
+            }
+            XCTAssertTrue(control.exists, "The month-end reminder time control was not found in onboarding")
+            control.tap()
+            if !hourWheel.waitForExistence(timeout: 5) {
+                // A slow expand can swallow the first tap; tap once more before failing.
+                control.tap()
+            }
+        }
+        XCTAssertTrue(hourWheel.waitForExistence(timeout: 10), "The reminder-time wheels did not open")
+
+        // Drive one hour and thirty minutes forward from the 18:00 starting
+        // position. Target strings reuse the live value format (width and suffix),
+        // so "6 o'clock", "6", "18" and "0 minutes", "00" all work across iOS
+        // versions and locales.
+        func advanced(_ current: String, by step: Int) -> String? {
+            let digits = current.prefix(while: { $0.isNumber })
+            guard let value = Int(digits) else { return nil }
+            return String(format: "%0\(digits.count)d", value + step) + current.dropFirst(digits.count)
+        }
+
+        let hourStart = hourWheel.value as? String ?? ""
+        guard let hourTarget = advanced(hourStart, by: 1) else {
+            XCTFail("Unrecognised hour wheel value: \(hourStart)")
+            return
+        }
+        hourWheel.adjust(toPickerWheelValue: hourTarget)
+
         let minuteWheel = app.pickerWheels.element(boundBy: 1)
         XCTAssertTrue(minuteWheel.waitForExistence(timeout: 5))
-        minuteWheel.adjust(toPickerWheelValue: "30 minutes")
-        if app.pickerWheels.count > 2 {
-            // 12-hour locale: pin the period so the choice is 19:30, shown as 7:30 PM.
-            app.pickerWheels.element(boundBy: 2).adjust(toPickerWheelValue: "PM")
+        let minuteStart = minuteWheel.value as? String ?? ""
+        guard let minuteTarget = advanced(minuteStart, by: 30) else {
+            XCTFail("Unrecognised minute wheel value: \(minuteStart)")
+            return
         }
+        minuteWheel.adjust(toPickerWheelValue: minuteTarget)
+
+        // The wheels must actually have moved. A silent no-op adjust (an unmatched
+        // value string) fails here, loudly, instead of surfacing later as a wrong time.
+        XCTAssertEqual(hourWheel.value as? String, hourTarget, "The hour wheel did not move to \(hourTarget) (value: \(String(describing: hourWheel.value)))")
+        XCTAssertEqual(minuteWheel.value as? String, minuteTarget, "The minute wheel did not move to \(minuteTarget) (value: \(String(describing: minuteWheel.value)))")
 
         finishSetup(app)
         openSettings(app)
 
-        // 12-hour locales show "7:30 PM"; 24-hour locales show "19:30" or "07:30",
-        // all of which contain "7:30". The 18:00 starting position never would.
+        // The chosen time is 19:30: rendered "19:30" in 24-hour locales and
+        // "7:30 PM" in 12-hour ones. The word boundary keeps "17:30" from matching.
         let savedTime = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS %@", "7:30"))
+            .matching(NSPredicate(format: "label CONTAINS %@ OR label MATCHES %@", "19:30", ".*\\b7:30.*"))
             .firstMatch
         scrollUntilExists(savedTime, in: app)
-        XCTAssertTrue(savedTime.exists, "Settings shows the 19:30 reminder time chosen during setup")
+        XCTAssertTrue(savedTime.exists, "Settings does not show the 19:30 reminder time chosen during setup")
     }
 
     /// AC-002: affirmatively confirm the reminder explanation during onboarding.

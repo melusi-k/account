@@ -202,31 +202,47 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
 
         // Close the picker before saving: while it is expanded it covers Save and
         // start, which then exists but is not hittable (run 48032391586 evidence).
-        // A navigation-bar tap dismisses a popover and is harmless to an inline
-        // expansion; if the wheels are still there afterwards, the expansion is
-        // inline and the same chip toggles it closed. Same state-reconciliation
-        // pattern as openSettings above; not a retry.
-        app.navigationBars["Welcome"].tap()
+        // Close with the same chip that opened it, the commit-and-toggle gesture;
+        // only if the wheels survive that, fall back to an outside tap on the
+        // navigation bar. Verify the close, then record the chip's label so a later
+        // failure can say what time onboarding actually ended with.
+        reminderTimeControl().tap()
         if hourWheel.waitForExistence(timeout: 2) {
-            reminderTimeControl().tap()
+            app.navigationBars["Welcome"].tap()
         }
         XCTAssertTrue(
             hourWheel.waitForNonExistence(timeout: 10),
             "The reminder-time picker did not close before saving.\n\(app.debugDescription)"
         )
+        let onboardingChipTime = reminderTimeControl().label
 
         finishSetup(app)
         openSettings(app)
 
         // The chosen time is 19:30: rendered "19:30" in 24-hour locales and
-        // "7:30 PM" in 12-hour ones. The word boundary keeps "17:30" from matching.
+        // "7:30 PM" in 12-hour ones (the word boundary keeps "17:30" from matching).
+        // Read the Settings DatePicker row itself first: the time may be exposed in
+        // its label OR its value, and a label-only query can miss it.
+        let reminderPicker = app.datePickers.firstMatch
+        scrollUntilExists(reminderPicker, in: app)
+        let rowLabel = reminderPicker.exists ? reminderPicker.label : "(no datePicker row)"
+        let rowValue = reminderPicker.exists ? String(describing: reminderPicker.value ?? "") : ""
+        let rowText = "\(rowLabel) \(rowValue)"
+
+        func showsChosenTime(_ text: String) -> Bool {
+            text.contains("19:30")
+                || text.range(of: #"\b7:30"#, options: .regularExpression) != nil
+        }
+
         let savedTime = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS %@ OR label MATCHES %@", "19:30", ".*\\b7:30.*"))
+            .matching(NSPredicate(
+                format: "label CONTAINS %@ OR label MATCHES %@ OR value CONTAINS %@ OR value MATCHES %@",
+                "19:30", ".*\\b7:30.*", "19:30", ".*\\b7:30.*"
+            ))
             .firstMatch
-        scrollUntilExists(savedTime, in: app)
         XCTAssertTrue(
-            savedTime.exists,
-            "Settings does not show the 19:30 reminder time chosen during setup.\n\(app.debugDescription)"
+            showsChosenTime(rowText) || savedTime.exists,
+            "Settings does not show the 19:30 reminder time chosen during setup. Onboarding chip after close: \(onboardingChipTime). Settings reminder row: \(rowText).\n\(app.debugDescription)"
         )
     }
 

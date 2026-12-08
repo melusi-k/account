@@ -1,6 +1,7 @@
 # Delivery status — implementation and policy reconciliation
 
-**Reconciled:** 8 December 2026 (SAST)  
+**Reconciled:** 8 December 2026 (SAST)
+
 **Source of truth:** merged implementation on `main`, current stage issues and the CI workflow. This is a point-in-time delivery ledger; exact-head CI remains authoritative for each change.
 
 ## Release policy

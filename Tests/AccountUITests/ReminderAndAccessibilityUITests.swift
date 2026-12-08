@@ -114,21 +114,28 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         let app = launchFresh(permission: "notDetermined")
         XCTAssertTrue(app.staticTexts["Welcome"].waitForExistence(timeout: 15))
 
-        // The compact DatePicker row is exposed under different element types on
-        // different iOS versions (a datePickers element, a button, a cell). Find
-        // whatever carries its label rather than assuming one type.
+        // The interactive control is the value chip ("6:00 PM") or the DatePicker
+        // element itself, not the row's label text: tapping the label does not
+        // expand the picker (run 48021721407 evidence). The chip's element type
+        // varies by iOS version, so match the time pattern, not a type or the
+        // picker label. On this screen only the reminder row renders an H:MM value.
+        let timePattern = "^\\d{1,2}:\\d{2}( [AP]M)?$"
         func reminderTimeControl() -> XCUIElement {
-            let predicate = NSPredicate(format: "label BEGINSWITH %@", "Month-end reminder time")
-            for query in [app.datePickers, app.buttons, app.cells, app.otherElements] {
-                let match = query.matching(predicate).firstMatch
-                if match.exists { return match }
-            }
-            return app.descendants(matching: .any).matching(predicate).firstMatch
+            let chipButton = app.buttons
+                .matching(NSPredicate(format: "label MATCHES %@", timePattern))
+                .firstMatch
+            if chipButton.exists { return chipButton }
+            if app.datePickers.firstMatch.exists { return app.datePickers.firstMatch }
+            return app.descendants(matching: .any)
+                .matching(NSPredicate(format: "label MATCHES %@", timePattern))
+                .firstMatch
         }
 
-        // The wheels may already be expanded; only tap the row when they are not.
+        // The wheels may already be expanded; only tap when they are not. Tap once:
+        // a blind re-tap can collapse a picker that expanded slowly.
         let hourWheel = app.pickerWheels.element(boundBy: 0)
-        if !hourWheel.waitForExistence(timeout: 3) {
+        var tappedControl = "already expanded"
+        if !hourWheel.waitForExistence(timeout: 2) {
             var control = reminderTimeControl()
             var swipes = 0
             while !control.exists && swipes < 8 {
@@ -136,14 +143,14 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
                 swipes += 1
                 control = reminderTimeControl()
             }
-            XCTAssertTrue(control.exists, "The month-end reminder time control was not found in onboarding")
+            XCTAssertTrue(control.exists, "The reminder-time value chip or date picker was not found in onboarding.\n\(app.debugDescription)")
+            tappedControl = control.label
             control.tap()
-            if !hourWheel.waitForExistence(timeout: 5) {
-                // A slow expand can swallow the first tap; tap once more before failing.
-                control.tap()
-            }
         }
-        XCTAssertTrue(hourWheel.waitForExistence(timeout: 10), "The reminder-time wheels did not open")
+        XCTAssertTrue(
+            hourWheel.waitForExistence(timeout: 10),
+            "The reminder-time wheels did not open after tapping \(tappedControl).\n\(app.debugDescription)"
+        )
 
         // Drive one hour and thirty minutes forward from the 18:00 starting
         // position. Target strings reuse the live value format (width and suffix),
@@ -185,7 +192,10 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
             .matching(NSPredicate(format: "label CONTAINS %@ OR label MATCHES %@", "19:30", ".*\\b7:30.*"))
             .firstMatch
         scrollUntilExists(savedTime, in: app)
-        XCTAssertTrue(savedTime.exists, "Settings does not show the 19:30 reminder time chosen during setup")
+        XCTAssertTrue(
+            savedTime.exists,
+            "Settings does not show the 19:30 reminder time chosen during setup.\n\(app.debugDescription)"
+        )
     }
 
     /// AC-002: affirmatively confirm the reminder explanation during onboarding.

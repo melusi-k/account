@@ -200,11 +200,20 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
             XCTAssertTrue(period.contains("PM"), "The period wheel should stay PM, got \(period)")
         }
 
-        // Collapse the picker before saving: where the expansion is a popover, a
-        // tap on Save and start would only dismiss it. Tapping the same control
-        // again toggles inline expansion closed and dismisses a popover; the chip
-        // now reads the new time and still matches the pattern.
-        reminderTimeControl().tap()
+        // Close the picker before saving: while it is expanded it covers Save and
+        // start, which then exists but is not hittable (run 48032391586 evidence).
+        // A navigation-bar tap dismisses a popover and is harmless to an inline
+        // expansion; if the wheels are still there afterwards, the expansion is
+        // inline and the same chip toggles it closed. Same state-reconciliation
+        // pattern as openSettings above; not a retry.
+        app.navigationBars["Welcome"].tap()
+        if hourWheel.waitForExistence(timeout: 2) {
+            reminderTimeControl().tap()
+        }
+        XCTAssertTrue(
+            hourWheel.waitForNonExistence(timeout: 10),
+            "The reminder-time picker did not close before saving.\n\(app.debugDescription)"
+        )
 
         finishSetup(app)
         openSettings(app)

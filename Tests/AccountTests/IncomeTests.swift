@@ -96,6 +96,21 @@ struct IncomeTests {
         )
     }
 
+    /// A commitment due inside a period, which is what makes that period eligible for a monthly
+    /// account: `MonthlyAccountStore.begin` returns nil for a period with nothing to account for
+    /// (Decisions 88-89), so a completed account needs one.
+    private func onceOffCommitment(_ context: ModelContext, name: String, due: String) throws -> CommitmentRecord {
+        try CommitmentManagement.seedStarterCategoriesIfNeeded(in: context)
+        let starter = try #require(context.fetch(FetchDescriptor<CategoryRecord>()).first)
+        var draft = CommitmentDraft()
+        draft.name = name
+        draft.categoryID = starter.id
+        draft.kind = .onceOff
+        draft.onceOffDueDate = try date(due)
+        let validated = try #require(CommitmentDraftValidation.validated(draft))
+        return try CommitmentManagement.createCommitment(validated, accountingDay: 1, in: context)
+    }
+
     // MARK: AC-041: several sources, including once-off income
 
     @Test func severalSourcesAndOnceOffExpectationsLiveSideBySide() throws {
@@ -292,9 +307,13 @@ struct IncomeTests {
         let source = try monthlySource(context)
         let open = try event(context, sourceID: source.id, expected: "2027-01-20")
 
+        // A period is only eligible for an account when something in it needs accounting for, so
+        // the period gets a commitment due inside it before the account is started and completed.
+        _ = try onceOffCommitment(context, name: "Annual insurance", due: "2027-01-10")
         let period = try period(containing: "2027-01-15")
         let account = try #require(try MonthlyAccountStore.begin(period: period, in: context))
         let entries = try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context)
+        #expect(!entries.isEmpty, "the period must have an entry, or completion proves nothing")
         for entry in entries {
             try MonthlyAccountStore.recordAnswer(entryID: entry.id, answer: .kept, note: nil, in: context)
         }

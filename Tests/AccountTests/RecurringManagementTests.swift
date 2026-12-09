@@ -180,4 +180,3 @@ struct RecurringManagementTests {
         #expect(entries.first?.answerRawValue == nil)
     }
 }
-

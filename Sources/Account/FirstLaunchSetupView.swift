@@ -7,10 +7,17 @@ import SwiftUI
 /// permission after the explicit "Turn on reminders" confirmation (Decisions 25, 90);
 /// skipping it leaves the preference visible for later enablement in Settings. The
 /// resolution rules live in FirstLaunchSetup so they are unit-tested.
+///
+/// The backup section is the AC-004 offer (owner decision, 9 December 2026): it explains
+/// what a backup holds and what deleting the app without one means, then asks for an
+/// affirmative opt-in. Nothing is pre-selected; finishing without answering leaves backup
+/// off, and no backup file is created during onboarding. The rules and wording live in
+/// OnboardingBackupOffer so they are unit-tested.
 struct FirstLaunchSetupView: View {
     @AppStorage(FirstLaunchSetup.accountingDayKey) private var accountingDay = 1
     @AppStorage(FirstLaunchSetup.primaryCurrencyCodeKey) private var primaryCurrencyCode = ""
     @AppStorage(ReminderPreferences.monthEndTimeKey) private var monthEndTime = ""
+    @AppStorage(AutomaticBackupPreferences.enabledKey) private var automaticBackupEnabled = false
 
     let onFinished: () -> Void
 
@@ -18,6 +25,7 @@ struct FirstLaunchSetupView: View {
 
     @State private var reminderPermission: NotificationPermissionState = .notDetermined
     @State private var reminderPermissionAsked = false
+    @State private var backupOfferAnswered = false
 
     private var deviceRegionCurrency: String? {
         FirstLaunchSetup.deviceRegionCurrency()
@@ -78,6 +86,25 @@ struct FirstLaunchSetupView: View {
                     Text("Month-end reminder")
                 } footer: {
                     Text("On the last day of each accounting month, account reminds you to face the month. A month with no commitments never gets a reminder. You can change or turn off the reminder any time in Settings.")
+                }
+                Section {
+                    Text(OnboardingBackupOffer.explanation)
+                        .foregroundStyle(.secondary)
+                    if backupOfferAnswered || automaticBackupEnabled {
+                        Text(OnboardingBackupOffer.statusLine(isEnabled: automaticBackupEnabled))
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Button(OnboardingBackupOffer.enableTitle) {
+                            OnboardingBackupOffer.apply(.enable, to: .standard)
+                            backupOfferAnswered = true
+                        }
+                        Button(OnboardingBackupOffer.laterTitle) {
+                            OnboardingBackupOffer.apply(.later, to: .standard)
+                            backupOfferAnswered = true
+                        }
+                    }
+                } header: {
+                    Text("Backup")
                 }
                 Section {
                     Button("Save and start") {

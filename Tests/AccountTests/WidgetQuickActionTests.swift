@@ -380,4 +380,3 @@ struct WidgetQuickActionTests {
         #expect(legacy.quickAction == nil)
     }
 }
-

@@ -8,6 +8,74 @@ final class FirstLaunchJourneyUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    /// Scrolls the current form until the element exists, or gives up after a bounded
+    /// number of swipes. Elements below the fold only enter the accessibility tree once
+    /// rendered, so polling without scrolling can wait forever.
+    @MainActor
+    private func scrollUntilExists(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 10) {
+        var swipes = 0
+        while !element.exists && swipes < maxSwipes {
+            app.swipeUp()
+            swipes += 1
+        }
+    }
+
+    @MainActor
+    func testDecliningTheOnboardingBackupOfferKeepsTheAppUsableAndTheGuidanceInspectable() throws {
+        // AC-004: the backup offer appears during onboarding with the deletion guidance,
+        // declining it creates no backup and leaves the app fully usable, and the
+        // backup/deletion guidance stays inspectable under Settings > Backup and restore.
+        let app = XCUIApplication()
+        // Force both flags off for this launch only: UI test classes share one installed
+        // app (and its defaults), so an earlier journey could have finished setup or
+        // enabled automatic backup.
+        app.launchArguments = ["-hasCompletedFirstLaunchSetup", "NO", "-automaticBackupEnabled", "NO"]
+        app.launch()
+
+        XCTAssertTrue(app.staticTexts["Welcome"].waitForExistence(timeout: 15))
+
+        // The offer explains what a backup holds and what deleting the app without one
+        // means before any choice is offered (Decision 33).
+        let laterButton = app.buttons["Set up later in Settings"]
+        scrollUntilExists(laterButton, in: app)
+        XCTAssertTrue(
+            laterButton.waitForExistence(timeout: 15),
+            "The onboarding backup offer was not reached. On-screen buttons: \(app.buttons.allElementsBoundByIndex.map(\.label)). \(app.debugDescription)"
+        )
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'automatic backup of your commitments'")).firstMatch.exists,
+            "The offer's explanation is missing. \(app.debugDescription)"
+        )
+        XCTAssertTrue(app.buttons["Turn on automatic backup"].exists, "The affirmative opt-in is missing. \(app.debugDescription)")
+
+        // Decline. No backup is created and the offer collapses to its status line.
+        laterButton.tap()
+        XCTAssertTrue(
+            app.staticTexts["Backup stays off. You can turn it on any time in Settings."].waitForExistence(timeout: 15),
+            "Declining did not settle the offer. \(app.debugDescription)"
+        )
+
+        // Finishing setup works and the core app is usable after the decline.
+        let saveButton = app.buttons["Save and start"]
+        scrollUntilExists(saveButton, in: app)
+        XCTAssertTrue(saveButton.waitForExistence(timeout: 15), "Save and start not reachable. \(app.debugDescription)")
+        saveButton.tap()
+        XCTAssertTrue(app.tabBars.buttons["Commitments"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.tabBars.buttons["Account"].exists)
+        XCTAssertTrue(app.tabBars.buttons["Settings"].exists)
+
+        // The backup/deletion guidance stays inspectable afterwards.
+        app.tabBars.buttons["Settings"].tap()
+        let backupRow = app.buttons["Backup and restore"]
+        scrollUntilExists(backupRow, in: app)
+        XCTAssertTrue(backupRow.waitForExistence(timeout: 15), "Backup and restore row not found in Settings. \(app.debugDescription)")
+        backupRow.tap()
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Deleting the app removes its data'")).firstMatch.waitForExistence(timeout: 15),
+            "The deletion guidance is not on the Backup and restore screen. \(app.debugDescription)"
+        )
+    }
+
     @MainActor
     func testFirstLaunchSetupCompletesAndDoesNotReturnOnRelaunch() throws {
         let app = XCUIApplication()
@@ -18,16 +86,12 @@ final class FirstLaunchJourneyUITests: XCTestCase {
         app.launch()
 
         // Fresh install: the setup sheet is up and offers the save action. The
-        // form grew with the Stage 3 reminder section, so the save action can start
-        // below the fold; scroll until it is on screen (its cell only exists in the
-        // accessibility tree while rendered).
+        // form grew with the Stage 3 reminder section and the AC-004 backup offer,
+        // so the save action can start below the fold; scroll until it is on screen
+        // (its cell only exists in the accessibility tree while rendered).
         let saveButton = app.buttons["Save and start"]
         XCTAssertTrue(app.staticTexts["Welcome"].waitForExistence(timeout: 15))
-        var scrolls = 0
-        while !saveButton.exists && scrolls < 6 {
-            app.swipeUp()
-            scrolls += 1
-        }
+        scrollUntilExists(saveButton, in: app)
         XCTAssertTrue(saveButton.waitForExistence(timeout: 15))
 
         saveButton.tap()

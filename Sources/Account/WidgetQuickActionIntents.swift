@@ -18,8 +18,8 @@ import WidgetKit
 /// authoritative store and republishes the snapshot afterwards, so a stale row fails
 /// safely and the widget refreshes itself.
 struct PauseCommitmentIntent: AppIntent {
-    static var title: LocalizedStringResource = "Pause commitment"
-    static var description: IntentDescription = "Pauses a recurring commitment from today until it is resumed. Its occurrences are skipped while paused; completed accounts never change."
+    static let title: LocalizedStringResource = "Pause commitment"
+    static let description: IntentDescription = "Pauses a recurring commitment from today until it is resumed. Its occurrences are skipped while paused; completed accounts never change."
 
     @Parameter(title: "Commitment ID")
     var commitmentID: String
@@ -45,8 +45,8 @@ struct PauseCommitmentIntent: AppIntent {
 }
 
 struct ResumeCommitmentIntent: AppIntent {
-    static var title: LocalizedStringResource = "Resume commitment"
-    static var description: IntentDescription = "Resumes a paused recurring commitment from today. Its occurrences are due again from today on."
+    static let title: LocalizedStringResource = "Resume commitment"
+    static let description: IntentDescription = "Resumes a paused recurring commitment from today. Its occurrences are due again from today on."
 
     @Parameter(title: "Commitment ID")
     var commitmentID: String

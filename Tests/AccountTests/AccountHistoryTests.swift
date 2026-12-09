@@ -680,3 +680,4 @@ struct AccountHistoryStoreTests {
     }
 
 }
+

@@ -99,4 +99,3 @@ struct ForecastStoreTests {
         #expect(try context.fetch(FetchDescriptor<CommitmentRecord>()).count == 1)
     }
 }
-

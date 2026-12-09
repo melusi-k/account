@@ -150,6 +150,15 @@ struct SettingsView: View {
                 }
             }
             Section {
+                NavigationLink("Financial categories") {
+                    FinancialCategoriesView()
+                }
+            } header: {
+                Text("Money")
+            } footer: {
+                Text("Categories label spending, income and savings for budgets and transactions. Archiving keeps a category's past labels and reporting; a category that has been used can be archived but not deleted.")
+            }
+            Section {
                 NavigationLink("Backup and restore") {
                     BackupRestoreView()
                 }

@@ -404,23 +404,54 @@ enum AccountSchemaV3: VersionedSchema {
     }
 }
 
+/// Version 4 adds the FIN-05 budget records: the period's budget and its category allocations
+/// (FIN-02 sections 5.4 and 5.5). Additive again.
+enum AccountSchemaV4: VersionedSchema {
+    static let versionIdentifier = Schema.Version(4, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        [
+            CategoryRecord.self,
+            CommitmentRecord.self,
+            CommitmentPauseIntervalRecord.self,
+            WorkingAccountRecord.self,
+            WorkingAccountEntryRecord.self,
+            CompletedAccountSnapshotRecord.self,
+            CompletedAccountEntrySnapshotRecord.self,
+            AmendmentEventRecord.self,
+            FinancialCategoryRecord.self,
+            IncomeSourceRecord.self,
+            ExpectedIncomeEventRecord.self,
+            TransactionRecord.self,
+            BudgetRecord.self,
+            BudgetAllocationRecord.self
+        ]
+    }
+}
+
 /// The schema every container opens, and the only name call sites use. A later Stage 6 record set
 /// moves this alias forward instead of renaming call sites again.
-typealias AccountCurrentSchema = AccountSchemaV3
+typealias AccountCurrentSchema = AccountSchemaV4
 
 enum AccountMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [AccountSchemaV1.self, AccountSchemaV2.self, AccountSchemaV3.self]
+        [AccountSchemaV1.self, AccountSchemaV2.self, AccountSchemaV3.self, AccountSchemaV4.self]
     }
 
     static var stages: [MigrationStage] {
-        [migrateV1toV2, migrateV2toV3]
+        [migrateV1toV2, migrateV2toV3, migrateV3toV4]
     }
 
     /// Lightweight for the same reason as V1 to V2: V3 only adds record types.
     static let migrateV2toV3 = MigrationStage.lightweight(
         fromVersion: AccountSchemaV2.self,
         toVersion: AccountSchemaV3.self
+    )
+
+    /// Lightweight for the same reason again: V4 only adds record types.
+    static let migrateV3toV4 = MigrationStage.lightweight(
+        fromVersion: AccountSchemaV3.self,
+        toVersion: AccountSchemaV4.self
     )
 
     /// Lightweight because V2 only adds a record type. A store written at 1.0.0 opens at 2.0.0 with
@@ -431,3 +462,4 @@ enum AccountMigrationPlan: SchemaMigrationPlan {
         toVersion: AccountSchemaV2.self
     )
 }
+

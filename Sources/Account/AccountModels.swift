@@ -462,4 +462,3 @@ enum AccountMigrationPlan: SchemaMigrationPlan {
         toVersion: AccountSchemaV2.self
     )
 }
-

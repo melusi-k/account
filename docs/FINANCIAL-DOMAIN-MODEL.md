@@ -158,6 +158,6 @@ Each contract is a named, testable rule. Implementation PRs reproduce the worked
 
 ## 12. Open decisions carried
 
-- **FIN-D13 (currency wiring)** stays with the owner, unanswered as of 9 December 2026. Section 2 rule 4 assumes the Phase 1 conversion service either way; if the owner reconciles AC-027–AC-029 and AC-031 to engine-only scope, section 8 C7's snapshot-at-completion path narrows to match, and this document is corrected in that PR.
+- **FIN-D13 (currency wiring)** is closed: the owner chose "wire it now" on 9 December 2026 (`phonemsg-01M9D5YT46C214E9347V7JBM58`). Conversion is wired into account completion (PR #103, `d54ea64`): the snapshot freezes the summary and per-line evidence, so section 8 C7 builds on that path. No narrowing is needed.
 - Financial-category defaults and the category lifecycle detail are FIN-04's; section 5.3's separation call is confirmed or revisited there.
 - FIN-15 and FIN-16 each need explicit owner approval before any build (FIN-D12); their records are deliberately absent from this schema.

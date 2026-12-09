@@ -917,4 +917,3 @@ struct AccountAppTests {
     }
 
 }
-

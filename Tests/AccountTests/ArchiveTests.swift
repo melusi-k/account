@@ -53,10 +53,29 @@ struct ArchiveTests {
     @Test func futureFormatVersionIsRejectedByName() throws {
         let data = try ArchiveCodec.encode(samplePayload())
         let text = try #require(String(data: data, encoding: .utf8))
-        let edited = text.replacingOccurrences(of: "\"formatVersion\":1", with: "\"formatVersion\":2")
-        #expect(throws: ArchiveError.unsupportedFormatVersion(2)) {
+        let future = ArchiveCodec.currentFormatVersion + 1
+        let edited = text.replacingOccurrences(
+            of: "\"formatVersion\":\(ArchiveCodec.currentFormatVersion)",
+            with: "\"formatVersion\":\(future)"
+        )
+        #expect(edited != text)
+        #expect(throws: ArchiveError.unsupportedFormatVersion(future)) {
             try ArchiveCodec.decode(Data(edited.utf8))
         }
+    }
+
+    /// Format 2 added the FIN-04 financial categories. A format 1 file still decodes: the version
+    /// check accepts every format up to the current one.
+    @Test func olderFormatVersionIsStillRead() throws {
+        let payload = samplePayload()
+        let data = try ArchiveCodec.encode(payload)
+        let text = try #require(String(data: data, encoding: .utf8))
+        let downgraded = text.replacingOccurrences(
+            of: "\"formatVersion\":\(ArchiveCodec.currentFormatVersion)",
+            with: "\"formatVersion\":1"
+        )
+        #expect(downgraded != text)
+        #expect(try ArchiveCodec.decode(Data(downgraded.utf8)) == payload)
     }
 
     @Test func garbageIsMalformed() {
@@ -92,7 +111,7 @@ struct ArchiveTests {
     @MainActor
     @Test func exporterReadsStoreAndSettings() throws {
         let container = try ModelContainer(
-            for: Schema(versionedSchema: AccountSchemaV1.self),
+            for: Schema(versionedSchema: AccountSchemaV2.self),
             migrationPlan: AccountMigrationPlan.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )

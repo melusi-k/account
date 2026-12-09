@@ -99,12 +99,16 @@ final class AppLockUITests: XCTestCase {
         XCTAssertTrue(settingsBar.exists)
 
         let toggle = app.switches["App lock"]
+        // `exists` is not visibility: a Settings row further down the form can be in the
+        // accessibility tree while it is still below the fold, and a tap on its frame then lands
+        // nowhere. Scroll until the row can actually take the tap.
         var swipes = 0
-        while !toggle.exists && swipes < 8 {
+        while !toggle.isHittable && swipes < 8 {
             app.swipeUp()
             swipes += 1
         }
         XCTAssertTrue(toggle.exists)
+        XCTAssertTrue(toggle.isHittable)
         XCTAssertEqual(toggle.value as? String, "0")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Lock after")).firstMatch.exists)
 

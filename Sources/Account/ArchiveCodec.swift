@@ -23,7 +23,10 @@ enum ArchiveError: Error, Equatable {
 /// never reaches a restore.
 enum ArchiveCodec {
     static let format = "account-archive"
-    static let currentFormatVersion = 1
+    /// Format 2 adds the FIN-04 financial categories. Format 1 files stay readable; a file written
+    /// by this version is rejected cleanly by an older app through the version check, not the
+    /// checksum.
+    static let currentFormatVersion = 2
 
     private struct File: Codable {
         var format: String
@@ -79,7 +82,7 @@ enum ArchiveCodec {
         guard let header = try? decoder.decode(Header.self, from: data), header.format == format else {
             throw ArchiveError.malformed
         }
-        guard header.formatVersion == currentFormatVersion else {
+        guard (1...currentFormatVersion).contains(header.formatVersion) else {
             throw ArchiveError.unsupportedFormatVersion(header.formatVersion)
         }
         guard let file = try? decoder.decode(File.self, from: data) else {
@@ -103,6 +106,11 @@ enum ArchiveCodec {
         duplicates(payload.commitments.map(\.id), "commitment")
         duplicates(payload.workingAccounts.map(\.id), "working account")
         duplicates(payload.completedSnapshots.map(\.id), "completed snapshot")
+        duplicates((payload.financialCategories ?? []).map(\.id), "financial category")
+
+        for item in payload.financialCategories ?? [] where FinancialCategoryKind(rawValue: item.kindRawValue) == nil {
+            problems.append("financial category \(item.id) has an unknown kind")
+        }
 
         let categoryIDs = Set(payload.categories.map(\.id))
         let commitmentIDs = Set(payload.commitments.map(\.id))
@@ -167,7 +175,7 @@ enum ArchiveExporter {
         ArchivePayload(
             createdAt: now,
             appVersion: appVersion,
-            schemaVersion: "1.0.0",
+            schemaVersion: "2.0.0",
             settings: ArchiveSettings.capture(from: defaults),
             categories: try context.fetch(FetchDescriptor<CategoryRecord>())
                 .map(ArchiveCategory.init).sorted { $0.id.uuidString < $1.id.uuidString },
@@ -184,7 +192,9 @@ enum ArchiveExporter {
             completedEntries: try context.fetch(FetchDescriptor<CompletedAccountEntrySnapshotRecord>())
                 .map(ArchiveCompletedEntry.init).sorted { $0.id.uuidString < $1.id.uuidString },
             amendmentEvents: try context.fetch(FetchDescriptor<AmendmentEventRecord>())
-                .map(ArchiveAmendmentEvent.init).sorted { $0.id.uuidString < $1.id.uuidString }
+                .map(ArchiveAmendmentEvent.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            financialCategories: try context.fetch(FetchDescriptor<FinancialCategoryRecord>())
+                .map(ArchiveFinancialCategory.init).sorted { $0.id.uuidString < $1.id.uuidString }
         )
     }
 }

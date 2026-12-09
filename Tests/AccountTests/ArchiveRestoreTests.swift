@@ -10,7 +10,7 @@ struct ArchiveRestoreTests {
 
     private func makeContext() throws -> ModelContext {
         let container = try ModelContainer(
-            for: Schema(versionedSchema: AccountSchemaV1.self),
+            for: Schema(versionedSchema: AccountSchemaV2.self),
             migrationPlan: AccountMigrationPlan.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )
@@ -125,7 +125,7 @@ struct ArchiveRestoreTests {
 
         do {
             let container = try ModelContainer(
-                for: Schema(versionedSchema: AccountSchemaV1.self),
+                for: Schema(versionedSchema: AccountSchemaV2.self),
                 migrationPlan: AccountMigrationPlan.self,
                 configurations: ModelConfiguration(url: storeURL)
             )
@@ -147,7 +147,7 @@ struct ArchiveRestoreTests {
         // A relaunch of the same file sees only what was ever confirmed.
         do {
             let container = try ModelContainer(
-                for: Schema(versionedSchema: AccountSchemaV1.self),
+                for: Schema(versionedSchema: AccountSchemaV2.self),
                 migrationPlan: AccountMigrationPlan.self,
                 configurations: ModelConfiguration(url: storeURL)
             )

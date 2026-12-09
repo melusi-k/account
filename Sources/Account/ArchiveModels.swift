@@ -22,6 +22,30 @@ struct ArchiveCategory: Codable, Hashable, Sendable {
     }
 }
 
+struct ArchiveFinancialCategory: Codable, Hashable, Sendable {
+    var id: UUID
+    var name: String
+    var kindRawValue: String
+    var expenseNatureRawValue: String?
+    var canonicalKey: String?
+    var isArchived: Bool
+    var sortOrder: Int
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(_ record: FinancialCategoryRecord) {
+        id = record.id
+        name = record.name
+        kindRawValue = record.kindRawValue
+        expenseNatureRawValue = record.expenseNatureRawValue
+        canonicalKey = record.canonicalKey
+        isArchived = record.isArchived
+        sortOrder = record.sortOrder
+        createdAt = record.createdAt
+        updatedAt = record.updatedAt
+    }
+}
+
 struct ArchiveCommitment: Codable, Hashable, Sendable {
     var id: UUID
     var name: String
@@ -285,6 +309,8 @@ struct ArchivePayload: Codable, Hashable, Sendable {
     var completedSnapshots: [ArchiveCompletedSnapshot]
     var completedEntries: [ArchiveCompletedEntry]
     var amendmentEvents: [ArchiveAmendmentEvent]
+    /// Added in format 2 (FIN-04). Absent in a format 1 archive, which is still readable.
+    var financialCategories: [ArchiveFinancialCategory]? = nil
 
     var counts: ArchiveCounts {
         ArchiveCounts(
@@ -295,7 +321,8 @@ struct ArchivePayload: Codable, Hashable, Sendable {
             workingEntries: workingEntries.count,
             completedSnapshots: completedSnapshots.count,
             completedEntries: completedEntries.count,
-            amendmentEvents: amendmentEvents.count
+            amendmentEvents: amendmentEvents.count,
+            financialCategories: (financialCategories ?? []).count
         )
     }
 }
@@ -309,4 +336,5 @@ struct ArchiveCounts: Hashable, Sendable {
     var completedSnapshots: Int
     var completedEntries: Int
     var amendmentEvents: Int
+    var financialCategories: Int = 0
 }

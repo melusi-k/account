@@ -360,12 +360,41 @@ enum AccountSchemaV1: VersionedSchema {
     }
 }
 
+/// Version 2 adds the FIN-04 financial category record (FIN-02 section 5.3). The change is
+/// additive: no V1 record gains, loses or changes a property, so the migration is lightweight and
+/// existing stores open in place.
+enum AccountSchemaV2: VersionedSchema {
+    static let versionIdentifier = Schema.Version(2, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        [
+            CategoryRecord.self,
+            CommitmentRecord.self,
+            CommitmentPauseIntervalRecord.self,
+            WorkingAccountRecord.self,
+            WorkingAccountEntryRecord.self,
+            CompletedAccountSnapshotRecord.self,
+            CompletedAccountEntrySnapshotRecord.self,
+            AmendmentEventRecord.self,
+            FinancialCategoryRecord.self
+        ]
+    }
+}
+
 enum AccountMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [AccountSchemaV1.self]
+        [AccountSchemaV1.self, AccountSchemaV2.self]
     }
 
     static var stages: [MigrationStage] {
-        []
+        [migrateV1toV2]
     }
+
+    /// Lightweight because V2 only adds a record type. A store written at 1.0.0 opens at 2.0.0 with
+    /// every existing record intact; the new record starts empty and the defaults are seeded after
+    /// the store opens.
+    static let migrateV1toV2 = MigrationStage.lightweight(
+        fromVersion: AccountSchemaV1.self,
+        toVersion: AccountSchemaV2.self
+    )
 }

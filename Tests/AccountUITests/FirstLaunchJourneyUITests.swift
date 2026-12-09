@@ -70,9 +70,15 @@ final class FirstLaunchJourneyUITests: XCTestCase {
         scrollUntilExists(backupRow, in: app)
         XCTAssertTrue(backupRow.waitForExistence(timeout: 15), "Backup and restore row not found in Settings. \(app.debugDescription)")
         backupRow.tap()
+        // The guidance is its own row in the Automatic backup section. Scroll until it is
+        // realized (cells only enter the accessibility tree once rendered), then assert.
+        let guidance = app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS 'Deleting the app removes its data'")
+        ).firstMatch
+        scrollUntilExists(guidance, in: app)
         XCTAssertTrue(
-            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Deleting the app removes its data'")).firstMatch.waitForExistence(timeout: 15),
-            "The deletion guidance is not on the Backup and restore screen. \(app.debugDescription)"
+            guidance.waitForExistence(timeout: 15),
+            "The deletion guidance is not on the Backup and restore screen. On-screen labels: \(app.staticTexts.allElementsBoundByIndex.map(\.label)). \(app.debugDescription)"
         )
     }
 

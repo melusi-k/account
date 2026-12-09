@@ -159,7 +159,9 @@ struct BudgetSummary: Equatable {
     var currencyCodes: [String] {
         var codes = Set(expectedIncome.keys)
         codes.formUnion(allocated.keys)
-        codes.formUnion(committedObligations?.keys ?? [])
+        if let committedObligations {
+            codes.formUnion(committedObligations.keys)
+        }
         return codes.sorted()
     }
 

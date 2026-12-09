@@ -269,6 +269,18 @@ struct FinancialCategoryUsage: Equatable, Sendable {
     static let none = FinancialCategoryUsage()
 
     var isReferenced: Bool { transactionCount > 0 || budgetLineCount > 0 }
+
+    /// What currently depends on a category. FIN-04 ships the rule and the guard; the records that
+    /// make a count non-zero arrive with FIN-05 (budget lines) and FIN-07 (transactions), and each
+    /// extends this function in its own pull request. Until then nothing can reference a financial
+    /// category, so the count is zero and only a default's archive-only rule stops a delete.
+    @MainActor
+    static func current(for categoryID: UUID, in context: ModelContext) throws -> FinancialCategoryUsage {
+        guard try FinancialCategoryManagement.record(id: categoryID, in: context) != nil else {
+            throw FinancialCategoryError.categoryNotFound
+        }
+        return FinancialCategoryUsage()
+    }
 }
 
 // MARK: - Management

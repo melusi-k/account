@@ -1080,3 +1080,4 @@ struct MonthlyAccountStoreTests {
     }
 
 }
+

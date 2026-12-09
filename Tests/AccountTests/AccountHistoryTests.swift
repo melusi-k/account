@@ -70,7 +70,7 @@ struct AccountHistoryStoreTests {
     @MainActor
     private func makeContainer() throws -> ModelContainer {
         try ModelContainer(
-            for: Schema(versionedSchema: AccountSchemaV1.self),
+            for: Schema(versionedSchema: AccountSchemaV2.self),
             migrationPlan: AccountMigrationPlan.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )

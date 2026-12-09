@@ -469,4 +469,3 @@ struct ArchiveRestoreTests {
         #expect(try target.fetch(FetchDescriptor<CategoryRecord>()).map(\.name) == ["Home"])
     }
 }
-

@@ -261,3 +261,4 @@ struct CompletionConversionStoreTests {
         #expect(entries[0].conversionEvidenceJSON == nil)
     }
 }
+

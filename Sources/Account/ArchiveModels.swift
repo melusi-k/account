@@ -491,4 +491,3 @@ struct ArchiveCounts: Hashable, Sendable {
     var budgets: Int = 0
     var budgetAllocations: Int = 0
 }
-

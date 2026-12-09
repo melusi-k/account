@@ -235,4 +235,3 @@ struct ArchiveTests {
         #expect(try ArchiveCodec.decode(opened) == payload)
     }
 }
-

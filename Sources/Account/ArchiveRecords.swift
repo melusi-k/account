@@ -48,6 +48,90 @@ extension ArchiveFinancialCategory {
     }
 }
 
+extension ArchiveIncomeSource {
+    func apply(to record: IncomeSourceRecord) {
+        record.name = name
+        record.expectedAmountCanonical = expectedAmountCanonical
+        record.expectedCurrencyCode = expectedCurrencyCode
+        record.frequencyRawValue = frequencyRawValue
+        record.nextExpectedDateISO = nextExpectedDateISO
+        record.isEnded = isEnded
+        record.endedDateISO = endedDateISO
+        record.createdAt = createdAt
+        record.updatedAt = updatedAt
+    }
+
+    func makeRecord() -> IncomeSourceRecord {
+        let record = IncomeSourceRecord(
+            id: id,
+            name: name,
+            frequencyRawValue: frequencyRawValue
+        )
+        apply(to: record)
+        return record
+    }
+}
+
+extension ArchiveExpectedIncomeEvent {
+    func apply(to record: ExpectedIncomeEventRecord) {
+        record.sourceID = sourceID
+        record.expectedDateISO = expectedDateISO
+        record.periodStartISO = periodStartISO
+        record.periodEndISO = periodEndISO
+        record.expectedAmountCanonical = expectedAmountCanonical
+        record.currencyCode = currencyCode
+        record.note = note
+        record.createdAt = createdAt
+        record.updatedAt = updatedAt
+    }
+
+    func makeRecord() -> ExpectedIncomeEventRecord {
+        let record = ExpectedIncomeEventRecord(
+            id: id,
+            expectedDateISO: expectedDateISO,
+            periodStartISO: periodStartISO,
+            periodEndISO: periodEndISO
+        )
+        apply(to: record)
+        return record
+    }
+}
+
+extension ArchiveTransaction {
+    func apply(to record: TransactionRecord) {
+        record.kindRawValue = kindRawValue
+        record.amountCanonical = amountCanonical
+        record.currencyCode = currencyCode
+        record.dateISO = dateISO
+        record.periodStartISO = periodStartISO
+        record.periodEndISO = periodEndISO
+        record.accountID = accountID
+        record.categoryID = categoryID
+        record.linkedExpectedEventID = linkedExpectedEventID
+        record.linkedCommitmentID = linkedCommitmentID
+        record.linkedSavingsGoalID = linkedSavingsGoalID
+        record.linkedTransactionID = linkedTransactionID
+        record.conversionEvidenceJSON = conversionEvidenceJSON
+        record.note = note
+        record.createdAt = createdAt
+        record.updatedAt = updatedAt
+    }
+
+    func makeRecord() -> TransactionRecord {
+        let record = TransactionRecord(
+            id: id,
+            kindRawValue: kindRawValue,
+            amountCanonical: amountCanonical,
+            currencyCode: currencyCode,
+            dateISO: dateISO,
+            periodStartISO: periodStartISO,
+            periodEndISO: periodEndISO
+        )
+        apply(to: record)
+        return record
+    }
+}
+
 extension ArchiveCommitment {
     func apply(to record: CommitmentRecord) {
         record.name = name

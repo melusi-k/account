@@ -26,6 +26,11 @@ struct BackupRestoreView: View {
                 if automaticBackupEnabled {
                     automaticStatus
                 }
+                // The deletion guidance (Decision 33, AC-004) sits in its own row, not the
+                // section footer: a footer's second Text is not reliably exposed to the
+                // accessibility tree, and the guidance must stay inspectable.
+                Text(BackupSectionCopy.deletionWarning)
+                    .foregroundStyle(.secondary)
             } footer: {
                 Text(BackupSectionCopy.automaticBackupFooter)
             }

@@ -16,6 +16,48 @@ enum BackupSectionCopy {
         "iCloud backup is unavailable on this device. You can still save and open backup files with the Files app."
     static let automaticBackupFooter =
         "When on, account makes at most one automatic backup a day, only after something changed, and keeps daily backups for a week plus weekly ones for a month. An automatic backup always uses a passphrase."
+    /// The deletion guidance (Decision 33, AC-004): stated during onboarding and inspectable
+    /// here afterwards. It says plainly what deleting the app means for the data.
+    static let deletionWarning =
+        "Deleting the app removes its data from this device. Without a usable backup or export, that data may be lost."
+}
+
+/// The first-launch backup offer (AC-004, Decisions 33–35, 91, 93). Onboarding offers
+/// automatic backup once, with the deletion guidance next to it. The choice is an
+/// affirmative opt-in: nothing is pre-selected, finishing setup without answering leaves
+/// backup off, and no backup file is created during onboarding either way — enabling only
+/// sets the same preference the Settings toggle carries, and the automatic runner takes it
+/// from there. Declining leaves local use and explicit export untouched, and the offer's
+/// guidance stays inspectable under Settings > Backup and restore.
+enum OnboardingBackupOffer {
+    enum Choice: Equatable {
+        case enable
+        case later
+    }
+
+    /// What the offer tells the user before they choose: what a backup holds, where it is
+    /// stored, and what deleting the app without one means (Decision 33).
+    static let explanation =
+        "account can keep an automatic backup of your commitments, accounts and settings. " +
+        "A backup is an encrypted file you control, stored in iCloud Drive when it is available " +
+        "and on this device otherwise. Deleting the app without a usable backup or export may " +
+        "lose your data. You can change this any time in Settings."
+
+    static let enableTitle = "Turn on automatic backup"
+    static let laterTitle = "Set up later in Settings"
+
+    /// Applies the user's choice to the shared preference. `.later` is an explicit decline:
+    /// it leaves the preference off (it defaults off), so no backup is ever created.
+    static func apply(_ choice: Choice, to defaults: UserDefaults) {
+        AutomaticBackupPreferences.setEnabled(choice == .enable, in: defaults)
+    }
+
+    /// The one-line state the offer collapses to once answered.
+    static func statusLine(isEnabled: Bool) -> String {
+        isEnabled
+            ? "Automatic backup is on."
+            : "Backup stays off. You can turn it on any time in Settings."
+    }
 }
 
 /// Backup store locations. iCloud Drive is optional; the Files app (the on-device store plus

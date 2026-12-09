@@ -40,8 +40,15 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
     private func finishSetup(_ app: XCUIApplication) {
         XCTAssertTrue(app.staticTexts["Welcome"].waitForExistence(timeout: 15))
         let save = app.buttons["Save and start"]
-        scrollUntilExists(save, in: app)
-        XCTAssertTrue(save.waitForExistence(timeout: 15))
+        // The AC-004 backup offer section made the setup form much taller. At the
+        // largest accessibility text size (AC-044) the content is several thousand
+        // points high and a swipe's effective distance varies with layout speed on a
+        // slow runner, so a bound calibrated to the old form can stall short of the
+        // save row and the cell never enters the accessibility tree (run 48254429321
+        // evidence). The loop exits as soon as the button exists, so the larger bound
+        // costs nothing at default text sizes.
+        scrollUntilExists(save, in: app, maxSwipes: 24)
+        XCTAssertTrue(save.waitForExistence(timeout: 15), "Save and start not reached after scrolling. \(app.debugDescription)")
         save.tap()
         XCTAssertTrue(app.tabBars.buttons["Commitments"].waitForExistence(timeout: 15))
     }

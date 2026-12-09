@@ -139,10 +139,63 @@ struct BackupRestoreViewModelTests {
         #expect(plan.restoreMode == .replace)
     }
 
+    // MARK: Onboarding backup offer (AC-004)
+
+    @Test func onboardingOfferDefaultsToOffWithNoAnswer() throws {
+        let (defaults, cleanup) = try makeDefaults()
+        defer { cleanup() }
+        // A fresh install has not answered the offer, and finishing setup without
+        // answering it leaves backup off: no implicit opt-in, no backup created.
+        #expect(AutomaticBackupPreferences.isEnabled(in: defaults) == false)
+    }
+
+    @Test func decliningTheOfferLeavesBackupOffAndExportUntouched() throws {
+        let (defaults, cleanup) = try makeDefaults()
+        defer { cleanup() }
+        OnboardingBackupOffer.apply(.later, to: defaults)
+        #expect(AutomaticBackupPreferences.isEnabled(in: defaults) == false)
+        #expect(OnboardingBackupOffer.statusLine(isEnabled: false).contains("Settings"))
+    }
+
+    @Test func enablingTheOfferIsAnAffirmativeOptIn() throws {
+        let (defaults, cleanup) = try makeDefaults()
+        defer { cleanup() }
+        OnboardingBackupOffer.apply(.enable, to: defaults)
+        #expect(AutomaticBackupPreferences.isEnabled(in: defaults) == true)
+        #expect(OnboardingBackupOffer.statusLine(isEnabled: true).contains("on"))
+        // The choice is the same preference the Settings toggle carries, so the
+        // later opt-in and the onboarding one never disagree.
+        AutomaticBackupPreferences.setEnabled(false, in: defaults)
+        #expect(AutomaticBackupPreferences.isEnabled(in: defaults) == false)
+    }
+
+    @Test func onboardingOfferStatesWhatBackupStoresAndTheDeletionRisk() {
+        let explanation = OnboardingBackupOffer.explanation
+        // What iCloud backup stores and where it lives (Decision 33).
+        #expect(explanation.contains("commitments, accounts and settings"))
+        #expect(explanation.contains("iCloud Drive"))
+        // The deletion warning, told before the choice.
+        #expect(explanation.contains("Deleting the app"))
+        #expect(explanation.contains("may"))
+        #expect(explanation.contains("lose"))
+        // The later opt-in path is named.
+        #expect(explanation.contains("Settings"))
+        // The titles are affirmative actions; neither is a pre-selected state.
+        #expect(OnboardingBackupOffer.enableTitle.contains("Turn on"))
+        #expect(OnboardingBackupOffer.laterTitle.contains("later"))
+    }
+
     // MARK: Copy
 
     @Test func lostPassphraseWarningIsPlain() {
         #expect(BackupSectionCopy.lostPassphraseWarning.contains("cannot be recovered"))
         #expect(BackupSectionCopy.iCloudUnavailable.contains("Files app"))
+    }
+
+    @Test func deletionWarningIsPlainAndInspectable() {
+        // AC-004: the backup/deletion guidance is inspectable after onboarding.
+        #expect(BackupSectionCopy.deletionWarning.contains("Deleting the app removes its data"))
+        #expect(BackupSectionCopy.deletionWarning.contains("backup or export"))
+        #expect(BackupSectionCopy.deletionWarning.contains("may be lost"))
     }
 }

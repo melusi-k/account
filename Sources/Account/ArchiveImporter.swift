@@ -7,6 +7,8 @@ enum ArchiveItemKind: String, Hashable, Sendable {
     case incomeSource
     case expectedIncomeEvent
     case transaction
+    case budget
+    case budgetAllocation
     case commitment
     case pauseInterval
     case workingAccount
@@ -100,6 +102,14 @@ enum ArchiveImporter {
             }
             if let transactions = payload.transactions {
                 try reconcile(transactions, in: context, id: \.id, localID: \TransactionRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
+            }
+            // Same rule for the FIN-05 plan: a backup from before budgets existed leaves the local
+            // budgets and allocations alone.
+            if let budgets = payload.budgets {
+                try reconcile(budgets, in: context, id: \.id, localID: \BudgetRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
+            }
+            if let budgetAllocations = payload.budgetAllocations {
+                try reconcile(budgetAllocations, in: context, id: \.id, localID: \BudgetAllocationRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
             }
             try reconcile(payload.commitments, in: context, id: \.id, localID: \CommitmentRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
             try reconcile(payload.pauseIntervals, in: context, id: \.id, localID: \CommitmentPauseIntervalRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
@@ -240,6 +250,22 @@ enum ArchiveImporter {
                 guard let event = receipt.linkedExpectedEventID else { return false }
                 return expectedEventsSkipped.contains(event)
             },
+            make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
+        )
+        try mergeKind(
+            payload.budgets ?? [], kind: .budget, context: context, choices: choices, dryRun: dryRun, tally: &tally,
+            id: \.id, label: { $0.periodStartISO }, localID: \BudgetRecord.id,
+            localDTO: { ArchiveBudget($0) }, secondaryKey: { $0.periodStartISO },
+            localSecondary: { $0.periodStartISO }, similarKey: nil, localSimilar: nil, parentSkipped: nil,
+            make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
+        )
+        let budgetsSkipped = tally.skipped
+        try mergeKind(
+            payload.budgetAllocations ?? [], kind: .budgetAllocation, context: context, choices: choices, dryRun: dryRun, tally: &tally,
+            id: \.id, label: { $0.amountCanonical }, localID: \BudgetAllocationRecord.id,
+            localDTO: { ArchiveBudgetAllocation($0) }, secondaryKey: nil, localSecondary: nil,
+            similarKey: nil, localSimilar: nil,
+            parentSkipped: { allocation in budgetsSkipped.contains(allocation.budgetID) },
             make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
         )
         try mergeKind(
@@ -402,3 +428,4 @@ enum ArchiveImporter {
         put(settings.listSortPreference, "listSortPreference")
     }
 }
+

@@ -93,6 +93,22 @@ struct CompletedAccountDetailView: View {
                 Text("Shown as recorded at completion; not recalculated from later edits.")
             }
 
+            if let summary = CompletionConversion.decodeSummary(snapshot.totalSummaryCanonicalJSON) {
+                Section {
+                    LabeledContent("Converted total", value: ConversionDisplay.totalLine(summary))
+                    Text(ConversionDisplay.statusLine(summary))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    NavigationLink("Conversion details") {
+                        ConversionDetailsView(snapshotID: snapshotID)
+                    }
+                } header: {
+                    Text("Currency")
+                } footer: {
+                    Text("Your own recorded figures, converted with the rates saved at completion. Changing your primary currency or later rate moves never change this account.")
+                }
+            }
+
             Section("Answers") {
                 ForEach(entries, id: \.id) { entry in
                     VStack(alignment: .leading, spacing: 4) {
@@ -109,6 +125,12 @@ struct CompletedAccountDetailView: View {
                             Text("\(amount) \(currency)")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
+                            if let converted = entry.convertedAmountCanonical, let target = entry.targetCurrencyCode,
+                               target != currency {
+                                Text("Converted: \(converted) \(target)")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                         if let note = entry.note, !note.isEmpty {
                             Text(note)

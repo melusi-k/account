@@ -28,6 +28,7 @@ struct BackupRestoreView: View {
                 }
             } footer: {
                 Text(BackupSectionCopy.automaticBackupFooter)
+                Text(BackupSectionCopy.deletionWarning)
             }
 
             Section {

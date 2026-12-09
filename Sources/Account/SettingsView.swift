@@ -156,6 +156,9 @@ struct SettingsView: View {
                 NavigationLink("Income") {
                     IncomeView()
                 }
+                NavigationLink("Budget") {
+                    BudgetView()
+                }
             } header: {
                 Text("Money")
             } footer: {
@@ -252,3 +255,4 @@ enum ReminderTimePicker {
         SettingsView()
     }
 }
+

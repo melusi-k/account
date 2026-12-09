@@ -428,4 +428,3 @@ enum ArchiveImporter {
         put(settings.listSortPreference, "listSortPreference")
     }
 }
-

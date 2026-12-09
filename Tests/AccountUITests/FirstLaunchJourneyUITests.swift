@@ -116,4 +116,3 @@ final class FirstLaunchJourneyUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Save and start"].waitForExistence(timeout: 3))
     }
 }
-

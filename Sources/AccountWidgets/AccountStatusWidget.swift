@@ -97,6 +97,28 @@ struct AccountStatusWidgetView: View {
                         Text(item.name)
                             .font(.subheadline)
                             .lineLimit(1)
+                        if item.isPaused {
+                            Text("Paused")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 4)
+                        // AC-052 quick action: pause or resume a recurring commitment.
+                        // The intent re-reads the authoritative store, so a stale row
+                        // fails safely and refreshes the widget.
+                        if item.quickAction == .pause {
+                            Button(intent: PauseCommitmentIntent(entry: item)) {
+                                Image(systemName: "pause.circle")
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Pause \(item.name)")
+                        } else if item.quickAction == .resume {
+                            Button(intent: ResumeCommitmentIntent(entry: item)) {
+                                Image(systemName: "play.circle")
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Resume \(item.name)")
+                        }
                     }
                 }
                 if snapshot.entries.count > 3 {

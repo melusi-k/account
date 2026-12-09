@@ -187,9 +187,10 @@ struct WidgetQuickActionTests {
 
         let period = try AccountingPeriod(startDate: date("2027-01-01"), endDate: date("2027-01-31"))
         let account = try #require(try MonthlyAccountStore.begin(period: period, in: context))
+        let accountID = account.id
         func entryCount() throws -> Int {
             try context.fetch(FetchDescriptor<WorkingAccountEntryRecord>(
-                predicate: #Predicate { $0.workingAccountID == account.id }
+                predicate: #Predicate { $0.workingAccountID == accountID }
             )).count
         }
         #expect(try entryCount() == 1)

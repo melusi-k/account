@@ -24,6 +24,30 @@ extension ArchiveCategory {
     }
 }
 
+extension ArchiveFinancialCategory {
+    func apply(to record: FinancialCategoryRecord) {
+        record.name = name
+        record.kindRawValue = kindRawValue
+        record.expenseNatureRawValue = expenseNatureRawValue
+        record.canonicalKey = canonicalKey
+        record.isArchived = isArchived
+        record.sortOrder = sortOrder
+        record.createdAt = createdAt
+        record.updatedAt = updatedAt
+    }
+
+    func makeRecord() -> FinancialCategoryRecord {
+        let record = FinancialCategoryRecord(
+            id: id,
+            name: name,
+            kindRawValue: kindRawValue,
+            sortOrder: sortOrder
+        )
+        apply(to: record)
+        return record
+    }
+}
+
 extension ArchiveCommitment {
     func apply(to record: CommitmentRecord) {
         record.name = name

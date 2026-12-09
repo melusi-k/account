@@ -389,9 +389,10 @@ struct FinancialCategoryTests {
     @Test func eachSchemaVersionOnlyAddsRecords() {
         #expect(AccountSchemaV2.models.count == AccountSchemaV1.models.count + 1)
         #expect(AccountSchemaV3.models.count == AccountSchemaV2.models.count + 3)
-        #expect(AccountCurrentSchema.versionIdentifier == AccountSchemaV3.versionIdentifier)
-        #expect(AccountMigrationPlan.schemas.count == 3)
-        #expect(AccountMigrationPlan.stages.count == 2)
+        #expect(AccountSchemaV4.models.count == AccountSchemaV3.models.count + 2)
+        #expect(AccountCurrentSchema.versionIdentifier == AccountSchemaV4.versionIdentifier)
+        #expect(AccountMigrationPlan.schemas.count == 4)
+        #expect(AccountMigrationPlan.stages.count == 3)
     }
 
     @Test func migrationFromVersionOneKeepsEveryRecord() throws {

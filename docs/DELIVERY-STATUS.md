@@ -14,7 +14,7 @@
 - The release job alone receives `contents: write`; it validates the IPA metadata, checks tag uniqueness, and creates the tag/release against the validated workflow SHA.
 - Existing releases and tags are not rewritten.
 
-**Verification state:** the policy change of 4 December (commit `58d7d0771e8ba9e26b3952fcddfdd34c8013f06b`) is confirmed by every main run since: all four required checks pass and no release is published on push (latest: [run 47319239482](https://github.com/melusi-k/account/actions/runs/47319239482) on `cc6f211`). What remains for Issue #31 is one end-to-end manual dispatch — an operator running the workflow with a version input and confirming the tag, release, notes and IPA. Until that dispatch has run, #31 stays open.
+**Verification state:** the policy change of 4 December (commit `58d7d0771e8ba9e26b3952fcddfdd34c8013f06b`) is confirmed by every main run since: all four required checks pass and no release is published on push (latest: [run 47319239482](https://github.com/melusi-k/account/actions/runs/47319239482) on `cc6f211`). One end-to-end manual dispatch, an operator running the workflow with a version input and confirming the tag, release, notes and IPA, has still not been run. Issue #31 was closed as completed on 9 December 2026 (15:11 UTC) without it.
 
 ## Stage status
 
@@ -51,5 +51,5 @@ The owner has asked that physical-device testing be deferred and not block repos
 2. ~~Close the named Stage 3/5 test gaps~~ Done 8 December 2026 (PRs pending merge at time of writing): AC-001 (picker driven), AC-043 (labelled-control monthly-account and history journeys), AC-035 (interruption during replace). AC-045 (Increase Contrast and Reduce Motion) has no supported CI mechanism and stays device-pass.
 3. ~~Owner decisions: AC-004 and AC-052~~ Decided 9 December 2026 (`phonemsg-01M9CSEJAJZ1ZB1R72N1K6N7Y2`): build both — the onboarding backup offer and the widget quick actions. Built and merged (#100, #101), awaiting owner acceptance.
 4. ~~Currency wiring~~ Decided 9 December 2026 (`phonemsg-01M9D5YT46C214E9347V7JBM58`, "Wire it now") and merged as PR #103 (`d54ea64`, all checks green). AC-027, AC-028, AC-029 and AC-031 are owner-accepted as passed, automated on 9 December 2026 (`phonemsg-01M9DB1BJWX22KA7YQJX47SH0V`, "Yes"), with scope notes kept (live provider call not exercised in CI; no UI test opens the conversion details screen). Not device-verified.
-5. Run one manual-dispatch release to close Issue #31 end-to-end. Still open; Phase 1 sign-off (9 December 2026) does not cover it.
+5. One manual-dispatch release end-to-end (Issue #31) has not been run. #31 was closed as completed on 9 December 2026 (15:11 UTC) without it; the Phase 1 sign-off does not cover it.
 6. Stage 6: authorised 8 December 2026. PRD-002 (FIN-01) approved 9 December 2026 (`phonemsg-01M9CSEJAJZ1ZB1R72N1K6N7Y2`); FIN-02 (domain model) approved 9 December 2026 (`phonemsg-01M9DNYGFYZD6TPPVTMW4EXD0H`). FIN-04 (financial categories, #79) and FIN-03 (income, #78) are implemented and await owner acceptance; FIN-05 is next, then the rest of Release A.

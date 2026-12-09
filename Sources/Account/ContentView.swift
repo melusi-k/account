@@ -87,6 +87,12 @@ struct ContentView: View {
                 scheduler: ReminderEnvironment.makeScheduler()
             )
         }
+        .task {
+            // FIN-04: the default financial categories exist once, before any budget or
+            // transaction screen needs them. A default the user archived keeps its canonical key,
+            // so it is never re-created here.
+            try? await FinancialCategoryManagement.seedDefaultsIfNeeded(in: modelContext)
+        }
     }
 }
 
@@ -107,7 +113,8 @@ extension ContentView {
                 WorkingAccountEntryRecord.self,
                 CompletedAccountSnapshotRecord.self,
                 CompletedAccountEntrySnapshotRecord.self,
-                AmendmentEventRecord.self
+                AmendmentEventRecord.self,
+                FinancialCategoryRecord.self
             ],
             inMemory: true
         )

@@ -13,7 +13,7 @@ struct FinancialCategoryTests {
 
     private func makeContainer() throws -> ModelContainer {
         let container = try ModelContainer(
-            for: Schema(versionedSchema: AccountSchemaV2.self),
+            for: Schema(versionedSchema: AccountCurrentSchema.self),
             migrationPlan: AccountMigrationPlan.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )
@@ -141,7 +141,7 @@ struct FinancialCategoryTests {
 
         do {
             let container = try ModelContainer(
-                for: Schema(versionedSchema: AccountSchemaV2.self),
+                for: Schema(versionedSchema: AccountCurrentSchema.self),
                 migrationPlan: AccountMigrationPlan.self,
                 configurations: ModelConfiguration(url: storeURL)
             )
@@ -159,7 +159,7 @@ struct FinancialCategoryTests {
 
         do {
             let container = try ModelContainer(
-                for: Schema(versionedSchema: AccountSchemaV2.self),
+                for: Schema(versionedSchema: AccountCurrentSchema.self),
                 migrationPlan: AccountMigrationPlan.self,
                 configurations: ModelConfiguration(url: storeURL)
             )
@@ -386,10 +386,12 @@ struct FinancialCategoryTests {
 
     // MARK: Migration
 
-    @Test func versionTwoAddsOnlyTheFinancialCategoryRecord() {
+    @Test func eachSchemaVersionOnlyAddsRecords() {
         #expect(AccountSchemaV2.models.count == AccountSchemaV1.models.count + 1)
-        #expect(AccountMigrationPlan.schemas.count == 2)
-        #expect(AccountMigrationPlan.stages.count == 1)
+        #expect(AccountSchemaV3.models.count == AccountSchemaV2.models.count + 3)
+        #expect(AccountCurrentSchema.versionIdentifier == AccountSchemaV3.versionIdentifier)
+        #expect(AccountMigrationPlan.schemas.count == 3)
+        #expect(AccountMigrationPlan.stages.count == 2)
     }
 
     @Test func migrationFromVersionOneKeepsEveryRecord() throws {
@@ -429,7 +431,7 @@ struct FinancialCategoryTests {
         // records exactly as they were.
         do {
             let container = try ModelContainer(
-                for: Schema(versionedSchema: AccountSchemaV2.self),
+                for: Schema(versionedSchema: AccountCurrentSchema.self),
                 migrationPlan: AccountMigrationPlan.self,
                 configurations: ModelConfiguration(url: storeURL)
             )
@@ -449,7 +451,7 @@ struct FinancialCategoryTests {
         // Reopening the migrated store keeps every record and does not duplicate the defaults.
         do {
             let container = try ModelContainer(
-                for: Schema(versionedSchema: AccountSchemaV2.self),
+                for: Schema(versionedSchema: AccountCurrentSchema.self),
                 migrationPlan: AccountMigrationPlan.self,
                 configurations: ModelConfiguration(url: storeURL)
             )

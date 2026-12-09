@@ -3,6 +3,7 @@ import SwiftData
 
 enum ArchiveItemKind: String, Hashable, Sendable {
     case category
+    case financialCategory
     case commitment
     case pauseInterval
     case workingAccount
@@ -81,6 +82,11 @@ enum ArchiveImporter {
         guard problems.isEmpty else { throw ArchiveError.integrity(problems) }
         do {
             try reconcile(payload.categories, in: context, id: \.id, localID: \CategoryRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
+            // A backup written before financial categories existed carries no opinion about them, so
+            // a replace leaves them in place instead of clearing them.
+            if let financialCategories = payload.financialCategories {
+                try reconcile(financialCategories, in: context, id: \.id, localID: \FinancialCategoryRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
+            }
             try reconcile(payload.commitments, in: context, id: \.id, localID: \CommitmentRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
             try reconcile(payload.pauseIntervals, in: context, id: \.id, localID: \CommitmentPauseIntervalRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
             try reconcile(payload.workingAccounts, in: context, id: \.id, localID: \WorkingAccountRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
@@ -182,6 +188,14 @@ enum ArchiveImporter {
             make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
         )
         let afterCategories = tally.skipped
+        try mergeKind(
+            payload.financialCategories ?? [], kind: .financialCategory, context: context, choices: choices, dryRun: dryRun, tally: &tally,
+            id: \.id, label: { $0.name }, localID: \FinancialCategoryRecord.id,
+            localDTO: { ArchiveFinancialCategory($0) }, secondaryKey: nil, localSecondary: nil,
+            similarKey: { Self.normalized($0.name) }, localSimilar: { Self.normalized($0.name) },
+            parentSkipped: nil,
+            make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
+        )
         try mergeKind(
             payload.commitments, kind: .commitment, context: context, choices: choices, dryRun: dryRun, tally: &tally,
             id: \.id, label: { $0.name }, localID: \CommitmentRecord.id,

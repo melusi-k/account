@@ -8,13 +8,14 @@ final class FirstLaunchJourneyUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    /// Scrolls the current form until the element exists, or gives up after a bounded
-    /// number of swipes. Elements below the fold only enter the accessibility tree once
-    /// rendered, so polling without scrolling can wait forever.
+    /// Scrolls the current form until the element is rendered and tappable, or gives up after a
+    /// bounded number of swipes. Elements below the fold only enter the accessibility tree once
+    /// rendered, and a rendered row can still sit under a dismissing sheet, so readiness is
+    /// `isHittable` rather than `exists`.
     @MainActor
-    private func scrollUntilExists(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 10) {
+    private func scrollUntilHittable(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 10) {
         var swipes = 0
-        while !element.exists && swipes < maxSwipes {
+        while !element.isHittable && swipes < maxSwipes {
             app.swipeUp()
             swipes += 1
         }
@@ -37,7 +38,7 @@ final class FirstLaunchJourneyUITests: XCTestCase {
         // The offer explains what a backup holds and what deleting the app without one
         // means before any choice is offered (Decision 33).
         let laterButton = app.buttons["Set up later in Settings"]
-        scrollUntilExists(laterButton, in: app)
+        scrollUntilHittable(laterButton, in: app)
         XCTAssertTrue(
             laterButton.waitForExistence(timeout: 15),
             "The onboarding backup offer was not reached. On-screen buttons: \(app.buttons.allElementsBoundByIndex.map(\.label)). \(app.debugDescription)"
@@ -57,7 +58,7 @@ final class FirstLaunchJourneyUITests: XCTestCase {
 
         // Finishing setup works and the core app is usable after the decline.
         let saveButton = app.buttons["Save and start"]
-        scrollUntilExists(saveButton, in: app)
+        scrollUntilHittable(saveButton, in: app)
         XCTAssertTrue(saveButton.waitForExistence(timeout: 15), "Save and start not reachable. \(app.debugDescription)")
         saveButton.tap()
         XCTAssertTrue(app.tabBars.buttons["Commitments"].waitForExistence(timeout: 15))
@@ -67,7 +68,7 @@ final class FirstLaunchJourneyUITests: XCTestCase {
         // The backup/deletion guidance stays inspectable afterwards.
         app.tabBars.buttons["Settings"].tap()
         let backupRow = app.buttons["Backup and restore"]
-        scrollUntilExists(backupRow, in: app)
+        scrollUntilHittable(backupRow, in: app)
         XCTAssertTrue(backupRow.waitForExistence(timeout: 15), "Backup and restore row not found in Settings. \(app.debugDescription)")
         backupRow.tap()
         // The guidance is its own row in the Automatic backup section. Scroll until it is
@@ -75,7 +76,7 @@ final class FirstLaunchJourneyUITests: XCTestCase {
         let guidance = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS 'Deleting the app removes its data'")
         ).firstMatch
-        scrollUntilExists(guidance, in: app)
+        scrollUntilHittable(guidance, in: app)
         XCTAssertTrue(
             guidance.waitForExistence(timeout: 15),
             "The deletion guidance is not on the Backup and restore screen. On-screen labels: \(app.staticTexts.allElementsBoundByIndex.map(\.label)). \(app.debugDescription)"
@@ -97,7 +98,7 @@ final class FirstLaunchJourneyUITests: XCTestCase {
         // (its cell only exists in the accessibility tree while rendered).
         let saveButton = app.buttons["Save and start"]
         XCTAssertTrue(app.staticTexts["Welcome"].waitForExistence(timeout: 15))
-        scrollUntilExists(saveButton, in: app)
+        scrollUntilHittable(saveButton, in: app)
         XCTAssertTrue(saveButton.waitForExistence(timeout: 15))
 
         saveButton.tap()

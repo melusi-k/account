@@ -26,7 +26,7 @@ enum ArchiveCodec {
     /// Format 2 adds the FIN-04 financial categories. Format 1 files stay readable; a file written
     /// by this version is rejected cleanly by an older app through the version check, not the
     /// checksum.
-    static let currentFormatVersion = 2
+    static let currentFormatVersion = 3
 
     private struct File: Codable {
         var format: String
@@ -107,9 +107,32 @@ enum ArchiveCodec {
         duplicates(payload.workingAccounts.map(\.id), "working account")
         duplicates(payload.completedSnapshots.map(\.id), "completed snapshot")
         duplicates((payload.financialCategories ?? []).map(\.id), "financial category")
+        duplicates((payload.incomeSources ?? []).map(\.id), "income source")
+        duplicates((payload.expectedIncomeEvents ?? []).map(\.id), "expected income event")
+        duplicates((payload.transactions ?? []).map(\.id), "transaction")
 
         for item in payload.financialCategories ?? [] where FinancialCategoryKind(rawValue: item.kindRawValue) == nil {
             problems.append("financial category \(item.id) has an unknown kind")
+        }
+
+        let incomeSourceIDs = Set((payload.incomeSources ?? []).map(\.id))
+        let expectedEventIDs = Set((payload.expectedIncomeEvents ?? []).map(\.id))
+
+        for item in payload.incomeSources ?? [] where IncomeFrequency(rawValue: item.frequencyRawValue) == nil {
+            problems.append("income source \(item.id) has an unknown frequency")
+        }
+        for item in payload.expectedIncomeEvents ?? [] {
+            if let source = item.sourceID, !incomeSourceIDs.contains(source) {
+                problems.append("expected income event \(item.id) points at a missing income source")
+            }
+        }
+        for item in payload.transactions ?? [] where TransactionKind(rawValue: item.kindRawValue) == nil {
+            problems.append("transaction \(item.id) has an unknown kind")
+        }
+        for item in payload.transactions ?? [] {
+            if let event = item.linkedExpectedEventID, !expectedEventIDs.contains(event) {
+                problems.append("transaction \(item.id) points at a missing expected income event")
+            }
         }
 
         let categoryIDs = Set(payload.categories.map(\.id))
@@ -194,7 +217,13 @@ enum ArchiveExporter {
             amendmentEvents: try context.fetch(FetchDescriptor<AmendmentEventRecord>())
                 .map(ArchiveAmendmentEvent.init).sorted { $0.id.uuidString < $1.id.uuidString },
             financialCategories: try context.fetch(FetchDescriptor<FinancialCategoryRecord>())
-                .map(ArchiveFinancialCategory.init).sorted { $0.id.uuidString < $1.id.uuidString }
+                .map(ArchiveFinancialCategory.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            incomeSources: try context.fetch(FetchDescriptor<IncomeSourceRecord>())
+                .map(ArchiveIncomeSource.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            expectedIncomeEvents: try context.fetch(FetchDescriptor<ExpectedIncomeEventRecord>())
+                .map(ArchiveExpectedIncomeEvent.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            transactions: try context.fetch(FetchDescriptor<TransactionRecord>())
+                .map(ArchiveTransaction.init).sorted { $0.id.uuidString < $1.id.uuidString }
         )
     }
 }

@@ -381,14 +381,47 @@ enum AccountSchemaV2: VersionedSchema {
     }
 }
 
+/// Version 3 adds the FIN-03 income records: income sources, their expected events, and the
+/// transaction record that carries a receipt (FIN-02 sections 5.1, 5.2 and 5.7). Additive again.
+enum AccountSchemaV3: VersionedSchema {
+    static let versionIdentifier = Schema.Version(3, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        [
+            CategoryRecord.self,
+            CommitmentRecord.self,
+            CommitmentPauseIntervalRecord.self,
+            WorkingAccountRecord.self,
+            WorkingAccountEntryRecord.self,
+            CompletedAccountSnapshotRecord.self,
+            CompletedAccountEntrySnapshotRecord.self,
+            AmendmentEventRecord.self,
+            FinancialCategoryRecord.self,
+            IncomeSourceRecord.self,
+            ExpectedIncomeEventRecord.self,
+            TransactionRecord.self
+        ]
+    }
+}
+
+/// The schema every container opens, and the only name call sites use. A later Stage 6 record set
+/// moves this alias forward instead of renaming call sites again.
+typealias AccountCurrentSchema = AccountSchemaV3
+
 enum AccountMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [AccountSchemaV1.self, AccountSchemaV2.self]
+        [AccountSchemaV1.self, AccountSchemaV2.self, AccountSchemaV3.self]
     }
 
     static var stages: [MigrationStage] {
-        [migrateV1toV2]
+        [migrateV1toV2, migrateV2toV3]
     }
+
+    /// Lightweight for the same reason as V1 to V2: V3 only adds record types.
+    static let migrateV2toV3 = MigrationStage.lightweight(
+        fromVersion: AccountSchemaV2.self,
+        toVersion: AccountSchemaV3.self
+    )
 
     /// Lightweight because V2 only adds a record type. A store written at 1.0.0 opens at 2.0.0 with
     /// every existing record intact; the new record starts empty and the defaults are seeded after

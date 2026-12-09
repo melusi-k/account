@@ -111,7 +111,7 @@ struct ArchiveTests {
     @MainActor
     @Test func exporterReadsStoreAndSettings() throws {
         let container = try ModelContainer(
-            for: Schema(versionedSchema: AccountSchemaV2.self),
+            for: Schema(versionedSchema: AccountCurrentSchema.self),
             migrationPlan: AccountMigrationPlan.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )

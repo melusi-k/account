@@ -26,11 +26,13 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         return app
     }
 
-    /// Swipes up until the element is rendered (Form cells only exist while visible).
+    /// Swipes up until the element is rendered and tappable. `exists` is not visibility: a Form
+    /// cell below the fold, or one behind a dismissing sheet, exists in the tree but cannot be
+    /// tapped, so readiness is `isHittable`.
     @MainActor
-    private func scrollUntilExists(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 8) {
+    private func scrollUntilHittable(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 8) {
         var swipes = 0
-        while !element.exists && swipes < maxSwipes {
+        while !element.isHittable && swipes < maxSwipes {
             app.swipeUp()
             swipes += 1
         }
@@ -45,9 +47,9 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         // points high and a swipe's effective distance varies with layout speed on a
         // slow runner, so a bound calibrated to the old form can stall short of the
         // save row and the cell never enters the accessibility tree (run 48254429321
-        // evidence). The loop exits as soon as the button exists, so the larger bound
+        // evidence). The loop exits as soon as the button is hittable, so the larger bound
         // costs nothing at default text sizes.
-        scrollUntilExists(save, in: app, maxSwipes: 24)
+        scrollUntilHittable(save, in: app, maxSwipes: 24)
         XCTAssertTrue(save.waitForExistence(timeout: 15), "Save and start not reached after scrolling. \(app.debugDescription)")
         save.tap()
         XCTAssertTrue(app.tabBars.buttons["Commitments"].waitForExistence(timeout: 15))
@@ -77,7 +79,7 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         nameField.typeText(name)
 
         let category = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Category")).firstMatch
-        scrollUntilExists(category, in: app)
+        scrollUntilHittable(category, in: app)
         XCTAssertTrue(category.waitForExistence(timeout: 10))
         category.tap()
         let household = app.buttons["Household"].firstMatch
@@ -85,7 +87,7 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         household.tap()
 
         let type = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Type")).firstMatch
-        scrollUntilExists(type, in: app)
+        scrollUntilHittable(type, in: app)
         XCTAssertTrue(type.waitForExistence(timeout: 10))
         type.tap()
         let onceOff = app.buttons["Once-off"].firstMatch
@@ -107,7 +109,7 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         openSettings(app)
 
         let turnOn = app.buttons["Turn on reminders"]
-        scrollUntilExists(turnOn, in: app)
+        scrollUntilHittable(turnOn, in: app)
         XCTAssertTrue(turnOn.exists)
         XCTAssertFalse(app.staticTexts["Reminders are on."].exists)
     }
@@ -208,7 +210,8 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         }
 
         // Close the picker before saving: while it is expanded it covers Save and
-        // start, which then exists but is not hittable (run 48032391586 evidence).
+        // start, which then exists but is not hittable (run 48032391586 evidence): readiness is
+        // isHittable, never exists.
         // Close with the same chip that opened it, the commit-and-toggle gesture;
         // only if the wheels survive that, fall back to an outside tap on the
         // navigation bar. Verify the close, then record the chip's label so a later
@@ -231,7 +234,7 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         // Read the Settings DatePicker row itself first: the time may be exposed in
         // its label OR its value, and a label-only query can miss it.
         let reminderPicker = app.datePickers.firstMatch
-        scrollUntilExists(reminderPicker, in: app)
+        scrollUntilHittable(reminderPicker, in: app)
         let rowLabel = reminderPicker.exists ? reminderPicker.label : "(no datePicker row)"
         let rowValue = reminderPicker.exists ? String(describing: reminderPicker.value ?? "") : ""
         let rowText = "\(rowLabel) \(rowValue)"
@@ -259,7 +262,7 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         let app = launchFresh(permission: "grantOnRequest")
         XCTAssertTrue(app.staticTexts["Welcome"].waitForExistence(timeout: 15))
         let turnOn = app.buttons["Turn on reminders"]
-        scrollUntilExists(turnOn, in: app)
+        scrollUntilHittable(turnOn, in: app)
         XCTAssertTrue(turnOn.waitForExistence(timeout: 10))
         turnOn.tap()
         XCTAssertTrue(app.staticTexts["Reminders are on."].waitForExistence(timeout: 10))
@@ -275,7 +278,7 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         openSettings(app)
 
         let openSettingsButton = app.buttons["Open iOS Settings"]
-        scrollUntilExists(openSettingsButton, in: app)
+        scrollUntilHittable(openSettingsButton, in: app)
         XCTAssertTrue(openSettingsButton.exists)
         XCTAssertTrue(
             app.staticTexts.matching(
@@ -402,11 +405,11 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         // Review page: every entry is listed with its answer, and completion is a
         // labelled action.
         let ownEntry = app.staticTexts["Labelled journey commitment"]
-        scrollUntilExists(ownEntry, in: app)
+        scrollUntilHittable(ownEntry, in: app)
         XCTAssertTrue(ownEntry.waitForExistence(timeout: 10), "Own entry missing from the review.\n\(app.debugDescription)")
         XCTAssertTrue(app.staticTexts["Paid from the joint account"].exists, "The saved note is missing from the review.\n\(app.debugDescription)")
         let complete = app.buttons["Complete account"]
-        scrollUntilExists(complete, in: app)
+        scrollUntilHittable(complete, in: app)
         XCTAssertTrue(complete.waitForExistence(timeout: 10), "No Complete account action on the review.\n\(app.debugDescription)")
         XCTAssertTrue(complete.isHittable)
         complete.tap()
@@ -415,11 +418,11 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         // throughout.
         XCTAssertTrue(app.navigationBars["Completed account"].waitForExistence(timeout: 15), "Completion did not open the completed account.\n\(app.debugDescription)")
         let recordedEntry = app.staticTexts["Labelled journey commitment"]
-        scrollUntilExists(recordedEntry, in: app)
+        scrollUntilHittable(recordedEntry, in: app)
         XCTAssertTrue(recordedEntry.waitForExistence(timeout: 10), "Own entry missing from the completed account.\n\(app.debugDescription)")
         XCTAssertTrue(app.staticTexts["Paid from the joint account"].exists, "The note is missing from the completed account.\n\(app.debugDescription)")
         let amendmentHistory = app.buttons["Amendment history"]
-        scrollUntilExists(amendmentHistory, in: app)
+        scrollUntilHittable(amendmentHistory, in: app)
         XCTAssertTrue(amendmentHistory.exists)
 
         // Back through the walkthrough to the Account tab, then into history: the
@@ -474,7 +477,7 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         openSettings(app)
 
         let monthEnd = app.switches["Month-end reminder"]
-        scrollUntilExists(monthEnd, in: app)
+        scrollUntilHittable(monthEnd, in: app)
         XCTAssertTrue(monthEnd.exists)
         XCTAssertEqual(monthEnd.value as? String, "1")
     }

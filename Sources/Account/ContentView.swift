@@ -114,7 +114,10 @@ extension ContentView {
                 CompletedAccountSnapshotRecord.self,
                 CompletedAccountEntrySnapshotRecord.self,
                 AmendmentEventRecord.self,
-                FinancialCategoryRecord.self
+                FinancialCategoryRecord.self,
+                IncomeSourceRecord.self,
+                ExpectedIncomeEventRecord.self,
+                TransactionRecord.self
             ],
             inMemory: true
         )

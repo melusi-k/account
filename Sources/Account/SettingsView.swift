@@ -153,6 +153,9 @@ struct SettingsView: View {
                 NavigationLink("Financial categories") {
                     FinancialCategoriesView()
                 }
+                NavigationLink("Income") {
+                    IncomeView()
+                }
             } header: {
                 Text("Money")
             } footer: {

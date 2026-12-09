@@ -46,6 +46,98 @@ struct ArchiveFinancialCategory: Codable, Hashable, Sendable {
     }
 }
 
+struct ArchiveIncomeSource: Codable, Hashable, Sendable {
+    var id: UUID
+    var name: String
+    var expectedAmountCanonical: String?
+    var expectedCurrencyCode: String?
+    var frequencyRawValue: String
+    var nextExpectedDateISO: String?
+    var isEnded: Bool
+    var endedDateISO: String?
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(_ record: IncomeSourceRecord) {
+        id = record.id
+        name = record.name
+        expectedAmountCanonical = record.expectedAmountCanonical
+        expectedCurrencyCode = record.expectedCurrencyCode
+        frequencyRawValue = record.frequencyRawValue
+        nextExpectedDateISO = record.nextExpectedDateISO
+        isEnded = record.isEnded
+        endedDateISO = record.endedDateISO
+        createdAt = record.createdAt
+        updatedAt = record.updatedAt
+    }
+}
+
+struct ArchiveExpectedIncomeEvent: Codable, Hashable, Sendable {
+    var id: UUID
+    var sourceID: UUID?
+    var expectedDateISO: String
+    var periodStartISO: String
+    var periodEndISO: String
+    var expectedAmountCanonical: String?
+    var currencyCode: String?
+    var note: String?
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(_ record: ExpectedIncomeEventRecord) {
+        id = record.id
+        sourceID = record.sourceID
+        expectedDateISO = record.expectedDateISO
+        periodStartISO = record.periodStartISO
+        periodEndISO = record.periodEndISO
+        expectedAmountCanonical = record.expectedAmountCanonical
+        currencyCode = record.currencyCode
+        note = record.note
+        createdAt = record.createdAt
+        updatedAt = record.updatedAt
+    }
+}
+
+struct ArchiveTransaction: Codable, Hashable, Sendable {
+    var id: UUID
+    var kindRawValue: String
+    var amountCanonical: String
+    var currencyCode: String
+    var dateISO: String
+    var periodStartISO: String
+    var periodEndISO: String
+    var accountID: UUID?
+    var categoryID: UUID?
+    var linkedExpectedEventID: UUID?
+    var linkedCommitmentID: UUID?
+    var linkedSavingsGoalID: UUID?
+    var linkedTransactionID: UUID?
+    var conversionEvidenceJSON: String?
+    var note: String?
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(_ record: TransactionRecord) {
+        id = record.id
+        kindRawValue = record.kindRawValue
+        amountCanonical = record.amountCanonical
+        currencyCode = record.currencyCode
+        dateISO = record.dateISO
+        periodStartISO = record.periodStartISO
+        periodEndISO = record.periodEndISO
+        accountID = record.accountID
+        categoryID = record.categoryID
+        linkedExpectedEventID = record.linkedExpectedEventID
+        linkedCommitmentID = record.linkedCommitmentID
+        linkedSavingsGoalID = record.linkedSavingsGoalID
+        linkedTransactionID = record.linkedTransactionID
+        conversionEvidenceJSON = record.conversionEvidenceJSON
+        note = record.note
+        createdAt = record.createdAt
+        updatedAt = record.updatedAt
+    }
+}
+
 struct ArchiveCommitment: Codable, Hashable, Sendable {
     var id: UUID
     var name: String
@@ -311,6 +403,10 @@ struct ArchivePayload: Codable, Hashable, Sendable {
     var amendmentEvents: [ArchiveAmendmentEvent]
     /// Added in format 2 (FIN-04). Absent in a format 1 archive, which is still readable.
     var financialCategories: [ArchiveFinancialCategory]? = nil
+    /// Added in format 3 (FIN-03). Absent in an older archive, which stays readable.
+    var incomeSources: [ArchiveIncomeSource]? = nil
+    var expectedIncomeEvents: [ArchiveExpectedIncomeEvent]? = nil
+    var transactions: [ArchiveTransaction]? = nil
 
     var counts: ArchiveCounts {
         ArchiveCounts(
@@ -322,7 +418,10 @@ struct ArchivePayload: Codable, Hashable, Sendable {
             completedSnapshots: completedSnapshots.count,
             completedEntries: completedEntries.count,
             amendmentEvents: amendmentEvents.count,
-            financialCategories: (financialCategories ?? []).count
+            financialCategories: (financialCategories ?? []).count,
+            incomeSources: (incomeSources ?? []).count,
+            expectedIncomeEvents: (expectedIncomeEvents ?? []).count,
+            transactions: (transactions ?? []).count
         )
     }
 }
@@ -337,4 +436,7 @@ struct ArchiveCounts: Hashable, Sendable {
     var completedEntries: Int
     var amendmentEvents: Int
     var financialCategories: Int = 0
+    var incomeSources: Int = 0
+    var expectedIncomeEvents: Int = 0
+    var transactions: Int = 0
 }

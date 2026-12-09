@@ -10,7 +10,7 @@ struct AccountApp: App {
         // Watch companion: answer refresh requests by republishing the shared snapshot.
         WatchSnapshotSender.shared.refreshHandler = {
             guard let container = try? ModelContainer(
-                for: Schema(versionedSchema: AccountSchemaV2.self),
+                for: Schema(versionedSchema: AccountCurrentSchema.self),
                 migrationPlan: AccountMigrationPlan.self
             ) else { return }
             let defaults = UserDefaults.standard
@@ -23,7 +23,7 @@ struct AccountApp: App {
     private static func makeContainer() -> Result<ModelContainer, Error> {
         do {
             return .success(try ModelContainer(
-                for: Schema(versionedSchema: AccountSchemaV2.self),
+                for: Schema(versionedSchema: AccountCurrentSchema.self),
                 migrationPlan: AccountMigrationPlan.self
             ))
         } catch {

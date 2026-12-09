@@ -12,7 +12,7 @@ struct FinancialCategoryArchiveTests {
 
     private func makeContext() throws -> ModelContext {
         let container = try ModelContainer(
-            for: Schema(versionedSchema: AccountSchemaV2.self),
+            for: Schema(versionedSchema: AccountCurrentSchema.self),
             migrationPlan: AccountMigrationPlan.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )
@@ -69,7 +69,7 @@ struct FinancialCategoryArchiveTests {
         #expect(decoded.financialCategories?.count == categories.count)
         #expect(decoded.counts.financialCategories == categories.count)
         #expect(Set(decoded.financialCategories?.map(\.id) ?? []) == Set(categories.map(\.id)))
-        #expect(ArchiveCodec.currentFormatVersion == 2)
+        #expect(ArchiveCodec.currentFormatVersion == 3)
     }
 
     // MARK: Replace

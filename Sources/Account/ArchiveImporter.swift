@@ -4,6 +4,9 @@ import SwiftData
 enum ArchiveItemKind: String, Hashable, Sendable {
     case category
     case financialCategory
+    case incomeSource
+    case expectedIncomeEvent
+    case transaction
     case commitment
     case pauseInterval
     case workingAccount
@@ -86,6 +89,17 @@ enum ArchiveImporter {
             // a replace leaves them in place instead of clearing them.
             if let financialCategories = payload.financialCategories {
                 try reconcile(financialCategories, in: context, id: \.id, localID: \FinancialCategoryRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
+            }
+            // Same rule for the FIN-03 income records: a backup from before they existed leaves
+            // the local sources, expectations and receipts alone.
+            if let incomeSources = payload.incomeSources {
+                try reconcile(incomeSources, in: context, id: \.id, localID: \IncomeSourceRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
+            }
+            if let expectedIncomeEvents = payload.expectedIncomeEvents {
+                try reconcile(expectedIncomeEvents, in: context, id: \.id, localID: \ExpectedIncomeEventRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
+            }
+            if let transactions = payload.transactions {
+                try reconcile(transactions, in: context, id: \.id, localID: \TransactionRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
             }
             try reconcile(payload.commitments, in: context, id: \.id, localID: \CommitmentRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
             try reconcile(payload.pauseIntervals, in: context, id: \.id, localID: \CommitmentPauseIntervalRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
@@ -194,6 +208,38 @@ enum ArchiveImporter {
             localDTO: { ArchiveFinancialCategory($0) }, secondaryKey: nil, localSecondary: nil,
             similarKey: { Self.normalized($0.name) }, localSimilar: { Self.normalized($0.name) },
             parentSkipped: nil,
+            make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
+        )
+        try mergeKind(
+            payload.incomeSources ?? [], kind: .incomeSource, context: context, choices: choices, dryRun: dryRun, tally: &tally,
+            id: \.id, label: { $0.name }, localID: \IncomeSourceRecord.id,
+            localDTO: { ArchiveIncomeSource($0) }, secondaryKey: nil, localSecondary: nil,
+            similarKey: { Self.normalized($0.name) }, localSimilar: { Self.normalized($0.name) },
+            parentSkipped: nil,
+            make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
+        )
+        let incomeSourcesSkipped = tally.skipped
+        try mergeKind(
+            payload.expectedIncomeEvents ?? [], kind: .expectedIncomeEvent, context: context, choices: choices, dryRun: dryRun, tally: &tally,
+            id: \.id, label: { $0.expectedDateISO }, localID: \ExpectedIncomeEventRecord.id,
+            localDTO: { ArchiveExpectedIncomeEvent($0) }, secondaryKey: nil, localSecondary: nil,
+            similarKey: nil, localSimilar: nil,
+            parentSkipped: { event in
+                guard let source = event.sourceID else { return false }
+                return incomeSourcesSkipped.contains(source)
+            },
+            make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
+        )
+        let expectedEventsSkipped = tally.skipped
+        try mergeKind(
+            payload.transactions ?? [], kind: .transaction, context: context, choices: choices, dryRun: dryRun, tally: &tally,
+            id: \.id, label: { $0.dateISO }, localID: \TransactionRecord.id,
+            localDTO: { ArchiveTransaction($0) }, secondaryKey: nil, localSecondary: nil,
+            similarKey: nil, localSimilar: nil,
+            parentSkipped: { receipt in
+                guard let event = receipt.linkedExpectedEventID else { return false }
+                return expectedEventsSkipped.contains(event)
+            },
             make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
         )
         try mergeKind(

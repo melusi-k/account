@@ -23,8 +23,27 @@ enum SharedSnapshotPublisher {
         var isInProgress = false
         if let workingID = overview.workingAccountID,
            let walkthrough = try? MonthlyAccountStore.walkthroughEntries(for: workingID, sort: .alphabetical, in: context) {
-            entries = walkthrough.map {
-                SharedSnapshotEntry(id: $0.id, name: $0.name, isAnswered: $0.answer != nil)
+            // Quick actions (AC-052): each entry carries its commitment identity, whether
+            // it is recurring and whether an open pause covers today, so the widget can
+            // offer pause or resume. The pause state read is best-effort like the rest of
+            // the snapshot; the action itself always re-reads the authoritative store.
+            let openPauses = (try? context.fetch(FetchDescriptor<CommitmentPauseIntervalRecord>(
+                predicate: #Predicate { $0.endDateISO == nil }
+            ))) ?? []
+            let openPauseStarts = Dictionary(grouping: openPauses, by: \.commitmentID)
+            let today = CivilDate.today()
+            entries = walkthrough.map { entry in
+                let paused = (openPauseStarts[entry.commitmentID] ?? []).contains { record in
+                    (try? CivilDate(iso8601: record.startDateISO)).map { $0 <= today } ?? false
+                }
+                return SharedSnapshotEntry(
+                    id: entry.id,
+                    name: entry.name,
+                    isAnswered: entry.answer != nil,
+                    commitmentID: entry.commitmentID,
+                    isRecurring: entry.kind == .recurring && !entry.isEnded,
+                    isPaused: paused
+                )
             }
             isInProgress = true
         }

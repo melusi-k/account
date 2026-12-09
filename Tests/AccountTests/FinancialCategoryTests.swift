@@ -425,7 +425,9 @@ struct FinancialCategoryTests {
             try context.save()
         }
 
-        for _ in 0..<2 {
+        // First open at version 2: the migration adds the record type and leaves the store's own
+        // records exactly as they were.
+        do {
             let container = try ModelContainer(
                 for: Schema(versionedSchema: AccountSchemaV2.self),
                 migrationPlan: AccountMigrationPlan.self,
@@ -442,6 +444,22 @@ struct FinancialCategoryTests {
             try FinancialCategoryManagement.seedDefaultsIfNeeded(in: context)
             #expect(try context.fetch(FetchDescriptor<FinancialCategoryRecord>()).count == FinancialCategoryDefaults.all.count)
             try context.save()
+        }
+
+        // Reopening the migrated store keeps every record and does not duplicate the defaults.
+        do {
+            let container = try ModelContainer(
+                for: Schema(versionedSchema: AccountSchemaV2.self),
+                migrationPlan: AccountMigrationPlan.self,
+                configurations: ModelConfiguration(url: storeURL)
+            )
+            let context = container.mainContext
+            #expect(try context.fetch(FetchDescriptor<CategoryRecord>()).map(\.name) == ["Home"])
+            #expect(try context.fetch(FetchDescriptor<CommitmentRecord>()).map(\.name) == ["Rent"])
+            #expect(try context.fetch(FetchDescriptor<FinancialCategoryRecord>()).count == FinancialCategoryDefaults.all.count)
+
+            try FinancialCategoryManagement.seedDefaultsIfNeeded(in: context)
+            #expect(try context.fetch(FetchDescriptor<FinancialCategoryRecord>()).count == FinancialCategoryDefaults.all.count)
         }
     }
 }

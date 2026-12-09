@@ -365,4 +365,3 @@ extension ArchiveAmendmentEvent {
         return record
     }
 }
-

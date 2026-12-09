@@ -1,6 +1,6 @@
 # FIN-02 — Financial domain model and calculation contracts
 
-**Status:** draft for owner approval. Implements issue [#77](https://github.com/melusi-k/account/issues/77) under the Stage 6 epic [#75](https://github.com/melusi-k/account/issues/75), following the owner's approval of PRD-002 on 9 December 2026 (`phonemsg-01M9CSEJAJZ1ZB1R72N1K6N7Y2`). This document defines; it authorises no implementation by itself. The schema below lands with the first Stage 6 implementation PR as `AccountSchemaV2`, and every contract in section 8 lands as named automated tests in the same or the owning capability PR.
+**Status:** approved by the owner on 9 December 2026 (`phonemsg-01M9DNYGFYZD6TPPVTMW4EXD0H`, 17:14: "Yes for both"), in the same answer that approved closing #13. That approval covers this document as written, including the section 5.3 call that financial categories are a separate record from the Phase 1 commitment categories. Implements issue [#77](https://github.com/melusi-k/account/issues/77) under the Stage 6 epic [#75](https://github.com/melusi-k/account/issues/75), following the owner's approval of PRD-002 on 9 December 2026 (`phonemsg-01M9CSEJAJZ1ZB1R72N1K6N7Y2`). The schema below landed as `AccountSchemaV2` with FIN-04 (#79), and every contract in section 8 lands as named automated tests in the same or the owning capability PR.
 
 **Basis:** PRD-002 (product rules §4, language rules §5, calculation examples §7, decision register §11). Where this document and PRD-002 appear to disagree, PRD-002 wins and this document is corrected.
 
@@ -45,6 +45,8 @@ One expected receipt (rule 4.2, FIN-D02). Fields: `sourceID` (optional for once-
 ### 5.3 `FinancialCategoryRecord`
 
 The classification for budgets and transactions (FIN-04 owns defaults and validation). Fields: `name`, `kindRawValue` (`expense`, `income`, `savings`), `isArchived`, `sortOrder`. Invariants: archiving never deletes; a category referenced by a completed budget or any transaction cannot be deleted, only archived. **Design call, flagged:** financial categories are a separate record from the Phase 1 `CategoryRecord`. Commitment categories carry AC-011 rename/delete rules that protect commitment history; budget categories need their own lifecycle (archive without touching completed budgets), and merging the two would couple two histories with different freezing rules. FIN-04 confirms the default set.
+
+**Implemented (FIN-04, #79).** `FinancialCategoryRecord` is in `AccountSchemaV2`, added by a lightweight migration, with the fields above plus three the implementation needed: `expenseNatureRawValue` (`fixed` or `variable`, expense categories only, so the default set can separate fixed obligations from variable spending without a fourth kind), `canonicalKey` (set on the seeded defaults only, so a default stays recognisable after a rename, across a restore and on another device) and `updatedAt`. Defaults are ordinary records: they can be renamed, reordered, archived and restored; a default is never deleted (archiving is how it leaves the picker, which also stops it being seeded again), and a category a transaction or a budget line depends on is archived rather than deleted.
 
 ### 5.4 `BudgetRecord`
 
@@ -136,7 +138,7 @@ Each contract is a named, testable rule. Implementation PRs reproduce the worked
 2. **Deletion.** Deletion is always explicit and never silent, mirroring Phase 1. An account or category referenced by any transaction or completed budget cannot be deleted, only archived. A savings goal with contributions cannot be deleted, only archived. Transactions in open periods delete individually; in completed periods, the amendment flow only. Transfer sides delete as a pair (rule 6.1).
 3. **Audit.** Every record carries `createdAt`; completed financial reviews are immutable version chains with field-level amendment evidence carried by the existing amendment flow (rule 4.10, FIN-D08). No Stage 6 record overwrites a prior state in place except open-period budgets, allocations and transactions, whose edits are the user's current intent.
 4. **History.** Completed periods (budgets, income events, transaction totals, applied conversion snapshots) are frozen into the review snapshot at completion and never recalculated, so historical results are reproducible indefinitely (contract C10). Expected and received values remain intact per event (rule 4.2).
-5. **Backup and restore.** The V2 records join the existing archive format in the same merge/replace semantics (AC-032–AC-037); that work is mapped in the first implementation PR's evidence, not assumed.
+5. **Backup and restore.** The V2 records join the existing archive format in the same merge/replace semantics (AC-032–AC-037); that work is mapped in the first implementation PR's evidence, not assumed. **Landed with FIN-04:** archive format 2 carries `financialCategories`; a format 1 file stays readable, and a format 1 backup restored with Replace leaves financial categories in place because that backup had no opinion about them. Evidence: `FinancialCategoryArchiveTests` (export, replace, merge, payload validation, format 1 restore).
 
 ## 10. Compatibility boundaries
 
@@ -159,5 +161,5 @@ Each contract is a named, testable rule. Implementation PRs reproduce the worked
 ## 12. Open decisions carried
 
 - **FIN-D13 (currency wiring)** is closed: the owner chose "wire it now" on 9 December 2026 (`phonemsg-01M9D5YT46C214E9347V7JBM58`). Conversion is wired into account completion (PR #103, `d54ea64`): the snapshot freezes the summary and per-line evidence, so section 8 C7 builds on that path. No narrowing is needed.
-- Financial-category defaults and the category lifecycle detail are FIN-04's; section 5.3's separation call is confirmed or revisited there.
+- **Financial categories (FIN-04, #79)** — resolved. Section 5.3's separation call stands, owner-approved on 9 December 2026 (`phonemsg-01M9DNYGFYZD6TPPVTMW4EXD0H`). The default set ships income, fixed obligations, variable spending and savings. Issue #79's "transfers" default is met by the record rule rather than by a category: a transfer carries no category (section 5.4), so every kind rejects the transfer use and a transfer default would be a category nothing may use.
 - FIN-15 and FIN-16 each need explicit owner approval before any build (FIN-D12); their records are deliberately absent from this schema.

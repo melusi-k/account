@@ -255,8 +255,7 @@ enum FinancialCategoryDefaults {
 // MARK: - Usage
 
 /// How many stored records depend on a category. FIN-04 ships the rule that a referenced category
-/// is archived, never deleted; the records that produce a non-zero count arrive with FIN-05
-/// (budget lines) and FIN-07 (transactions), and each extends `current` in its own pull request.
+/// is archived, never deleted. FIN-05 counts budget lines here; FIN-07 adds transactions.
 struct FinancialCategoryUsage: Equatable, Sendable {
     var transactionCount: Int
     var budgetLineCount: Int
@@ -270,16 +269,19 @@ struct FinancialCategoryUsage: Equatable, Sendable {
 
     var isReferenced: Bool { transactionCount > 0 || budgetLineCount > 0 }
 
-    /// What currently depends on a category. FIN-04 ships the rule and the guard; the records that
-    /// make a count non-zero arrive with FIN-05 (budget lines) and FIN-07 (transactions), and each
-    /// extends this function in its own pull request. Until then nothing can reference a financial
-    /// category, so the count is zero and only a default's archive-only rule stops a delete.
+    /// What currently depends on a category: the budget lines planned against it (FIN-05), and the
+    /// transactions filed under it (FIN-07, not yet counted). A category that any of these
+    /// reference is archived rather than deleted, so a plan or a record never loses its label.
     @MainActor
     static func current(for categoryID: UUID, in context: ModelContext) throws -> FinancialCategoryUsage {
         guard try FinancialCategoryManagement.record(id: categoryID, in: context) != nil else {
             throw FinancialCategoryError.categoryNotFound
         }
-        return FinancialCategoryUsage()
+        let category = categoryID
+        let budgetLines = try context.fetchCount(FetchDescriptor<BudgetAllocationRecord>(
+            predicate: #Predicate { $0.categoryID == category }
+        ))
+        return FinancialCategoryUsage(transactionCount: 0, budgetLineCount: budgetLines)
     }
 }
 

@@ -473,7 +473,7 @@ struct RestoreBackupView: View {
             let counts = summary.counts
             let total = counts.categories + counts.commitments + counts.pauseIntervals
                 + counts.workingAccounts + counts.workingEntries + counts.completedSnapshots
-                + counts.completedEntries + counts.amendmentEvents
+                + counts.completedEntries + counts.amendmentEvents + counts.financialCategories
             return "Replaced. This device now holds the backup's data (\(total) records)."
         case .merged(let summary):
             return "Merged: \(summary.inserted) added, \(summary.replacedByImport) taken from the backup, \(summary.keptLocal) kept from this device, \(summary.skippedByChoice) skipped."

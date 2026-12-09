@@ -292,4 +292,3 @@ struct ArchiveAutomaticBackupTests {
         #expect(left.contains(try utcDate("2025-12-18T10:00:00Z")))
     }
 }
-

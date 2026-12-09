@@ -422,8 +422,20 @@ struct MonthlyWalkthroughView: View {
 
     private func completeAccount() {
         isCompleting = true
+        Task { await finishCompletion() }
+    }
+
+    /// Gathers rates first (only when a foreign currency is involved), then completes in
+    /// one store transaction that freezes the conversion. Offline or provider failure never
+    /// blocks completion: the total becomes partial or unavailable (AC-028).
+    private func finishCompletion() async {
+        let conversion = await CompletionConversionLoader.input(entries: entries)
         do {
-            let snapshot = try AccountHistoryStore.complete(accountID: accountID, in: modelContext)
+            let snapshot = try AccountHistoryStore.complete(
+                accountID: accountID,
+                in: modelContext,
+                conversion: conversion
+            )
             completedSnapshotID = snapshot.id
             LiveActivityEnvironment.coordinator.sessionCompleted(
                 sessionID: accountID,

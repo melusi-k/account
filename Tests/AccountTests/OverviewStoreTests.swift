@@ -148,4 +148,3 @@ struct OverviewStoreTests {
         #expect(try context.fetch(FetchDescriptor<CommitmentPauseIntervalRecord>()).isEmpty)
     }
 }
-

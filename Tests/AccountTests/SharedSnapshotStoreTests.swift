@@ -73,6 +73,36 @@ struct SharedSnapshotStoreTests {
         #expect(SharedSnapshotStore.isStale(old, now: now))
     }
 
+    @Test func snapshotsWrittenBeforeQuickActionsStillDecode() throws {
+        // AC-052 added commitmentID/isRecurring/isPaused. A snapshot written before that
+        // must still decode: its rows stay view-only until the app republishes.
+        let legacy = """
+            {"id":"00000000-0000-0000-0000-0000000000A1","name":"Rent","isAnswered":true}
+            """
+        let entry = try JSONDecoder.snapshot.decode(SharedSnapshotEntry.self, from: Data(legacy.utf8))
+        #expect(entry.name == "Rent")
+        #expect(entry.isAnswered)
+        #expect(entry.commitmentID == nil)
+        #expect(entry.isRecurring == false)
+        #expect(entry.isPaused == false)
+        #expect(entry.quickAction == nil)
+    }
+
+    @Test func quickActionFieldsRoundTrip() throws {
+        let entry = SharedSnapshotEntry(
+            id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A1")!,
+            name: "Gym",
+            isAnswered: false,
+            commitmentID: UUID(uuidString: "00000000-0000-0000-0000-0000000000B1")!,
+            isRecurring: true,
+            isPaused: true
+        )
+        let data = try JSONEncoder.snapshot.encode(entry)
+        let decoded = try JSONDecoder.snapshot.decode(SharedSnapshotEntry.self, from: data)
+        #expect(decoded == entry)
+        #expect(decoded.quickAction == .resume)
+    }
+
     @Test func snapshotCarriesNamesAndStatusOnly() throws {
         // The contract the privacy call depends on: the encoded snapshot has no amount, note
         // or currency fields at all.

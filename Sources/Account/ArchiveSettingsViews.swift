@@ -482,4 +482,3 @@ struct RestoreBackupView: View {
         }
     }
 }
-

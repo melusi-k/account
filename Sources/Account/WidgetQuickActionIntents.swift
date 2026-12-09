@@ -79,7 +79,7 @@ extension WidgetQuickActionPerformer {
     @MainActor
     static func runFromIntent(_ action: WidgetQuickAction, commitmentIDString: String) {
         guard let container = try? ModelContainer(
-            for: Schema(versionedSchema: AccountSchemaV1.self),
+            for: Schema(versionedSchema: AccountSchemaV2.self),
             migrationPlan: AccountMigrationPlan.self
         ) else { return }
         let accountingDay = UserDefaults.standard.object(forKey: FirstLaunchSetup.accountingDayKey) as? Int ?? 1

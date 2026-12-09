@@ -9,7 +9,7 @@ struct PersistenceIntegrityTests {
     @MainActor
     private func makeInMemoryContainer() throws -> ModelContainer {
         try ModelContainer(
-            for: Schema(versionedSchema: AccountSchemaV2.self),
+            for: Schema(versionedSchema: AccountCurrentSchema.self),
             migrationPlan: AccountMigrationPlan.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )
@@ -260,7 +260,7 @@ struct PersistenceIntegrityTests {
 
         do {
             let container = try ModelContainer(
-                for: Schema(versionedSchema: AccountSchemaV2.self),
+                for: Schema(versionedSchema: AccountCurrentSchema.self),
                 migrationPlan: AccountMigrationPlan.self,
                 configurations: ModelConfiguration(url: storeURL)
             )
@@ -287,7 +287,7 @@ struct PersistenceIntegrityTests {
 
         do {
             let container = try ModelContainer(
-                for: Schema(versionedSchema: AccountSchemaV2.self),
+                for: Schema(versionedSchema: AccountCurrentSchema.self),
                 migrationPlan: AccountMigrationPlan.self,
                 configurations: ModelConfiguration(url: storeURL)
             )
@@ -305,7 +305,7 @@ struct PersistenceIntegrityTests {
 
         do {
             let container = try ModelContainer(
-                for: Schema(versionedSchema: AccountSchemaV2.self),
+                for: Schema(versionedSchema: AccountCurrentSchema.self),
                 migrationPlan: AccountMigrationPlan.self,
                 configurations: ModelConfiguration(url: storeURL)
             )
@@ -332,7 +332,7 @@ struct PersistenceIntegrityTests {
 
         do {
             let container = try ModelContainer(
-                for: Schema(versionedSchema: AccountSchemaV2.self),
+                for: Schema(versionedSchema: AccountCurrentSchema.self),
                 migrationPlan: AccountMigrationPlan.self,
                 configurations: ModelConfiguration(url: storeURL)
             )
@@ -361,7 +361,7 @@ struct PersistenceIntegrityTests {
 
         do {
             let container = try ModelContainer(
-                for: Schema(versionedSchema: AccountSchemaV2.self),
+                for: Schema(versionedSchema: AccountCurrentSchema.self),
                 migrationPlan: AccountMigrationPlan.self,
                 configurations: ModelConfiguration(url: storeURL)
             )
@@ -395,7 +395,7 @@ struct PersistenceIntegrityTests {
 
         do {
             let container = try ModelContainer(
-                for: Schema(versionedSchema: AccountSchemaV2.self),
+                for: Schema(versionedSchema: AccountCurrentSchema.self),
                 migrationPlan: AccountMigrationPlan.self,
                 configurations: ModelConfiguration(url: storeURL)
             )
@@ -439,7 +439,7 @@ struct PersistenceIntegrityTests {
 
         do {
             let container = try ModelContainer(
-                for: Schema(versionedSchema: AccountSchemaV2.self),
+                for: Schema(versionedSchema: AccountCurrentSchema.self),
                 migrationPlan: AccountMigrationPlan.self,
                 configurations: ModelConfiguration(url: storeURL)
             )
@@ -492,7 +492,7 @@ struct PersistenceIntegrityTests {
 
         do {
             let container = try ModelContainer(
-                for: Schema(versionedSchema: AccountSchemaV2.self),
+                for: Schema(versionedSchema: AccountCurrentSchema.self),
                 migrationPlan: AccountMigrationPlan.self,
                 configurations: ModelConfiguration(url: storeURL)
             )
@@ -533,7 +533,7 @@ struct PersistenceIntegrityTests {
 
         do {
             let container = try ModelContainer(
-                for: Schema(versionedSchema: AccountSchemaV2.self),
+                for: Schema(versionedSchema: AccountCurrentSchema.self),
                 migrationPlan: AccountMigrationPlan.self,
                 configurations: ModelConfiguration(url: storeURL)
             )

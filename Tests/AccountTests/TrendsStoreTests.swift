@@ -91,4 +91,3 @@ struct TrendsStoreTests {
         #expect(try context.fetch(FetchDescriptor<CompletedAccountEntrySnapshotRecord>()).count == 1)
     }
 }
-

@@ -61,6 +61,10 @@ targets:
       - path: Sources/Account/SharedSnapshot.swift
       - path: Sources/Account/LiveActivityController.swift
       - path: Sources/Account/AccountLiveActivity.swift
+      # AC-052 quick actions: the extension compiles the intent types so the widget can
+      # vend them; the system performs them in the app's process (WIDGET_EXTENSION keeps
+      # the extension's copy inert).
+      - path: Sources/Account/WidgetQuickActionIntents.swift
     info:
       path: Config/AccountWidgets-Info.plist
       properties:
@@ -77,6 +81,7 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: account
         CODE_SIGNING_ALLOWED: NO
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) WIDGET_EXTENSION
 
   AccountWatch:
     type: application

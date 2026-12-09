@@ -5,12 +5,64 @@ import Foundation
 /// amounts or notes, and a placeholder with a plain message whenever the group container is
 /// unavailable, so a personal-team signing limit cannot break the app build (S5-C decision).
 
-/// One commitment as a widget may show it: a name and whether it is answered. Nothing else
-/// leaves the app container.
+/// The quick action a widget may offer for one entry (AC-052). Pause and resume only:
+/// reversible actions with no confirmation requirement, never destructive ones.
+enum WidgetQuickAction: String, Codable, Equatable, Sendable {
+    case pause
+    case resume
+}
+
+/// One commitment as a widget may show it: a name, whether it is answered, and — since
+/// AC-052 — the identity and pause state its quick action needs. Never amounts or notes.
 struct SharedSnapshotEntry: Codable, Equatable, Sendable, Identifiable {
     var id: UUID
     var name: String
     var isAnswered: Bool
+    /// The source commitment behind this entry. Snapshots written before quick actions
+    /// existed carry no identity; the widget treats those rows as view-only.
+    var commitmentID: UUID?
+    var isRecurring: Bool
+    var isPaused: Bool
+
+    init(
+        id: UUID,
+        name: String,
+        isAnswered: Bool,
+        commitmentID: UUID? = nil,
+        isRecurring: Bool = false,
+        isPaused: Bool = false
+    ) {
+        self.id = id
+        self.name = name
+        self.isAnswered = isAnswered
+        self.commitmentID = commitmentID
+        self.isRecurring = isRecurring
+        self.isPaused = isPaused
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, isAnswered, commitmentID, isRecurring, isPaused
+    }
+
+    /// Decodes snapshots written before the quick-action fields existed: they stay
+    /// view-only until the app republishes, never a decode failure.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        isAnswered = try container.decode(Bool.self, forKey: .isAnswered)
+        commitmentID = try container.decodeIfPresent(UUID.self, forKey: .commitmentID)
+        isRecurring = try container.decodeIfPresent(Bool.self, forKey: .isRecurring) ?? false
+        isPaused = try container.decodeIfPresent(Bool.self, forKey: .isPaused) ?? false
+    }
+
+    /// The one quick action this row may offer (AC-052): recurring entries only — paused
+    /// ones resume, unpaused ones pause. Once-off entries and rows without a commitment
+    /// identity stay view-only.
+    var quickAction: WidgetQuickAction? {
+        guard commitmentID != nil, isRecurring else { return nil }
+        return isPaused ? .resume : .pause
+    }
 }
 
 /// What the current accounting session looks like to an extension.

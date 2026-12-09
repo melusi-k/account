@@ -9,6 +9,7 @@ struct CommitmentDetailView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @AppStorage("accountingDay") private var accountingDay = 1
     @Query private var matches: [CommitmentRecord]
     @Query private var categories: [CategoryRecord]
     @Query private var pauseRecords: [CommitmentPauseIntervalRecord]
@@ -87,6 +88,8 @@ struct CommitmentDetailView: View {
                 row("Type", record.kindRawValue == CommitmentKind.recurring.rawValue ? "Recurring" : "Once-off")
                 if record.isEnded {
                     row("Status", "Ended\(endDateText(record).map { " on \($0)" } ?? "")")
+                } else if isPaused {
+                    row("Status", "Paused")
                 }
             }
             Section("Schedule") {
@@ -118,6 +121,13 @@ struct CommitmentDetailView: View {
             Section {
                 Button("Edit") {
                     showingEdit = true
+                }
+                if record.kindRawValue == CommitmentKind.recurring.rawValue && !record.isEnded {
+                    // AC-052: the same pause/resume the widget quick action performs.
+                    // Reversible, no confirmation required, completed accounts never change.
+                    Button(isPaused ? "Resume commitment" : "Pause commitment") {
+                        togglePause()
+                    }
                 }
                 if !record.isEnded {
                     Button("End commitment") {
@@ -196,6 +206,30 @@ struct CommitmentDetailView: View {
             } footer: {
                 Text("Skipping removes one occurrence from the schedule. Nothing else changes, and you can restore it.")
             }
+        }
+    }
+
+    /// An open pause that covers today pauses the commitment now (AC-052).
+    private var isPaused: Bool {
+        let today = CivilDate.today()
+        return pauseRecords.contains { stored in
+            stored.endDateISO == nil
+                && ((try? CivilDate(iso8601: stored.startDateISO)).map { $0 <= today } ?? false)
+        }
+    }
+
+    private func togglePause() {
+        do {
+            if isPaused {
+                try CommitmentManagement.resumeCommitment(id: commitmentID, on: CivilDate.today(), in: modelContext)
+            } else {
+                try CommitmentManagement.pauseCommitment(id: commitmentID, from: CivilDate.today(), in: modelContext)
+            }
+            // The eligibility reconciliation can add or drop the entry, so the
+            // extensions get a fresh snapshot.
+            SharedSnapshotPublisher.publish(in: modelContext, accountingDay: accountingDay)
+        } catch {
+            actionErrorMessage = "The commitment could not be updated. Nothing changed; try again. (\(error.localizedDescription))"
         }
     }
 

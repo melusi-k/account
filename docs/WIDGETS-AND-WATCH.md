@@ -9,8 +9,29 @@ over WatchConnectivity (`transferUserInfo` plus application context) and caches 
 on the watch; its refresh button asks the iPhone to republish.
 
 **Privacy contract:** the snapshot carries period label, in-progress flag, progress counts and
-per-commitment name + answered flag only. No amounts, no notes, no currency. A unit test
+per-commitment name, answered flag, commitment identity and recurring/paused state only (the
+last three arrived with AC-052 quick actions). No amounts, no notes, no currency. A unit test
 (`snapshotCarriesNamesAndStatusOnly`) fails if any such field ever appears in the encoded form.
+
+## Widget quick actions (AC-052)
+
+The medium widget offers one quick action per recurring entry: pause, or resume when the
+commitment is paused (owner decision, 9 December 2026: implement quick actions; action set and
+confirmation were AC-052 design gates). The App Intents (`WidgetQuickActionIntents.swift`) are
+compiled into the app and the widget extension; the system performs them in the app's process,
+so they act on the real store through `WidgetQuickActionPerformer`. Every action re-reads the
+authoritative record: a stale or conflicting action (the commitment was deleted, ended,
+converted, or its pause state changed after the snapshot) fails safely, changes nothing and
+republishes the snapshot so the widget refreshes itself. Pause/resume follow the same
+effective-date and history rules as the app (`CommitmentManagement.pauseCommitment` /
+`resumeCommitment`): pause is inclusive from today and open-ended, resume closes the pause
+exclusively, and completed accounts never change. Neither action asks for confirmation: both
+are reversible, and no confirmation exists in the app to bypass. The same pause/resume is
+available in the app's commitment detail, so a commitment paused out of the current period is
+resumed there.
+
+**Unverified on hardware:** intent execution timing, the widget's button rendering and the
+reload behaviour on real devices.
 
 ## Entitlement and signing
 

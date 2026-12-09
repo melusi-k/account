@@ -14,6 +14,9 @@ enum CommitmentManagementError: Error, Equatable {
     case notARecurringCommitment
     case notAScheduledOccurrence
     case occurrenceAlreadyPassed
+    case commitmentAlreadyPaused
+    case commitmentNotPaused
+    case commitmentEnded
 }
 
 /// The four fixed starter categories, seeded deterministically (AC-005).
@@ -481,6 +484,111 @@ enum CommitmentManagement {
                     workingAccountID: account.id,
                     commitmentID: commitment.id
                 ))
+            }
+        }
+    }
+
+    // MARK: Pause and resume a whole commitment (AC-052)
+
+    /// Pauses a recurring commitment from `startDate` (inclusive), open-ended. While the
+    /// pause is open its occurrences are skipped; the commitment, its amounts and completed
+    /// accounts stay as they were. An unfinished account re-evaluates eligibility in the
+    /// same transaction (AC-016), so a period the pause empties no longer lists the
+    /// commitment. Pausing a commitment that is already paused throws without changing
+    /// anything: the quick action was based on stale state.
+    static func pauseCommitment(
+        id: UUID,
+        from startDate: CivilDate,
+        in context: ModelContext
+    ) throws {
+        try requireCleanContext(context)
+        let commitmentID = id
+        try context.transaction {
+            let descriptor = FetchDescriptor<CommitmentRecord>(predicate: #Predicate { $0.id == commitmentID })
+            guard let record = try context.fetch(descriptor).first else {
+                throw CommitmentManagementError.commitmentNotFound
+            }
+            guard record.kindRawValue == CommitmentKind.recurring.rawValue else {
+                throw CommitmentManagementError.notARecurringCommitment
+            }
+            guard !record.isEnded else {
+                throw CommitmentManagementError.commitmentEnded
+            }
+            let stored = try storedPauseValues(for: commitmentID, in: context)
+            if stored.contains(where: { $0.endDate == nil && $0.startDate <= startDate }) {
+                throw CommitmentManagementError.commitmentAlreadyPaused
+            }
+            do {
+                let value = try PauseIntervalValue(startDate: startDate)
+                context.insert(CommitmentPauseIntervalRecord(
+                    id: value.id,
+                    commitmentID: commitmentID,
+                    startDateISO: startDate.iso8601,
+                    endDateISO: nil
+                ))
+                try reconcileInProgressAccountsInCurrentTransaction(
+                    for: record, pauses: stored + [value], in: context
+                )
+            } catch {
+                context.rollback()
+                throw error
+            }
+        }
+    }
+
+    /// Resumes a paused commitment: its open pause closes at `endDate` (exclusive), so the
+    /// commitment is active again on that date. Resuming no later than the pause started
+    /// drops the pause instead: it never took effect. Resuming a commitment with no open
+    /// pause throws without changing anything.
+    static func resumeCommitment(
+        id: UUID,
+        on endDate: CivilDate,
+        in context: ModelContext
+    ) throws {
+        try requireCleanContext(context)
+        let commitmentID = id
+        try context.transaction {
+            let descriptor = FetchDescriptor<CommitmentRecord>(predicate: #Predicate { $0.id == commitmentID })
+            guard let record = try context.fetch(descriptor).first else {
+                throw CommitmentManagementError.commitmentNotFound
+            }
+            guard record.kindRawValue == CommitmentKind.recurring.rawValue else {
+                throw CommitmentManagementError.notARecurringCommitment
+            }
+            let stored = try storedPauseValues(for: commitmentID, in: context)
+            guard stored.contains(where: { $0.endDate == nil }) else {
+                throw CommitmentManagementError.commitmentNotPaused
+            }
+            var remaining: [PauseIntervalValue] = []
+            for value in stored {
+                guard value.endDate == nil else {
+                    remaining.append(value)
+                    continue
+                }
+                if endDate > value.startDate {
+                    remaining.append(try PauseIntervalValue(
+                        id: value.id, startDate: value.startDate, endDate: endDate
+                    ))
+                }
+                // endDate <= start: the pause never took effect, so it is dropped.
+            }
+            do {
+                let pauseDescriptor = FetchDescriptor<CommitmentPauseIntervalRecord>(
+                    predicate: #Predicate { $0.commitmentID == commitmentID }
+                )
+                for storedRecord in try context.fetch(pauseDescriptor) where storedRecord.endDateISO == nil {
+                    if let start = try? CivilDate(iso8601: storedRecord.startDateISO), endDate > start {
+                        storedRecord.endDateISO = endDate.iso8601
+                    } else {
+                        context.delete(storedRecord)
+                    }
+                }
+                try reconcileInProgressAccountsInCurrentTransaction(
+                    for: record, pauses: remaining, in: context
+                )
+            } catch {
+                context.rollback()
+                throw error
             }
         }
     }

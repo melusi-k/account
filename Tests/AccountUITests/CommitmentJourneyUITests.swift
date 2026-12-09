@@ -14,17 +14,19 @@ final class CommitmentJourneyUITests: XCTestCase {
     /// Completes the first-launch setup when it is up; a no-op once any earlier
     /// journey has finished it. Mirrors the scroll handling in
     /// FirstLaunchJourneyUITests: the save action starts below the fold and its
-    /// cell only exists while rendered.
+    /// cell only exists while rendered. The bound carries headroom for the taller
+    /// post-AC-004 form (the backup offer section added a long explanation and two
+    /// buttons): the loop exits as soon as the button exists, so it costs nothing.
     @MainActor
     private func completeFirstLaunchSetupIfPresent(_ app: XCUIApplication) {
         guard app.staticTexts["Welcome"].waitForExistence(timeout: 5) else { return }
         let saveButton = app.buttons["Save and start"]
         var scrolls = 0
-        while !saveButton.exists && scrolls < 6 {
+        while !saveButton.exists && scrolls < 12 {
             app.swipeUp()
             scrolls += 1
         }
-        XCTAssertTrue(saveButton.waitForExistence(timeout: 15))
+        XCTAssertTrue(saveButton.waitForExistence(timeout: 15), "Save and start not reached after scrolling. \(app.debugDescription)")
         saveButton.tap()
         XCTAssertTrue(app.tabBars.buttons["Commitments"].waitForExistence(timeout: 15))
     }

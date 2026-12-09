@@ -43,7 +43,8 @@ enum AccountHistoryStore {
     static func complete(
         accountID: UUID,
         in context: ModelContext,
-        now: Date = .now
+        now: Date = .now,
+        conversion: CompletionConversion.Input? = nil
     ) throws -> CompletedAccountSnapshotRecord {
         let id = accountID
         let accounts = try context.fetch(FetchDescriptor<WorkingAccountRecord>(
@@ -93,6 +94,14 @@ enum AccountHistoryStore {
             }
         }
 
+        // Currency conversion is frozen at completion (Decisions 19-23, 98, AC-027 to AC-031).
+        // It is computed and encoded before the first mutation, like the diff above: nothing
+        // inside the transaction may throw on data. Without an input (no primary currency)
+        // no conversion fields are written.
+        let conversionPlan = try conversion.map {
+            try CompletionConversion.plan(entries: entries, input: $0, completedAt: now)
+        }
+
         // SwiftData transactions are context-wide. Refuse to commit unrelated pending
         // edits from another screen or operation; never save or roll them back implicitly.
         try requireCleanContext(context)
@@ -105,12 +114,14 @@ enum AccountHistoryStore {
                 versionNumber: account.versionNumber,
                 parentSnapshotID: account.parentSnapshotID,
                 completedAt: now,
-                sourceWorkingAccountID: account.id
+                sourceWorkingAccountID: account.id,
+                totalSummaryCanonicalJSON: conversionPlan?.summaryJSON
             )
             context.insert(snapshot)
 
             for entry in entries {
                 guard let answer = entry.answer else { continue }
+                let line = conversionPlan?.lines[entry.commitmentID]
                 context.insert(CompletedAccountEntrySnapshotRecord(
                     snapshotID: snapshotID,
                     originalCommitmentID: entry.commitmentID,
@@ -124,6 +135,9 @@ enum AccountHistoryStore {
                     currencyCode: entry.currencyCode,
                     answerRawValue: answer.rawValue,
                     note: entry.note,
+                    convertedAmountCanonical: line?.convertedCanonical,
+                    targetCurrencyCode: line?.targetCurrency,
+                    conversionEvidenceJSON: line?.evidenceJSON,
                     // Frozen: the ended state as it stood when this version completed.
                     sourceWasEndedAtCompletion: entry.isEnded
                 ))

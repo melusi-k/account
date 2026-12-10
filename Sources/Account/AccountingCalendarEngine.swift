@@ -68,6 +68,20 @@ enum AccountingCalendarEngine {
         return try AccountingPeriod(startDate: nextStart, endDate: end)
     }
 
+    /// Returns the period immediately before currentPeriod under the same anchor. The register uses
+    /// it to walk back through history: the day before a period's first day belongs to the period
+    /// before it by definition, so no separate month arithmetic is needed here.
+    static func previousPeriod(
+        before currentPeriod: AccountingPeriod,
+        accountingDay: Int
+    ) throws -> AccountingPeriod {
+        guard (1...31).contains(accountingDay) else {
+            throw AccountingCalendarError.invalidAccountingDay
+        }
+        let dayBefore = try addDays(currentPeriod.startDate, -1)
+        return try period(containing: dayBefore, accountingDay: accountingDay)
+    }
+
     private static func boundary(
         year: Int,
         month: Int,

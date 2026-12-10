@@ -429,17 +429,28 @@ enum AccountSchemaV4: VersionedSchema {
     }
 }
 
+/// Version 5 adds no record type: FIN-07 gives `TransactionRecord` the description a manual
+/// register needs, which is a field the lightweight migration adds with its default.
+enum AccountSchemaV5: VersionedSchema {
+    static let versionIdentifier = Schema.Version(5, 0, 0)
+
+    static var models: [any PersistentModel.Type] { AccountSchemaV4.models }
+}
+
 /// The schema every container opens, and the only name call sites use. A later Stage 6 record set
 /// moves this alias forward instead of renaming call sites again.
-typealias AccountCurrentSchema = AccountSchemaV4
+typealias AccountCurrentSchema = AccountSchemaV5
 
 enum AccountMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [AccountSchemaV1.self, AccountSchemaV2.self, AccountSchemaV3.self, AccountSchemaV4.self]
+        [
+            AccountSchemaV1.self, AccountSchemaV2.self, AccountSchemaV3.self,
+            AccountSchemaV4.self, AccountSchemaV5.self
+        ]
     }
 
     static var stages: [MigrationStage] {
-        [migrateV1toV2, migrateV2toV3, migrateV3toV4]
+        [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5]
     }
 
     /// Lightweight for the same reason as V1 to V2: V3 only adds record types.
@@ -452,6 +463,12 @@ enum AccountMigrationPlan: SchemaMigrationPlan {
     static let migrateV3toV4 = MigrationStage.lightweight(
         fromVersion: AccountSchemaV3.self,
         toVersion: AccountSchemaV4.self
+    )
+
+    /// Lightweight again: V5 only adds a field with a default.
+    static let migrateV4toV5 = MigrationStage.lightweight(
+        fromVersion: AccountSchemaV4.self,
+        toVersion: AccountSchemaV5.self
     )
 
     /// Lightweight because V2 only adds a record type. A store written at 1.0.0 opens at 2.0.0 with

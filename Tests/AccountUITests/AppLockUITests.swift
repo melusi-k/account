@@ -34,23 +34,6 @@ final class AppLockUITests: XCTestCase {
         return app
     }
 
-    /// Diagnostic only, for the App lock switch that refuses to turn on in CI. Everything the test
-    /// can see about the switch and the screen is printed to the log, because the xcresult is not
-    /// reachable from where this is read and a screenshot would not be either.
-    @MainActor
-    private func logAppLockState(_ app: XCUIApplication, _ toggle: XCUIElement, at point: String) {
-        let alerts = app.alerts.allElementsBoundByIndex.map(\.label)
-        print("""
-        APP LOCK DIAGNOSTIC [\(point)]
-          toggle.debugDescription: \(toggle.debugDescription)
-          toggle.exists: \(toggle.exists)  isEnabled: \(toggle.isEnabled)  isHittable: \(toggle.isHittable)
-          toggle.frame: \(toggle.frame)
-          toggle.value: \(String(describing: toggle.value))
-          window.frame: \(app.windows.firstMatch.frame)
-          alerts.count: \(app.alerts.count)  labels: \(alerts)
-        """)
-    }
-
     /// AC-046: with lock on and authentication failing, the app starts locked and shows
     /// the neutral lock screen, with no commitment content reachable.
     @MainActor
@@ -129,27 +112,32 @@ final class AppLockUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "0")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Lock after")).firstMatch.exists)
 
-        // The swipe loop stops the moment the row is hittable, which can be mid-deceleration, and a
-        // coordinate measured then is delivered to whatever is under that point by the time the
-        // touch lands. Wait for the row to stop moving before tapping it.
-        var lastFrame = toggle.frame
+        // The element above is the row, not the control: its centre sits over the label, so tapping
+        // it taps the label. The control that flips is the nested switch, and that is what is tapped.
+        let control = toggle.switches.firstMatch
+
+        // The swipe loop stops the moment the row is hittable, which can be mid-deceleration. Wait
+        // for the control being tapped to stop moving before tapping it.
+        var lastFrame = control.exists ? control.frame : toggle.frame
         var stillFrames = 0
         for _ in 0..<20 where stillFrames < 2 {
             Thread.sleep(forTimeInterval: 0.25)
-            let frame = toggle.frame
+            let frame = control.exists ? control.frame : toggle.frame
             stillFrames = frame == lastFrame ? stillFrames + 1 : 0
             lastFrame = frame
         }
 
-        // Tap the switch element itself, so the hit point is resolved against the element when the
-        // touch is delivered, and retry once if a slow runner swallowed the tap.
-        for attempt in 0..<2 where (toggle.value as? String) != "1" {
-            logAppLockState(app, toggle, at: "before tap \(attempt + 1)")
-            toggle.tap()
+        // Retry once if a slow runner swallowed the tap.
+        for _ in 0..<2 where (toggle.value as? String) != "1" {
+            if control.exists {
+                control.tap()
+            } else {
+                print("APP LOCK DIAGNOSTIC [no nested switch in the row: tapping the row element]")
+                toggle.tap()
+            }
             let turnedOn = NSPredicate(format: "value == %@", "1")
             let pending = XCTNSPredicateExpectation(predicate: turnedOn, object: toggle)
             _ = XCTWaiter().wait(for: [pending], timeout: 6)
-            logAppLockState(app, toggle, at: "after tap \(attempt + 1)")
         }
         // A failure here has two possible shapes and the assertion below cannot tell them apart, so
         // keep what is actually on screen: the switch's own state, any alert over it, and what sits
@@ -160,8 +148,13 @@ final class AppLockUITests: XCTestCase {
             failureState.lifetime = .keepAlways
             add(failureState)
         }
-        logAppLockState(app, toggle, at: "before the assertion")
-        print("APP LOCK DIAGNOSTIC [hierarchy before the assertion]\n\(app.debugDescription)")
+        print("""
+        APP LOCK DIAGNOSTIC [before the assertion]
+          row: \(toggle.debugDescription)
+          control.exists: \(control.exists)  control.frame: \(control.frame)  control.value: \(String(describing: control.value))
+          row.value: \(String(describing: toggle.value))  alerts.count: \(app.alerts.count)
+        \(app.debugDescription)
+        """)
         XCTAssertEqual(toggle.value as? String, "1")
         XCTAssertTrue(
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Lock after")).firstMatch

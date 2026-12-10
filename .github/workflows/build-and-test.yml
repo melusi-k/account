@@ -204,6 +204,27 @@ jobs:
             exit 1
           fi
 
+      - name: Refuse any store file outside the fixture path
+        run: |
+          # A real device store carries the user's financial records and must never enter the
+          # repository in any form. The only store allowed here is the synthetic one the v0.2.594
+          # checkout writes into Tests/Fixtures/v3-store.
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            RANGE="${{ github.event.pull_request.base.sha }}...${{ github.sha }}"
+          else
+            RANGE="HEAD^ HEAD"
+          fi
+          added="$(git diff --name-only --diff-filter=AM "$RANGE" || true)"
+          offending="$(printf '%s\n' "$added" \
+            | grep -E '(\.store$|\.store-wal$|\.store-shm$|account-store-[0-9]{8}-[0-9]{6}\.zip$)' \
+            | grep -v '^Tests/Fixtures/v3-store/' || true)"
+          if [ -n "$offending" ]; then
+            echo "A store file, a sidecar or a store export appeared outside Tests/Fixtures/v3-store:" >&2
+            printf '%s\n' "$offending" >&2
+            echo "A real device store must never be committed, attached, uploaded or quoted." >&2
+            exit 1
+          fi
+
   package-sideloadly-ipa:
     name: package-sideloadly-ipa
     needs:

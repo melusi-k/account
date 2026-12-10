@@ -230,9 +230,8 @@ struct TransactionsView: View {
     }
 
     private func categoryLabel(_ categoryID: UUID) -> String {
-        guard let name = try? FinancialCategoryManagement.label(for: categoryID, in: modelContext),
-              let name else { return "Unknown category" }
-        return name
+        let name = (try? FinancialCategoryManagement.label(for: categoryID, in: modelContext)) ?? nil
+        return name ?? "Unknown category"
     }
 }
 

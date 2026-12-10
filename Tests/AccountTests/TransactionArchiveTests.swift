@@ -549,7 +549,7 @@ struct TransactionArchiveTests {
         let source = try makeContext()
         let (defaults, clean) = try makeDefaults()
         defer { clean() }
-        let (expense, refund, _) = try seedRegister(source)
+        let (expense, refund, receipt) = try seedRegister(source)
         let payload = try exported(source, defaults: defaults)
 
         // A store restored from this file and then changed on its own: the file's own refunds are
@@ -558,7 +558,7 @@ struct TransactionArchiveTests {
         _ = try ArchiveImporter.replace(payload, into: target, defaults: defaults)
         let groceries = try category(target, "Groceries")
         try TransactionManagement.delete(id: refund.id, in: target)
-        _ = try TransactionManagement.create(
+        let replacement = try TransactionManagement.create(
             try draft(
                 kind: .refund,
                 amount: "500.00",
@@ -581,9 +581,13 @@ struct TransactionArchiveTests {
         #expect(throws: ArchiveError.integrity(expected)) {
             _ = try ArchiveImporter.merge(payload, into: target, defaults: defaults)
         }
-        // The refusal left the store as it was: the expense and the store's own refund, nothing from
-        // the file.
-        #expect(try target.fetch(FetchDescriptor<TransactionRecord>()).count == 2)
+        // The refusal left the store exactly as it was: the expense, the receipt the replace wrote,
+        // and the store's own refund. The file's refund is not among them, which is the part a count
+        // alone cannot say.
+        #expect(
+            Set(try target.fetch(FetchDescriptor<TransactionRecord>()).map(\.id))
+                == Set([expense.id, receipt.id, replacement.id])
+        )
         #expect(try TransactionManagement.refundsAgainst(id: expense.id, in: target).map(\.amountCanonical) == ["500"])
     }
 

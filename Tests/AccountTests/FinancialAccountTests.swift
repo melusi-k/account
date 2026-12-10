@@ -37,14 +37,17 @@ struct FinancialAccountTests {
         kind: FinancialAccountKind = .cash,
         currency: String = "ZAR",
         opening: String? = nil,
-        openingDate: String? = "2026-01-01"
+        openingDate: String? = nil
     ) throws -> FinancialAccountRecord {
+        // A date with no balance is a refusal, not a default: a date only means something as the
+        // date of a figure. So the date is passed only when a balance is, and the first of the
+        // month is what a test that does not care which date gets.
         try FinancialAccountManagement.create(
             name: name,
             kind: kind,
             currencyCode: currency,
             openingBalance: try opening.map { try amount($0, currency) },
-            openingBalanceDate: try openingDate.map { try date($0) },
+            openingBalanceDate: opening == nil ? nil : try date(openingDate ?? "2026-01-01"),
             in: context,
             now: t0
         )

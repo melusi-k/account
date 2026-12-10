@@ -26,7 +26,7 @@ enum ArchiveCodec {
     /// Format 2 adds the FIN-04 financial categories. Format 1 files stay readable; a file written
     /// by this version is rejected cleanly by an older app through the version check, not the
     /// checksum.
-    static let currentFormatVersion = 5
+    static let currentFormatVersion = 6
 
     private struct File: Codable {
         var format: String
@@ -112,6 +112,8 @@ enum ArchiveCodec {
         duplicates((payload.transactions ?? []).map(\.id), "transaction")
         duplicates((payload.budgets ?? []).map(\.id), "budget")
         duplicates((payload.budgetAllocations ?? []).map(\.id), "budget allocation")
+        duplicates((payload.financialAccounts ?? []).map(\.id), "financial account")
+        duplicates((payload.transactionAmendments ?? []).map(\.id), "transaction amendment")
 
         for item in payload.financialCategories ?? [] where FinancialCategoryKind(rawValue: item.kindRawValue) == nil {
             problems.append("financial category \(item.id) has an unknown kind")
@@ -132,12 +134,70 @@ enum ArchiveCodec {
             problems.append("transaction \(item.id) has an unknown kind")
         }
         let transactionIDs = Set((payload.transactions ?? []).map(\.id))
+        let accountIDs = Set((payload.financialAccounts ?? []).map(\.id))
         for item in payload.transactions ?? [] {
             if let event = item.linkedExpectedEventID, !expectedEventIDs.contains(event) {
                 problems.append("transaction \(item.id) points at a missing expected income event")
             }
             if let linked = item.linkedTransactionID, !transactionIDs.contains(linked) {
                 problems.append("transaction \(item.id) points at a missing transaction")
+            }
+            if let account = item.accountID, !accountIDs.contains(account) {
+                problems.append("transaction \(item.id) points at a missing financial account")
+            }
+            if item.kindRawValue == TransactionKind.transfer.rawValue {
+                if let raw = item.transferDirectionRawValue {
+                    if TransferDirection(rawValue: raw) == nil {
+                        problems.append("transaction \(item.id) has an unknown transfer direction")
+                    }
+                } else {
+                    problems.append("transfer \(item.id) has no direction")
+                }
+            } else if item.transferDirectionRawValue != nil {
+                problems.append("transaction \(item.id) has a transfer direction but is not a transfer")
+            }
+        }
+
+        // An amendment is the audit of a correction to a completed period: it must say what it did and
+        // why, and a correction to a movement that is still in the register must point at one.
+        for item in payload.transactionAmendments ?? [] {
+            if TransactionAmendmentKind(rawValue: item.kindRawValue) == nil {
+                problems.append("transaction amendment \(item.id) has an unknown kind")
+            }
+            if item.reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                problems.append("transaction amendment \(item.id) has no reason")
+            }
+            if item.kindRawValue != TransactionAmendmentKind.deleted.rawValue,
+               !transactionIDs.contains(item.transactionID) {
+                problems.append("transaction amendment \(item.id) points at a missing transaction")
+            }
+        }
+
+        // A transfer is exactly two records that point at each other, one debit and one credit, in
+        // two different accounts (FIN-02 sections 5.7 and 6.1). A file that carries half a pair is
+        // refused rather than restored into a register that cannot balance it.
+        var transactionsByID: [UUID: ArchiveTransaction] = [:]
+        for item in payload.transactions ?? [] where transactionsByID[item.id] == nil {
+            transactionsByID[item.id] = item
+        }
+        for item in payload.transactions ?? [] where item.kindRawValue == TransactionKind.transfer.rawValue {
+            guard let linked = item.linkedTransactionID else {
+                problems.append("transfer \(item.id) has no counterpart")
+                continue
+            }
+            guard let counterpart = transactionsByID[linked] else { continue }
+            if counterpart.kindRawValue != TransactionKind.transfer.rawValue {
+                problems.append("transfer \(item.id) points at a transaction that is not a transfer")
+                continue
+            }
+            if counterpart.linkedTransactionID != item.id {
+                problems.append("transfer \(item.id) and its counterpart do not point at each other")
+            }
+            if counterpart.transferDirectionRawValue == item.transferDirectionRawValue {
+                problems.append("transfer \(item.id) and its counterpart have the same direction")
+            }
+            if let account = item.accountID, let other = counterpart.accountID, account == other {
+                problems.append("transfer \(item.id) has both ends in one account")
             }
         }
 
@@ -260,7 +320,11 @@ enum ArchiveExporter {
             budgets: try context.fetch(FetchDescriptor<BudgetRecord>())
                 .map(ArchiveBudget.init).sorted { $0.id.uuidString < $1.id.uuidString },
             budgetAllocations: try context.fetch(FetchDescriptor<BudgetAllocationRecord>())
-                .map(ArchiveBudgetAllocation.init).sorted { $0.id.uuidString < $1.id.uuidString }
+                .map(ArchiveBudgetAllocation.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            financialAccounts: try context.fetch(FetchDescriptor<FinancialAccountRecord>())
+                .map(ArchiveFinancialAccount.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            transactionAmendments: try context.fetch(FetchDescriptor<TransactionAmendmentRecord>())
+                .map(ArchiveTransactionAmendment.init).sorted { $0.id.uuidString < $1.id.uuidString }
         )
     }
 }

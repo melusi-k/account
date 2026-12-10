@@ -112,7 +112,6 @@ extension ArchiveTransaction {
         record.linkedSavingsGoalID = linkedSavingsGoalID
         record.linkedTransactionID = linkedTransactionID
         record.conversionEvidenceJSON = conversionEvidenceJSON
-        record.transferDirectionRawValue = transferDirectionRawValue
         record.descriptionText = descriptionText ?? ""
         record.note = note
         record.createdAt = createdAt
@@ -160,30 +159,6 @@ extension ArchiveTransactionAmendment {
             afterJSON: afterJSON,
             changedFieldsJSON: changedFieldsJSON
         )
-        return record
-    }
-}
-
-extension ArchiveFinancialAccount {
-    func apply(to record: FinancialAccountRecord) {
-        record.name = name
-        record.kindRawValue = kindRawValue
-        record.currencyCode = currencyCode
-        record.openingBalanceCanonical = openingBalanceCanonical
-        record.openingBalanceDateISO = openingBalanceDateISO
-        record.isArchived = isArchived
-        record.createdAt = createdAt
-        record.updatedAt = updatedAt
-    }
-
-    func makeRecord() -> FinancialAccountRecord {
-        let record = FinancialAccountRecord(
-            id: id,
-            name: name,
-            kindRawValue: kindRawValue,
-            currencyCode: currencyCode
-        )
-        apply(to: record)
         return record
     }
 }

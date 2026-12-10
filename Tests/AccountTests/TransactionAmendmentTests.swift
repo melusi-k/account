@@ -200,7 +200,7 @@ struct TransactionAmendmentTests {
         }
         #expect(throws: TransactionError.completedPeriodRequiresAmendment) {
             try TransactionManagement.create(
-                try draft(amount: "50.00", categoryID: groceries.id, description: "Late receipt"),
+                try draft(amount: "50.00", description: "Late receipt", categoryID: groceries.id),
                 accountingDay: 1,
                 in: context
             )

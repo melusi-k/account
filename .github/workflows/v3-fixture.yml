@@ -6,7 +6,9 @@ name: v3 store fixture
 #
 # Triggered by a push to the branch below, because a workflow_dispatch trigger only runs when the
 # workflow is already on the default branch. The job skips itself when the fixture is already
-# committed, so later pushes to the branch cost nothing.
+# committed, so later pushes to the branch cost nothing. The fixture was regenerated once, from
+# scratch, after the first one turned out to be the app's own seeded store with no transaction rows in
+# it; the row count below is what stops that from being committed again.
 
 on:
   push:

@@ -7,6 +7,11 @@ import Testing
 /// `TransactionTests.movementsSurviveRelaunch`; this file covers the failure half: an interrupted write
 /// that never reached the store, a refusal that must leave nothing behind, and an existing store that
 /// has to open at the new schema version with its rows intact.
+///
+/// Every store here is opened through `withStore`, which holds its container in a local for the whole
+/// body and releases it on return. A container created as a temporary and asked for its main context
+/// is not kept alive by that context, and a context whose container has gone is a trap waiting to
+/// happen; a test that kills the host proves nothing about recovery.
 @MainActor
 struct TransactionRecoveryTests {
     private let t0 = Date(timeIntervalSinceReferenceDate: 800_000_000.25)
@@ -20,12 +25,25 @@ struct TransactionRecoveryTests {
         return directory
     }
 
-    private func container(at storeURL: URL) throws -> ModelContainer {
-        try ModelContainer(
+    /// Opens the store the way the app does, runs `body` with the container, and closes it again when
+    /// `body` returns. The container is a local of this function, so it outlives every context the body
+    /// takes from it, and it is gone before the next step opens the same store.
+    private func withStore<T>(at storeURL: URL, _ body: (ModelContainer) throws -> T) throws -> T {
+        let container = try ModelContainer(
             for: Schema(versionedSchema: AccountCurrentSchema.self),
             migrationPlan: AccountMigrationPlan.self,
             configurations: ModelConfiguration(url: storeURL)
         )
+        return try body(container)
+    }
+
+    /// Opens the store as a version 4 build wrote it: no migration plan, no version 5 records.
+    private func withVersionFourStore<T>(at storeURL: URL, _ body: (ModelContainer) throws -> T) throws -> T {
+        let container = try ModelContainer(
+            for: Schema(versionedSchema: AccountSchemaV4.self),
+            configurations: ModelConfiguration(url: storeURL)
+        )
+        return try body(container)
     }
 
     private func date(_ iso8601: String) throws -> CivilDate {
@@ -87,11 +105,11 @@ struct TransactionRecoveryTests {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let storeURL = directory.appendingPathComponent("account.store")
-        let groceriesID: UUID
-        let savedID: UUID
+        var savedID: UUID?
+        var groceriesID: UUID?
 
-        do {
-            let context = try container(at: storeURL).mainContext
+        try withStore(at: storeURL) { container in
+            let context = container.mainContext
             let groceries = try category(context, "Groceries")
             groceriesID = groceries.id
             let saved = try TransactionManagement.create(
@@ -103,11 +121,12 @@ struct TransactionRecoveryTests {
             savedID = saved.id
             try context.save()
 
-            // What an interruption before the save leaves: a second movement the user typed that
-            // never reached the store. Autosave is off here so the state under test is exactly the
-            // unsaved one, and the container goes away without writing it.
-            context.autosaveEnabled = false
-            context.insert(TransactionRecord(
+            // What an interruption before the save leaves: a second movement the user typed into a
+            // context that is never saved. Autosave is off on that context so the state under test is
+            // exactly the unsaved one, and the context is discarded when this step ends.
+            let interrupted = ModelContext(container)
+            interrupted.autosaveEnabled = false
+            interrupted.insert(TransactionRecord(
                 id: UUID(),
                 kindRawValue: TransactionKind.expense.rawValue,
                 amountCanonical: "250",
@@ -122,29 +141,33 @@ struct TransactionRecoveryTests {
             ))
         }
 
-        let reopened = try container(at: storeURL)
-        let context = reopened.mainContext
-        // Nothing of the interrupted write is in the store, and the movement that was saved is
-        // exactly as it was written.
-        #expect(try TransactionManagement.transactions(in: context).map(\.id) == [savedID])
-        let restored = try #require(try TransactionManagement.transaction(id: savedID, in: context))
-        #expect(restored.amountCanonical == "400")
-        #expect(restored.categoryID == groceriesID)
+        let expenseID = try #require(savedID)
+        let categoryID = try #require(groceriesID)
 
-        // And the register still records a real movement on that store.
-        let january = try AccountingCalendarEngine.period(containing: try date("2026-01-15"), accountingDay: 1)
-        let totals = try TransactionManagement.actuals(in: january, in: context)
-        #expect(totals.expenseCount == 1)
-        #expect(totals.expenses["ZAR"] == 400)
+        try withStore(at: storeURL) { container in
+            let context = container.mainContext
+            // Nothing of the interrupted write is in the store, and the movement that was saved is
+            // exactly as it was written.
+            #expect(try TransactionManagement.transactions(in: context).map(\.id) == [expenseID])
+            let restored = try #require(try TransactionManagement.transaction(id: expenseID, in: context))
+            #expect(restored.amountCanonical == "400")
+            #expect(restored.categoryID == categoryID)
 
-        _ = try TransactionManagement.create(
-            try draft(value: "250.00", iso8601: "2026-01-16", text: "Petrol", categoryID: groceriesID),
-            accountingDay: 1,
-            in: context,
-            now: t0
-        )
-        try context.save()
-        #expect(try TransactionManagement.transactions(in: january, in: context).count == 2)
+            // And the register still records a real movement on that store.
+            let january = try AccountingCalendarEngine.period(containing: try date("2026-01-15"), accountingDay: 1)
+            let totals = try TransactionManagement.actuals(in: january, in: context)
+            #expect(totals.expenseCount == 1)
+            #expect(totals.expenses["ZAR"] == 400)
+
+            _ = try TransactionManagement.create(
+                try draft(value: "250.00", iso8601: "2026-01-16", text: "Petrol", categoryID: categoryID),
+                accountingDay: 1,
+                in: context,
+                now: t0
+            )
+            try context.save()
+            #expect(try TransactionManagement.transactions(in: january, in: context).count == 2)
+        }
     }
 
     // MARK: A refused write
@@ -153,10 +176,10 @@ struct TransactionRecoveryTests {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let storeURL = directory.appendingPathComponent("account.store")
-        let expenseID: UUID
+        var expenseID: UUID?
 
-        do {
-            let context = try container(at: storeURL).mainContext
+        try withStore(at: storeURL) { container in
+            let context = container.mainContext
             let groceries = try category(context, "Groceries")
             let expense = try TransactionManagement.create(
                 try draft(categoryID: groceries.id),
@@ -175,17 +198,26 @@ struct TransactionRecoveryTests {
                     in: context
                 )
             }
-            #expect(throws: TransactionError.expenseHasRefunds) {
-                try TransactionManagement.delete(id: expense.id, in: context)
+            // A second refusal, this time on a movement that never had a category: the register
+            // says what is missing and writes nothing.
+            #expect(throws: TransactionError.categoryRequired(kind: .expense)) {
+                try TransactionManagement.create(
+                    try draft(value: "25.00", iso8601: "2026-01-18", text: "Tip", categoryID: nil),
+                    accountingDay: 1,
+                    in: context
+                )
             }
             try context.save()
         }
 
-        let context = try container(at: storeURL).mainContext
-        #expect(try TransactionManagement.transactions(in: context).map(\.id) == [expenseID])
-        let restored = try #require(try TransactionManagement.transaction(id: expenseID, in: context))
-        #expect(restored.amountCanonical == "400")
-        #expect(restored.kindRawValue == TransactionKind.expense.rawValue)
+        let savedID = try #require(expenseID)
+        try withStore(at: storeURL) { container in
+            let context = container.mainContext
+            #expect(try TransactionManagement.transactions(in: context).map(\.id) == [savedID])
+            let restored = try #require(try TransactionManagement.transaction(id: savedID, in: context))
+            #expect(restored.amountCanonical == "400")
+            #expect(restored.kindRawValue == TransactionKind.expense.rawValue)
+        }
     }
 
     // MARK: An existing store at the previous version
@@ -208,12 +240,7 @@ struct TransactionRecoveryTests {
         let transactionID = UUID()
         let writtenAt = Date(timeIntervalSinceReferenceDate: 799_000_000.5)
 
-        do {
-            // Written the way a version 4 build wrote it: no migration plan, no version 5 records.
-            let container = try ModelContainer(
-                for: Schema(versionedSchema: AccountSchemaV4.self),
-                configurations: ModelConfiguration(url: storeURL)
-            )
+        try withVersionFourStore(at: storeURL) { container in
             let context = container.mainContext
             context.insert(TransactionRecord(
                 id: transactionID,
@@ -237,35 +264,36 @@ struct TransactionRecoveryTests {
         #expect(!versionFourModels.contains(ObjectIdentifier(TransactionAmendmentRecord.self)))
         #expect(versionFiveModels.contains(ObjectIdentifier(TransactionAmendmentRecord.self)))
 
-        let container = try container(at: storeURL)
-        let context = container.mainContext
-        let restored = try #require(try TransactionManagement.transaction(id: transactionID, in: context))
-        #expect(restored.amountCanonical == "412.5")
-        #expect(restored.currencyCode == "ZAR")
-        #expect(restored.dateISO == "2026-01-10")
-        #expect(restored.periodStartISO == "2026-01-01")
-        #expect(restored.descriptionText == "Weekend shop")
-        #expect(restored.note == "card")
+        try withStore(at: storeURL) { container in
+            let context = container.mainContext
+            let restored = try #require(try TransactionManagement.transaction(id: transactionID, in: context))
+            #expect(restored.amountCanonical == "412.5")
+            #expect(restored.currencyCode == "ZAR")
+            #expect(restored.dateISO == "2026-01-10")
+            #expect(restored.periodStartISO == "2026-01-01")
+            #expect(restored.descriptionText == "Weekend shop")
+            #expect(restored.note == "card")
 
-        // The record version 5 adds is usable on the migrated store: the version 4 row's period is
-        // completed and a correction to it is written through the amendment path.
-        let january = try AccountingCalendarEngine.period(containing: try date("2026-01-15"), accountingDay: 1)
-        try completeAccount(for: january, in: context)
-        let groceries = try category(context, "Groceries")
-        let written = try TransactionAmendmentManagement.record(
-            try draft(kind: .expense, value: "88.00", iso8601: "2026-01-12", text: "Pharmacy", categoryID: groceries.id),
-            reason: "Paid by card, not cash",
-            accountingDay: 1,
-            in: context,
-            now: t0
-        )
-        #expect(written.amendment.kind == .created)
-        #expect(written.amendment.periodStartISO == "2026-01-01")
-        #expect(written.amendment.reason == "Paid by card, not cash")
-        try context.save()
+            // The record version 5 adds is usable on the migrated store: the version 4 row's period
+            // is completed and a correction to it is written through the amendment path.
+            let january = try AccountingCalendarEngine.period(containing: try date("2026-01-15"), accountingDay: 1)
+            try completeAccount(for: january, in: context)
+            let groceries = try category(context, "Groceries")
+            let written = try TransactionAmendmentManagement.record(
+                try draft(kind: .expense, value: "88.00", iso8601: "2026-01-12", text: "Pharmacy", categoryID: groceries.id),
+                reason: "Paid by card, not cash",
+                accountingDay: 1,
+                in: context,
+                now: t0
+            )
+            #expect(written.amendment.kind == .created)
+            #expect(written.amendment.periodStartISO == "2026-01-01")
+            #expect(written.amendment.reason == "Paid by card, not cash")
+            try context.save()
 
-        // And the register read from the migrated store still sees both the version 4 row and the
-        // movement the amendment added.
-        #expect(try TransactionManagement.transactions(in: january, in: context).count == 2)
+            // And the register read from the migrated store still sees both the version 4 row and the
+            // movement the amendment added.
+            #expect(try TransactionManagement.transactions(in: january, in: context).count == 2)
+        }
     }
 }

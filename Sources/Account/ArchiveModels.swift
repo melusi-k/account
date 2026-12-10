@@ -113,6 +113,8 @@ struct ArchiveTransaction: Codable, Hashable, Sendable {
     var linkedSavingsGoalID: UUID?
     var linkedTransactionID: UUID?
     var conversionEvidenceJSON: String?
+    /// Added in format 5 (FIN-07). Absent in an older archive, which stays readable.
+    var descriptionText: String?
     var note: String?
     var createdAt: Date
     var updatedAt: Date
@@ -132,6 +134,7 @@ struct ArchiveTransaction: Codable, Hashable, Sendable {
         linkedSavingsGoalID = record.linkedSavingsGoalID
         linkedTransactionID = record.linkedTransactionID
         conversionEvidenceJSON = record.conversionEvidenceJSON
+        descriptionText = record.descriptionText.isEmpty ? nil : record.descriptionText
         note = record.note
         createdAt = record.createdAt
         updatedAt = record.updatedAt

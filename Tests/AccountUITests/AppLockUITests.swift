@@ -112,13 +112,34 @@ final class AppLockUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "0")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Lock after")).firstMatch.exists)
 
-        // Tap the switch itself (right edge of the row), and retry once if a slow runner
-        // swallowed the tap.
+        // The swipe loop stops the moment the row is hittable, which can be mid-deceleration, and a
+        // coordinate measured then is delivered to whatever is under that point by the time the
+        // touch lands. Wait for the row to stop moving before tapping it.
+        var lastFrame = toggle.frame
+        var stillFrames = 0
+        for _ in 0..<20 where stillFrames < 2 {
+            Thread.sleep(forTimeInterval: 0.25)
+            let frame = toggle.frame
+            stillFrames = frame == lastFrame ? stillFrames + 1 : 0
+            lastFrame = frame
+        }
+
+        // Tap the switch element itself, so the hit point is resolved against the element when the
+        // touch is delivered, and retry once if a slow runner swallowed the tap.
         for _ in 0..<2 where (toggle.value as? String) != "1" {
-            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+            toggle.tap()
             let turnedOn = NSPredicate(format: "value == %@", "1")
             let pending = XCTNSPredicateExpectation(predicate: turnedOn, object: toggle)
             _ = XCTWaiter().wait(for: [pending], timeout: 6)
+        }
+        // A failure here has two possible shapes and the assertion below cannot tell them apart, so
+        // keep what is actually on screen: the switch's own state, any alert over it, and what sits
+        // under the row. The attachment is kept only when the switch did not reach "1".
+        if (toggle.value as? String) != "1" {
+            let failureState = XCTAttachment(screenshot: app.screenshot())
+            failureState.name = "App lock switch did not turn on: screen state at failure"
+            failureState.lifetime = .keepAlways
+            add(failureState)
         }
         XCTAssertEqual(toggle.value as? String, "1")
         XCTAssertTrue(

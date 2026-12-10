@@ -119,7 +119,9 @@ extension ContentView {
                 ExpectedIncomeEventRecord.self,
                 TransactionRecord.self,
                 BudgetRecord.self,
-                BudgetAllocationRecord.self
+                BudgetAllocationRecord.self,
+                FinancialAccountRecord.self,
+                TransactionAmendmentRecord.self
             ],
             inMemory: true
         )

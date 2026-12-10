@@ -27,6 +27,39 @@ struct TransactionDraft: Equatable {
     var linkedCommitmentID: UUID?
     /// Refund only: the expense being offset.
     var refundedTransactionID: UUID?
+    /// The account the money moved in or out of (FIN-19). Optional: a movement can be recorded
+    /// before the user sets any accounts up.
+    var accountID: UUID?
+}
+
+/// What a transfer collects. A transfer is a pair of records, so it is never built from a single
+/// draft: the two ends are stated here and written together (FIN-02 section 6.1).
+struct TransferDraft: Equatable {
+    var fromAccountID: UUID?
+    var toAccountID: UUID?
+    /// What leaves the source account, in that account's currency.
+    var amount: DecimalAmount?
+    /// What arrives in the destination account, in that account's currency. Required when the two
+    /// accounts hold different currencies, and it must equal the amount when they do not.
+    var receivedAmount: DecimalAmount?
+    var date: CivilDate?
+    var descriptionText: String = ""
+    var note: String = ""
+}
+
+/// What a multi-currency transfer recorded, kept on both sides. The user states both ends, so the
+/// rate here is the one those two amounts imply: no provider rate is invented for a movement the
+/// user typed (FIN-02 section 5.7).
+struct TransferConversionEvidence: Codable, Equatable, Sendable {
+    var fromCurrency: String
+    var fromAmountCanonical: String
+    var toCurrency: String
+    var toAmountCanonical: String
+    /// The multiplier that turns the source amount into the received amount, as a canonical string.
+    var impliedRate: String
+    /// "userEntered": the two amounts are what the user recorded, not a fetched quote.
+    var origin: String
+    var recordedAt: Date
 }
 
 // MARK: - Actuals
@@ -68,10 +101,21 @@ enum TransactionError: Error, Equatable {
     case refundNeedsTheExpenseItOffsets
     case refundTargetMustBeAnExpense
     case refundMustMatchTheExpense
+    case refundExceedsTheExpense(remainingCanonical: String, currencyCode: String)
     case expenseHasRefunds
+    case expenseIsFixedByItsRefunds
     case linkedExpectationNotFound
     case linkedCommitmentNotFound
-    case transfersNeedFinancialAccounts
+    // FIN-19: accounts and transfers.
+    case accountNotFound
+    case accountArchived
+    case accountCurrencyMismatch
+    case transferMustBeRecordedAsAPair
+    case transferSideCannotBeEdited
+    case transferNeedsTwoAccounts
+    case transferAccountsMustDiffer
+    case transferNeedsTheReceivedAmount
+    case transferAmountsMustMatch
     case completedPeriodRequiresAmendment
     case possibleDuplicate(existingIDs: [UUID])
     case invalidAccountingDay
@@ -143,6 +187,7 @@ enum TransactionManagement {
         in period: AccountingPeriod,
         kind: TransactionKind? = nil,
         categoryID: UUID? = nil,
+        accountID: UUID? = nil,
         searchText: String = "",
         in context: ModelContext
     ) throws -> [TransactionRecord] {
@@ -151,6 +196,7 @@ enum TransactionManagement {
         return rows.filter { row in
             if let kind, row.kindRawValue != kind.rawValue { return false }
             if let categoryID, row.categoryID != categoryID { return false }
+            if let accountID, row.accountID != accountID { return false }
             guard !needle.isEmpty else { return true }
             if row.descriptionText.lowercased().contains(needle) { return true }
             return (row.note ?? "").lowercased().contains(needle)
@@ -204,6 +250,7 @@ enum TransactionManagement {
             dateISO: validated.date.iso8601,
             periodStartISO: validated.period.startDate.iso8601,
             periodEndISO: validated.period.endDate.iso8601,
+            accountID: validated.accountID,
             categoryID: validated.categoryID,
             linkedExpectedEventID: validated.linkedExpectedEventID,
             linkedCommitmentID: validated.linkedCommitmentID,
@@ -236,7 +283,28 @@ enum TransactionManagement {
         guard try !IncomeManagement.isCompleted(currentPeriod, in: context) else {
             throw TransactionError.completedPeriodRequiresAmendment
         }
-        let validated = try validate(draft, accountingDay: accountingDay, in: context)
+        // A transfer is one fact with two ends: editing one end would leave the pair disagreeing, so
+        // the pair is removed and recorded again instead (FIN-02 section 6.1).
+        guard record.kindRawValue != TransactionKind.transfer.rawValue else {
+            throw TransactionError.transferSideCannotBeEdited
+        }
+        // An expense that refunds point at is fixed in the three fields those refunds must match:
+        // changing its amount, currency or category would leave the pair disagreeing about what was
+        // spent. Its words and its date stay editable, and the refunds can be removed to free it.
+        if !(try refundsAgainst(id: id, in: context)).isEmpty {
+            let sameAmount = draft.amount?.canonicalValue == record.amountCanonical
+                && draft.amount?.currencyCode == record.currencyCode
+            let sameCategory = draft.categoryID == record.categoryID
+            guard sameAmount, sameCategory else {
+                throw TransactionError.expenseIsFixedByItsRefunds
+            }
+        }
+        let validated = try validate(
+            draft,
+            accountingDay: accountingDay,
+            excludingRefundID: record.kindRawValue == TransactionKind.refund.rawValue ? id : nil,
+            in: context
+        )
 
         if !confirmDuplicate {
             let duplicates = try possibleDuplicates(for: draft, in: context)
@@ -246,20 +314,27 @@ enum TransactionManagement {
         }
 
         try context.transaction {
-            record.kindRawValue = validated.kind.rawValue
-            record.amountCanonical = validated.amount.canonicalValue
-            record.currencyCode = validated.amount.currencyCode
-            record.dateISO = validated.date.iso8601
-            record.periodStartISO = validated.period.startDate.iso8601
-            record.periodEndISO = validated.period.endDate.iso8601
-            record.categoryID = validated.categoryID
-            record.linkedExpectedEventID = validated.linkedExpectedEventID
-            record.linkedCommitmentID = validated.linkedCommitmentID
-            record.linkedTransactionID = validated.refundedTransactionID
-            record.descriptionText = validated.descriptionText
-            record.note = validated.note
-            record.updatedAt = now
+            apply(validated, to: record, now: now)
         }
+    }
+
+    /// Writes a validated draft onto a record. Shared by the open-period edit and by the amendment
+    /// path, so a closed-period correction and an open-period edit can never drift apart.
+    static func apply(_ validated: ValidatedTransaction, to record: TransactionRecord, now: Date) {
+        record.kindRawValue = validated.kind.rawValue
+        record.amountCanonical = validated.amount.canonicalValue
+        record.currencyCode = validated.amount.currencyCode
+        record.dateISO = validated.date.iso8601
+        record.periodStartISO = validated.period.startDate.iso8601
+        record.periodEndISO = validated.period.endDate.iso8601
+        record.categoryID = validated.categoryID
+        record.accountID = validated.accountID
+        record.linkedExpectedEventID = validated.linkedExpectedEventID
+        record.linkedCommitmentID = validated.linkedCommitmentID
+        record.linkedTransactionID = validated.refundedTransactionID
+        record.descriptionText = validated.descriptionText
+        record.note = validated.note
+        record.updatedAt = now
     }
 
     static func delete(id: UUID, in context: ModelContext) throws {
@@ -270,6 +345,23 @@ enum TransactionManagement {
         guard try !IncomeManagement.isCompleted(period, in: context) else {
             throw TransactionError.completedPeriodRequiresAmendment
         }
+        // A transfer is one fact with two ends: removing one end removes the pair, and only while
+        // both periods are open (FIN-02 section 6.1).
+        if record.kindRawValue == TransactionKind.transfer.rawValue {
+            let counterpart = try transferCounterpart(of: record, in: context)
+            if let counterpart {
+                guard let otherPeriod = counterpart.period else { throw TransactionError.transactionNotFound }
+                guard try !IncomeManagement.isCompleted(otherPeriod, in: context) else {
+                    throw TransactionError.completedPeriodRequiresAmendment
+                }
+            }
+            try context.transaction {
+                if let counterpart { context.delete(counterpart) }
+                context.delete(record)
+            }
+            return
+        }
+
         // A refund points at the expense it offsets, so the expense cannot leave while the refund is
         // there: the pair is one fact and is removed from the refund end first.
         let refundsAgainstIt = try context.fetch(FetchDescriptor<TransactionRecord>()).filter {
@@ -323,38 +415,225 @@ enum TransactionManagement {
         try actuals(in: period, in: context).byCategory[categoryID] ?? [:]
     }
 
-    // MARK: Validation
+    // MARK: Refunds
 
-    private struct ValidatedTransaction {
-        let kind: TransactionKind
-        let amount: DecimalAmount
-        let date: CivilDate
-        let period: AccountingPeriod
-        let descriptionText: String
-        let categoryID: UUID?
-        let note: String?
-        let linkedExpectedEventID: UUID?
-        let linkedCommitmentID: UUID?
-        let refundedTransactionID: UUID?
+    /// How much of an expense has already been refunded, leaving out the refund being edited.
+    static func refundedTotal(
+        of expenseID: UUID,
+        excluding refundID: UUID? = nil,
+        in context: ModelContext
+    ) throws -> Decimal {
+        try refundsAgainst(id: expenseID, in: context)
+            .filter { $0.id != refundID }
+            .reduce(Decimal(0)) { total, row in
+                total + (row.amount?.decimalValue ?? 0)
+            }
     }
 
-    private static func validate(
-        _ draft: TransactionDraft,
-        accountingDay: Int,
-        in context: ModelContext
-    ) throws -> ValidatedTransaction {
-        let kind = draft.kind
-        // Transfers are a pair of records, one debit and one credit, and a pair needs the financial
-        // accounts that arrive with FIN-19. Until then a transfer cannot be recorded correctly, so it
-        // is refused with the reason rather than stored as a one-sided movement.
-        guard kind != .transfer else { throw TransactionError.transfersNeedFinancialAccounts }
+    /// The refunds that point at a movement, which is what makes it an expense with history.
+    static func refundsAgainst(id: UUID, in context: ModelContext) throws -> [TransactionRecord] {
+        let target = id
+        return try context.fetch(FetchDescriptor<TransactionRecord>(
+            predicate: #Predicate { $0.linkedTransactionID == target }
+        )).filter { $0.kindRawValue == TransactionKind.refund.rawValue }
+    }
 
+    // MARK: Transfers
+
+    /// The other end of a transfer, when its link resolves.
+    static func transferCounterpart(
+        of record: TransactionRecord,
+        in context: ModelContext
+    ) throws -> TransactionRecord? {
+        guard let linked = record.linkedTransactionID else { return nil }
+        return try transaction(id: linked, in: context)
+    }
+
+    /// Writes both ends of a transfer in one store transaction, so a half-written transfer cannot
+    /// exist. Each side keeps its own currency and amount, and a multi-currency pair carries the
+    /// evidence the two stated amounts imply (FIN-02 sections 5.7, 6.1 and 7).
+    @discardableResult
+    static func recordTransfer(
+        _ draft: TransferDraft,
+        accountingDay: Int,
+        in context: ModelContext,
+        now: Date = .now
+    ) throws -> (debit: TransactionRecord, credit: TransactionRecord) {
         let descriptionText = try TransactionRules.validatedDescription(draft.descriptionText)
         let amount = try TransactionRules.validatedAmount(draft.amount)
         guard let date = draft.date else { throw TransactionError.dateRequired }
         let period = try TransactionRules.period(containing: date, accountingDay: accountingDay)
         guard try !IncomeManagement.isCompleted(period, in: context) else {
             throw TransactionError.completedPeriodRequiresAmendment
+        }
+        guard let fromID = draft.fromAccountID, let toID = draft.toAccountID else {
+            throw TransactionError.transferNeedsTwoAccounts
+        }
+        guard fromID != toID else { throw TransactionError.transferAccountsMustDiffer }
+        guard let from = try FinancialAccountManagement.account(id: fromID, in: context) else {
+            throw TransactionError.accountNotFound
+        }
+        guard let to = try FinancialAccountManagement.account(id: toID, in: context) else {
+            throw TransactionError.accountNotFound
+        }
+        guard !from.isArchived, !to.isArchived else { throw TransactionError.accountArchived }
+        guard from.currencyCode == amount.currencyCode else { throw TransactionError.accountCurrencyMismatch }
+
+        let received: DecimalAmount
+        if let stated = draft.receivedAmount {
+            received = stated
+        } else {
+            guard to.currencyCode == from.currencyCode else {
+                throw TransactionError.transferNeedsTheReceivedAmount
+            }
+            received = amount
+        }
+        guard received.currencyCode == to.currencyCode else { throw TransactionError.accountCurrencyMismatch }
+        guard received.decimalValue > 0 else { throw TransactionError.amountNotPositive }
+        if from.currencyCode == to.currencyCode, received.decimalValue != amount.decimalValue {
+            throw TransactionError.transferAmountsMustMatch
+        }
+
+        let evidenceJSON: String?
+        if from.currencyCode == to.currencyCode {
+            evidenceJSON = nil
+        } else {
+            evidenceJSON = try encodeEvidence(TransferConversionEvidence(
+                fromCurrency: from.currencyCode,
+                fromAmountCanonical: amount.canonicalValue,
+                toCurrency: to.currencyCode,
+                toAmountCanonical: received.canonicalValue,
+                impliedRate: impliedRate(from: amount.decimalValue, to: received.decimalValue),
+                origin: "userEntered",
+                recordedAt: now
+            ))
+        }
+
+        let trimmedNote = draft.note.trimmingCharacters(in: .whitespacesAndNewlines)
+        let note = trimmedNote.isEmpty ? nil : trimmedNote
+        let debitID = UUID()
+        let creditID = UUID()
+
+        let debit = TransactionRecord(
+            id: debitID,
+            kindRawValue: TransactionKind.transfer.rawValue,
+            amountCanonical: amount.canonicalValue,
+            currencyCode: amount.currencyCode,
+            dateISO: date.iso8601,
+            periodStartISO: period.startDate.iso8601,
+            periodEndISO: period.endDate.iso8601,
+            accountID: from.id,
+            linkedTransactionID: creditID,
+            conversionEvidenceJSON: evidenceJSON,
+            transferDirectionRawValue: TransferDirection.debit.rawValue,
+            descriptionText: descriptionText,
+            note: note,
+            createdAt: now,
+            updatedAt: now
+        )
+        let credit = TransactionRecord(
+            id: creditID,
+            kindRawValue: TransactionKind.transfer.rawValue,
+            amountCanonical: received.canonicalValue,
+            currencyCode: received.currencyCode,
+            dateISO: date.iso8601,
+            periodStartISO: period.startDate.iso8601,
+            periodEndISO: period.endDate.iso8601,
+            accountID: to.id,
+            linkedTransactionID: debitID,
+            conversionEvidenceJSON: evidenceJSON,
+            transferDirectionRawValue: TransferDirection.credit.rawValue,
+            descriptionText: descriptionText,
+            note: note,
+            createdAt: now,
+            updatedAt: now
+        )
+        try context.transaction {
+            context.insert(debit)
+            context.insert(credit)
+        }
+        return (debit, credit)
+    }
+
+    /// The evidence a pair of stated amounts implies. No provider rate is invented for a movement
+    /// the user recorded by hand.
+    static func transferEvidence(of record: TransactionRecord) -> TransferConversionEvidence? {
+        guard let json = record.conversionEvidenceJSON, let data = json.data(using: .utf8) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(TransferConversionEvidence.self, from: data)
+    }
+
+    private static func impliedRate(from source: Decimal, to received: Decimal) -> String {
+        guard source != 0 else { return "0" }
+        let rate = received / source
+        return (rate as NSDecimalNumber).stringValue
+    }
+
+    private static func encodeEvidence(_ evidence: TransferConversionEvidence) throws -> String {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.sortedKeys]
+        return String(decoding: try encoder.encode(evidence), as: UTF8.self)
+    }
+
+    // MARK: Validation
+
+    /// An account, when one is named, must exist, must not be archived, and must hold the
+    /// movement's own currency: one currency per account is what makes its balance a sum.
+    private static func validatedAccount(
+        _ accountID: UUID?,
+        currencyCode: String,
+        in context: ModelContext
+    ) throws -> FinancialAccountRecord? {
+        guard let accountID else { return nil }
+        guard let account = try FinancialAccountManagement.account(id: accountID, in: context) else {
+            throw TransactionError.accountNotFound
+        }
+        guard !account.isArchived else { throw TransactionError.accountArchived }
+        guard account.currencyCode == currencyCode else { throw TransactionError.accountCurrencyMismatch }
+        return account
+    }
+
+    /// A draft that passed every rule. Internal so the amendment path can validate with exactly the
+    /// same rules as an open-period write and then apply the result with `apply`.
+    struct ValidatedTransaction {
+        let kind: TransactionKind
+        let amount: DecimalAmount
+        let date: CivilDate
+        let period: AccountingPeriod
+        let descriptionText: String
+        let categoryID: UUID?
+        let accountID: UUID?
+        let note: String?
+        let linkedExpectedEventID: UUID?
+        let linkedCommitmentID: UUID?
+        let refundedTransactionID: UUID?
+    }
+
+    static func validate(
+        _ draft: TransactionDraft,
+        accountingDay: Int,
+        excludingRefundID: UUID? = nil,
+        allowsCompletedPeriod: Bool = false,
+        in context: ModelContext
+    ) throws -> ValidatedTransaction {
+        let kind = draft.kind
+        // FIN-19 records transfers as a pair of linked records, so one draft can never be a transfer:
+        // a single side would be a movement with no counterpart. `recordTransfer` writes both ends in
+        // one store transaction.
+        guard kind != .transfer else { throw TransactionError.transferMustBeRecordedAsAPair }
+
+        let descriptionText = try TransactionRules.validatedDescription(draft.descriptionText)
+        let amount = try TransactionRules.validatedAmount(draft.amount)
+        guard let date = draft.date else { throw TransactionError.dateRequired }
+        let period = try TransactionRules.period(containing: date, accountingDay: accountingDay)
+        // The amendment path owns completed periods, so it validates with this check lifted and its
+        // own precondition in front of it (TransactionAmendmentManagement).
+        if !allowsCompletedPeriod {
+            guard try !IncomeManagement.isCompleted(period, in: context) else {
+                throw TransactionError.completedPeriodRequiresAmendment
+            }
         }
         try TransactionRules.validateCategory(draft.categoryID, kind: kind)
 
@@ -365,6 +644,11 @@ enum TransactionManagement {
             // The category must exist, must not be archived, and must permit an expense or refund.
             try FinancialCategoryRules.validate(category, for: .expenseTransaction)
         }
+
+        // An account, when one is named, must exist, must not be archived, and must hold the
+        // movement's own currency: one currency per account is what makes its balance a sum
+        // (FIN-02 section 5.6).
+        let account = try validatedAccount(draft.accountID, currencyCode: amount.currencyCode, in: context)
 
         switch kind {
         case .income:
@@ -412,6 +696,17 @@ enum TransactionManagement {
             guard original.currencyCode == amount.currencyCode else {
                 throw TransactionError.refundMustMatchTheExpense
             }
+            // Refunds may not add up to more than the expense they offset: the pair is one fact, and
+            // refunding past it would report money the user never spent (FIN-02 section 5.7).
+            let originalAmount = original.amount?.decimalValue ?? 0
+            let alreadyRefunded = try refundedTotal(of: original.id, excluding: excludingRefundID, in: context)
+            let remaining = originalAmount - alreadyRefunded
+            guard amount.decimalValue <= remaining else {
+                throw TransactionError.refundExceedsTheExpense(
+                    remainingCanonical: (remaining as NSDecimalNumber).stringValue,
+                    currencyCode: original.currencyCode
+                )
+            }
         case .transfer:
             break
         }
@@ -424,6 +719,7 @@ enum TransactionManagement {
             period: period,
             descriptionText: descriptionText,
             categoryID: draft.categoryID,
+            accountID: account?.id,
             note: trimmedNote.isEmpty ? nil : trimmedNote,
             linkedExpectedEventID: kind == .income ? draft.linkedExpectedEventID : nil,
             linkedCommitmentID: kind == .expense ? draft.linkedCommitmentID : nil,

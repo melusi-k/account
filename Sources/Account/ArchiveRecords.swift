@@ -132,6 +132,53 @@ extension ArchiveTransaction {
     }
 }
 
+extension ArchiveBudget {
+    func apply(to record: BudgetRecord) {
+        record.periodStartISO = periodStartISO
+        record.periodEndISO = periodEndISO
+        record.statusRawValue = statusRawValue
+        record.completedAt = completedAt
+        record.completedSnapshotID = completedSnapshotID
+        record.createdAt = createdAt
+        record.updatedAt = updatedAt
+    }
+
+    func makeRecord() -> BudgetRecord {
+        let record = BudgetRecord(
+            id: id,
+            periodStartISO: periodStartISO,
+            periodEndISO: periodEndISO,
+            statusRawValue: statusRawValue
+        )
+        apply(to: record)
+        return record
+    }
+}
+
+extension ArchiveBudgetAllocation {
+    func apply(to record: BudgetAllocationRecord) {
+        record.budgetID = budgetID
+        record.categoryID = categoryID
+        record.amountCanonical = amountCanonical
+        record.currencyCode = currencyCode
+        record.note = note
+        record.createdAt = createdAt
+        record.updatedAt = updatedAt
+    }
+
+    func makeRecord() -> BudgetAllocationRecord {
+        let record = BudgetAllocationRecord(
+            id: id,
+            budgetID: budgetID,
+            categoryID: categoryID,
+            amountCanonical: amountCanonical,
+            currencyCode: currencyCode
+        )
+        apply(to: record)
+        return record
+    }
+}
+
 extension ArchiveCommitment {
     func apply(to record: CommitmentRecord) {
         record.name = name

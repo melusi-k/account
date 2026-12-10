@@ -117,7 +117,9 @@ extension ContentView {
                 FinancialCategoryRecord.self,
                 IncomeSourceRecord.self,
                 ExpectedIncomeEventRecord.self,
-                TransactionRecord.self
+                TransactionRecord.self,
+                BudgetRecord.self,
+                BudgetAllocationRecord.self
             ],
             inMemory: true
         )

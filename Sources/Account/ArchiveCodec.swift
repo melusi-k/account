@@ -26,7 +26,7 @@ enum ArchiveCodec {
     /// Format 2 adds the FIN-04 financial categories. Format 1 files stay readable; a file written
     /// by this version is rejected cleanly by an older app through the version check, not the
     /// checksum.
-    static let currentFormatVersion = 3
+    static let currentFormatVersion = 4
 
     private struct File: Codable {
         var format: String
@@ -110,6 +110,8 @@ enum ArchiveCodec {
         duplicates((payload.incomeSources ?? []).map(\.id), "income source")
         duplicates((payload.expectedIncomeEvents ?? []).map(\.id), "expected income event")
         duplicates((payload.transactions ?? []).map(\.id), "transaction")
+        duplicates((payload.budgets ?? []).map(\.id), "budget")
+        duplicates((payload.budgetAllocations ?? []).map(\.id), "budget allocation")
 
         for item in payload.financialCategories ?? [] where FinancialCategoryKind(rawValue: item.kindRawValue) == nil {
             problems.append("financial category \(item.id) has an unknown kind")
@@ -132,6 +134,33 @@ enum ArchiveCodec {
         for item in payload.transactions ?? [] {
             if let event = item.linkedExpectedEventID, !expectedEventIDs.contains(event) {
                 problems.append("transaction \(item.id) points at a missing expected income event")
+            }
+        }
+
+        let budgetIDs = Set((payload.budgets ?? []).map(\.id))
+        let budgetPeriodPairs = (payload.budgets ?? []).map { "\($0.periodStartISO)|\($0.periodEndISO)" }
+        let budgetSnapshotIDs = Set(payload.completedSnapshots.map(\.id))
+        let allocationCategoryIDs = Set(payload.categories.map(\.id))
+        let allocationFinancialCategoryIDs = Set((payload.financialCategories ?? []).map(\.id))
+
+        if Set(budgetPeriodPairs).count != budgetPeriodPairs.count {
+            problems.append("two budgets share one accounting period")
+        }
+        for item in payload.budgets ?? [] where BudgetStatus(rawValue: item.statusRawValue) == nil {
+            problems.append("budget \(item.id) has an unknown status")
+        }
+        for item in payload.budgets ?? [] {
+            if let snapshot = item.completedSnapshotID, !budgetSnapshotIDs.contains(snapshot) {
+                problems.append("budget \(item.id) points at a missing completed snapshot")
+            }
+        }
+        for item in payload.budgetAllocations ?? [] {
+            if !budgetIDs.contains(item.budgetID) {
+                problems.append("budget allocation \(item.id) points at a missing budget")
+            }
+            if !allocationCategoryIDs.contains(item.categoryID)
+                && !allocationFinancialCategoryIDs.contains(item.categoryID) {
+                problems.append("budget allocation \(item.id) points at a missing category")
             }
         }
 
@@ -223,7 +252,11 @@ enum ArchiveExporter {
             expectedIncomeEvents: try context.fetch(FetchDescriptor<ExpectedIncomeEventRecord>())
                 .map(ArchiveExpectedIncomeEvent.init).sorted { $0.id.uuidString < $1.id.uuidString },
             transactions: try context.fetch(FetchDescriptor<TransactionRecord>())
-                .map(ArchiveTransaction.init).sorted { $0.id.uuidString < $1.id.uuidString }
+                .map(ArchiveTransaction.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            budgets: try context.fetch(FetchDescriptor<BudgetRecord>())
+                .map(ArchiveBudget.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            budgetAllocations: try context.fetch(FetchDescriptor<BudgetAllocationRecord>())
+                .map(ArchiveBudgetAllocation.init).sorted { $0.id.uuidString < $1.id.uuidString }
         )
     }
 }

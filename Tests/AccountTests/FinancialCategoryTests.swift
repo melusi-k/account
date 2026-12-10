@@ -387,11 +387,11 @@ struct FinancialCategoryTests {
     // MARK: Migration
 
     @Test func eachSchemaVersionOnlyAddsRecords() {
-        // Each version adds its own records and nothing else: one, then three, then two, then two.
+        // Each version adds its own records and nothing else: one, then three, then two, then one.
         #expect(AccountSchemaV2.models.count == AccountSchemaV1.models.count + 1)
         #expect(AccountSchemaV3.models.count == AccountSchemaV2.models.count + 3)
         #expect(AccountSchemaV4.models.count == AccountSchemaV3.models.count + 2)
-        #expect(AccountSchemaV5.models.count == AccountSchemaV4.models.count + 2)
+        #expect(AccountSchemaV5.models.count == AccountSchemaV4.models.count + 1)
 
         // The current version, the schema list and the stage list are asserted in one place, so the
         // next stage's bump edits `SchemaExpectations` and not every test that mentions a version.

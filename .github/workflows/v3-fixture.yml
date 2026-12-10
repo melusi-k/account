@@ -120,6 +120,7 @@ jobs:
           SWIFT
           xcodegen generate
           DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); devices=[d for group in data["devices"].values() for d in group if d.get("isAvailable") and d.get("name","").startswith("iPhone")]; print(devices[0]["udid"] if devices else "")')"
+          APP_BUNDLE_ID="com.melusi.account"
           xcodebuild test \
             -project account.xcodeproj \
             -scheme Account \
@@ -128,11 +129,28 @@ jobs:
             CODE_SIGNING_ALLOWED=NO
 
           # The writer test writes into the app's Documents directory inside the simulator, so the
-          # store is collected from that device's data container. Every file with the store's name is
-          # copied, which takes the sidecars when SQLite left any behind.
-          store="$(find "$HOME/Library/Developer/CoreSimulator/Devices/$DEVICE_ID/data/Containers/Data/Application" -name 'default.store' -type f -print -quit)"
+          # store is collected from that app's own data container. The container is matched by the
+          # app's bundle identifier rather than by whichever container happens to hold a file called
+          # default.store: a second container with the same file name would otherwise decide the
+          # fixture, and the test would then fail for a reason nobody could read.
+          containers="$HOME/Library/Developer/CoreSimulator/Devices/$DEVICE_ID/data/Containers/Data/Application"
+          find "$containers" -maxdepth 2 -name .com.apple.mobile_container_manager.metadata.plist > "$RUNNER_TEMP/containers.txt"
+          count=0
+          container=""
+          while IFS= read -r metadata; do
+            identifier="$(plutil -extract MCMMetadataIdentifier raw "$metadata" 2>/dev/null || true)"
+            if [ "$identifier" = "$APP_BUNDLE_ID" ]; then
+              count=$((count + 1))
+              container="$(dirname "$metadata")"
+            fi
+          done < "$RUNNER_TEMP/containers.txt"
+          if [ "$count" -ne 1 ]; then
+            echo "Expected exactly one data container for $APP_BUNDLE_ID, found $count." >&2
+            exit 1
+          fi
+          store="$(find "$container" -name 'default.store' -type f -print -quit)"
           if [ -z "$store" ]; then
-            echo "The writer test produced no store in the simulator's data container." >&2
+            echo "The writer test produced no store in $container." >&2
             exit 1
           fi
           echo "store: $store"

@@ -5,12 +5,13 @@ import Testing
 /// The schema version, the schema list and the stage list, asserted in one place so that a stage's
 /// bump edits this file instead of every test that happens to mention a version.
 ///
-/// A version is added when the record set changes, not when a field is added. Every version in this
-/// plan lists the live model types, so two versions with the same record set compute the same schema
-/// checksum, and SwiftData refuses a migration plan whose stages share a checksum. A field with a
-/// default is an implicit lightweight migration inside the current version instead, which is why
-/// FIN-07's description field added no version, while the FIN-07 amendment record and the FIN-19
-/// account record each did.
+/// A version is added when the record set changes, not when a field is added. Two versions that
+/// listed the same record set would compute the same schema checksum, and SwiftData refuses a
+/// migration plan whose stages share a checksum; the shipped versions each list their own frozen
+/// record types and the current one lists the live types, so no two of them share a record set. A
+/// field with a default is an implicit lightweight migration inside the version that adds it, which
+/// is why FIN-07's description field added no version of its own, while the FIN-07 amendment record
+/// and the FIN-19 account record each did.
 ///
 /// Nothing here is a literal count. The version count and the stage count are read off `recordSets`,
 /// so the next stage adds one line to the list and edits nothing else in this file or in any test that

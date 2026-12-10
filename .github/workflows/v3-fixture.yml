@@ -1,0 +1,191 @@
+name: v3 store fixture
+
+# Writes a store with the definitions the published v0.2.594 build shipped, and commits it as the
+# fixture `ShippedStoreOpensTests` opens. The store has to come from that tag's own code: a fixture
+# written by the branch it is meant to test would agree with a wrong schema by construction.
+#
+# Triggered by a push to the branch below, because a workflow_dispatch trigger only runs when the
+# workflow is already on the default branch. The job skips itself when the fixture is already
+# committed, so later pushes to the branch cost nothing. The fixture was regenerated once, from
+# scratch, after the first one turned out to be the app's own seeded store with no transaction rows in
+# it; the row count below is what stops that from being committed again.
+
+on:
+  push:
+    branches:
+      - store-v3-schema
+
+permissions:
+  contents: write
+
+concurrency:
+  group: v3-store-fixture
+  cancel-in-progress: true
+
+jobs:
+  write-v3-store:
+    name: write-v3-store
+    # Branch-scoped twice over: the trigger names this one branch, and the job itself refuses any
+    # other ref. This workflow pushes with contents: write, so it must never be able to run on main.
+    # workflow_dispatch is deliberately not offered: it only fires when the workflow is already on the
+    # default branch, which is the one place this must not run.
+    if: github.ref == 'refs/heads/store-v3-schema'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out the branch
+        uses: actions/checkout@v4
+        with:
+          path: current
+
+      - name: Check whether the fixture is already committed
+        id: check
+        run: |
+          if [ -f current/Tests/Fixtures/v3-store/default.store ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+            echo "The fixture is already committed; nothing to write."
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out the published tag
+        if: steps.check.outputs.present == 'false'
+        uses: actions/checkout@v4
+        with:
+          ref: v0.2.594
+          path: v3
+
+      - name: Generate the tag's project
+        if: steps.check.outputs.present == 'false'
+        run: |
+          cd v3
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Write the store with the tag's own definitions
+        if: steps.check.outputs.present == 'false'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/v3-store"
+          cd v3
+          cat > Tests/AccountTests/WriteV3StoreTests.swift <<'SWIFT'
+          import Foundation
+          import SwiftData
+          import Testing
+          @testable import Account
+
+          /// Writes the fixture store with the definitions this build ships, which is v0.2.594's
+          /// version 3 schema. Nothing here knows anything about a later version.
+          @MainActor
+          struct WriteV3StoreTests {
+              @Test func writesTheShippedVersionThreeStore() throws {
+                  // Opened the way the app opens it, with no configuration, so the store lands where
+                  // the app's own store lands: Library/Application Support/default.store inside the
+                  // app's data container. The collect step below takes that exact path. An environment
+                  // variable naming the path was tried first and did not survive: TEST_RUNNER_
+                  // variables do not reach this test process, so it was nil and the writer wrote
+                  // nothing.
+                  let container = try ModelContainer(
+                      for: Schema(versionedSchema: AccountCurrentSchema.self)
+                  )
+                  let context = container.mainContext
+                  let writtenAt = Date(timeIntervalSinceReferenceDate: 800_000_000)
+                  let rows: [(String, String, String)] = [
+                      ("00000000-0000-4000-8000-0000000000A1", "412.50", "2026-01-10"),
+                      ("00000000-0000-4000-8000-0000000000A2", "88.00", "2026-01-12"),
+                      ("00000000-0000-4000-8000-0000000000A3", "1200.00", "2026-01-20")
+                  ]
+                  for (id, amount, date) in rows {
+                      context.insert(TransactionRecord(
+                          id: UUID(uuidString: id)!,
+                          kindRawValue: "expense",
+                          amountCanonical: amount,
+                          currencyCode: "ZAR",
+                          dateISO: date,
+                          periodStartISO: "2026-01-01",
+                          periodEndISO: "2026-01-31",
+                          note: "written by v0.2.594",
+                          createdAt: writtenAt,
+                          updatedAt: writtenAt
+                      ))
+                  }
+                  try context.save()
+
+                  // The store has to hold these rows before anything is copied out of it. A store that
+                  // opens and seeds itself but carries none of the writer's rows is exactly the
+                  // fixture this workflow produced once already, and it proved nothing.
+                  let written = try context.fetch(FetchDescriptor<TransactionRecord>())
+                  #expect(written.count == rows.count, "the writer's own rows must be readable before it exits")
+              }
+          }
+          SWIFT
+          xcodegen generate
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); devices=[d for group in data["devices"].values() for d in group if d.get("isAvailable") and d.get("name","").startswith("iPhone")]; print(devices[0]["udid"] if devices else "")')"
+          APP_BUNDLE_ID="com.melusi.account"
+          xcodebuild test \
+            -project account.xcodeproj \
+            -scheme Account \
+            -destination "platform=iOS Simulator,id=$DEVICE_ID" \
+            -only-testing:AccountTests/WriteV3StoreTests \
+            CODE_SIGNING_ALLOWED=NO
+
+          # The container is matched by the app's bundle identifier rather than by whichever container
+          # happens to hold a file called default.store: a second container with the same file name
+          # would otherwise decide the fixture, and the test would then fail for a reason nobody could
+          # read.
+          containers="$HOME/Library/Developer/CoreSimulator/Devices/$DEVICE_ID/data/Containers/Data/Application"
+          find "$containers" -maxdepth 2 -name .com.apple.mobile_container_manager.metadata.plist > "$RUNNER_TEMP/containers.txt"
+          count=0
+          container=""
+          while IFS= read -r metadata; do
+            identifier="$(plutil -extract MCMMetadataIdentifier raw "$metadata" 2>/dev/null || true)"
+            if [ "$identifier" = "$APP_BUNDLE_ID" ]; then
+              count=$((count + 1))
+              container="$(dirname "$metadata")"
+            fi
+          done < "$RUNNER_TEMP/containers.txt"
+          if [ "$count" -ne 1 ]; then
+            echo "Expected exactly one data container for $APP_BUNDLE_ID, found $count." >&2
+            exit 1
+          fi
+          # The exact path, not a search. The app opens its store with no configuration, so the
+          # writer's store is the app's store, at Library/Application Support/default.store inside the
+          # container matched above. A find took the first default.store it saw and produced a seeded,
+          # empty store once; that must never happen again.
+          store="$container/Library/Application Support/default.store"
+          if [ ! -f "$store" ]; then
+            echo "No store at $store" >&2
+            exit 1
+          fi
+          echo "store: $store"
+          cp "$store" "$RUNNER_TEMP/v3-store/default.store"
+          for sidecar in "$store-wal" "$store-shm"; do
+            if [ -f "$sidecar" ]; then
+              cp "$sidecar" "$RUNNER_TEMP/v3-store/$(basename "$sidecar")"
+            fi
+          done
+          rows="$(sqlite3 "$RUNNER_TEMP/v3-store/default.store" 'select count(*) from ZTRANSACTIONRECORD;')"
+          echo "TransactionRecord rows: $rows"
+          if [ "${rows:-0}" -lt 3 ]; then
+            echo "The store holds $rows transaction rows, so the writer test's three rows are not in it." >&2
+            exit 1
+          fi
+          ls -l "$RUNNER_TEMP/v3-store/"
+
+      - name: Commit the fixture
+        if: steps.check.outputs.present == 'false'
+        run: |
+          set -euo pipefail
+          cd current
+          mkdir -p Tests/Fixtures/v3-store
+          cp "$RUNNER_TEMP/v3-store/"* Tests/Fixtures/v3-store/ 2>/dev/null || true
+          ls -l Tests/Fixtures/v3-store/
+          if [ ! -f Tests/Fixtures/v3-store/default.store ]; then
+            echo "The writer test produced no store; nothing to commit." >&2
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add Tests/Fixtures/v3-store
+          git commit -m "fixture: store written by the v0.2.594 build's own definitions"
+          git push

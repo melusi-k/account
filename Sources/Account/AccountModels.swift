@@ -383,6 +383,12 @@ enum AccountSchemaV2: VersionedSchema {
 
 /// Version 3 adds the FIN-03 income records: income sources, their expected events, and the
 /// transaction record that carries a receipt (FIN-02 sections 5.1, 5.2 and 5.7). Additive again.
+///
+/// The transaction record is frozen here rather than taken from the live class. A version's schema
+/// hash is computed from the entities it lists, so a version that lists the live class silently
+/// changes its hash every time that class gains a field: a store written by the build that shipped
+/// version 3 then matches nothing in the plan and cannot open. v0.2.594 is that build, and this is
+/// the shape it wrote.
 enum AccountSchemaV3: VersionedSchema {
     static let versionIdentifier = Schema.Version(3, 0, 0)
 
@@ -402,12 +408,97 @@ enum AccountSchemaV3: VersionedSchema {
             TransactionRecord.self
         ]
     }
+
+    /// `TransactionRecord` as v0.2.594 shipped it: seventeen stored properties, no
+    /// `descriptionText` (FIN-07 added it for version 5) and no `transferDirectionRawValue`
+    /// (FIN-19 added it for version 6). The copy is nested inside this version so it keeps the
+    /// simple type name `TransactionRecord`: SwiftData derives an entity's name from the model
+    /// type's simple name, and a top-level rename would present a different entity name and hash.
+    /// Do not add fields here. A new field belongs to a new version.
+    @Model
+    final class TransactionRecord {
+        @Attribute(.unique) var id: UUID
+        var kindRawValue: String
+        var amountCanonical: String
+        var currencyCode: String
+        var dateISO: String
+        var periodStartISO: String
+        var periodEndISO: String
+        var accountID: UUID?
+        var categoryID: UUID?
+        var linkedExpectedEventID: UUID?
+        var linkedCommitmentID: UUID?
+        var linkedSavingsGoalID: UUID?
+        var linkedTransactionID: UUID?
+        var conversionEvidenceJSON: String?
+        var note: String?
+        var createdAt: Date
+        var updatedAt: Date
+
+        init(
+            id: UUID = UUID(),
+            kindRawValue: String,
+            amountCanonical: String,
+            currencyCode: String,
+            dateISO: String,
+            periodStartISO: String,
+            periodEndISO: String,
+            accountID: UUID? = nil,
+            categoryID: UUID? = nil,
+            linkedExpectedEventID: UUID? = nil,
+            linkedCommitmentID: UUID? = nil,
+            linkedSavingsGoalID: UUID? = nil,
+            linkedTransactionID: UUID? = nil,
+            conversionEvidenceJSON: String? = nil,
+            note: String? = nil,
+            createdAt: Date = .now,
+            updatedAt: Date = .now
+        ) {
+            self.id = id
+            self.kindRawValue = kindRawValue
+            self.amountCanonical = amountCanonical
+            self.currencyCode = currencyCode
+            self.dateISO = dateISO
+            self.periodStartISO = periodStartISO
+            self.periodEndISO = periodEndISO
+            self.accountID = accountID
+            self.categoryID = categoryID
+            self.linkedExpectedEventID = linkedExpectedEventID
+            self.linkedCommitmentID = linkedCommitmentID
+            self.linkedSavingsGoalID = linkedSavingsGoalID
+            self.linkedTransactionID = linkedTransactionID
+            self.conversionEvidenceJSON = conversionEvidenceJSON
+            self.note = note
+            self.createdAt = createdAt
+            self.updatedAt = updatedAt
+        }
+
+        var kind: TransactionKind? { TransactionKind(rawValue: kindRawValue) }
+
+        var amount: DecimalAmount? { try? DecimalAmount(value: amountCanonical, currencyCode: currencyCode) }
+
+        var date: CivilDate? { try? CivilDate(iso8601: dateISO) }
+    }
 }
 
 /// Version 4 adds the FIN-05 budget records: the period's budget and its category allocations
-/// (FIN-02 sections 5.4 and 5.5). Additive again.
+/// (FIN-02 sections 5.4 and 5.5). Additive again, and it keeps version 3's frozen transaction
+/// record: FIN-05 changed no existing record.
 enum AccountSchemaV4: VersionedSchema {
     static let versionIdentifier = Schema.Version(4, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        AccountSchemaV3.models + [BudgetRecord.self, BudgetAllocationRecord.self]
+    }
+}
+
+/// Version 5 adds one record type: the FIN-07 amendment record, the audit a correction to a
+/// completed period writes. Additive, so the stage is lightweight. FIN-07's description field rides
+/// this stage: a version is added when the record set changes, never for a field alone, because two
+/// versions with the same record set share one schema checksum and SwiftData refuses a plan whose
+/// stages share a checksum.
+enum AccountSchemaV5: VersionedSchema {
+    static let versionIdentifier = Schema.Version(5, 0, 0)
 
     static var models: [any PersistentModel.Type] {
         [
@@ -424,21 +515,79 @@ enum AccountSchemaV4: VersionedSchema {
             ExpectedIncomeEventRecord.self,
             TransactionRecord.self,
             BudgetRecord.self,
-            BudgetAllocationRecord.self
+            BudgetAllocationRecord.self,
+            TransactionAmendmentRecord.self
         ]
     }
-}
 
-/// Version 5 adds one record type: the FIN-07 amendment record, the audit a correction to a
-/// completed period writes. Additive, so the stage is lightweight. FIN-07's description field rides
-/// this stage: a version is added when the record set changes, never for a field alone, because two
-/// versions with the same record set share one schema checksum and SwiftData refuses a plan whose
-/// stages share a checksum.
-enum AccountSchemaV5: VersionedSchema {
-    static let versionIdentifier = Schema.Version(5, 0, 0)
+    /// `TransactionRecord` as version 5 shipped it: version 3's shape plus the FIN-07 description,
+    /// and still without FIN-19's transfer direction. Frozen for the same reason as version 3's.
+    @Model
+    final class TransactionRecord {
+        @Attribute(.unique) var id: UUID
+        var kindRawValue: String
+        var amountCanonical: String
+        var currencyCode: String
+        var dateISO: String
+        var periodStartISO: String
+        var periodEndISO: String
+        var accountID: UUID?
+        var categoryID: UUID?
+        var linkedExpectedEventID: UUID?
+        var linkedCommitmentID: UUID?
+        var linkedSavingsGoalID: UUID?
+        var linkedTransactionID: UUID?
+        var conversionEvidenceJSON: String?
+        var descriptionText: String = ""
+        var note: String?
+        var createdAt: Date
+        var updatedAt: Date
 
-    static var models: [any PersistentModel.Type] {
-        AccountSchemaV4.models + [TransactionAmendmentRecord.self]
+        init(
+            id: UUID = UUID(),
+            kindRawValue: String,
+            amountCanonical: String,
+            currencyCode: String,
+            dateISO: String,
+            periodStartISO: String,
+            periodEndISO: String,
+            accountID: UUID? = nil,
+            categoryID: UUID? = nil,
+            linkedExpectedEventID: UUID? = nil,
+            linkedCommitmentID: UUID? = nil,
+            linkedSavingsGoalID: UUID? = nil,
+            linkedTransactionID: UUID? = nil,
+            conversionEvidenceJSON: String? = nil,
+            descriptionText: String = "",
+            note: String? = nil,
+            createdAt: Date = .now,
+            updatedAt: Date = .now
+        ) {
+            self.id = id
+            self.kindRawValue = kindRawValue
+            self.amountCanonical = amountCanonical
+            self.currencyCode = currencyCode
+            self.dateISO = dateISO
+            self.periodStartISO = periodStartISO
+            self.periodEndISO = periodEndISO
+            self.accountID = accountID
+            self.categoryID = categoryID
+            self.linkedExpectedEventID = linkedExpectedEventID
+            self.linkedCommitmentID = linkedCommitmentID
+            self.linkedSavingsGoalID = linkedSavingsGoalID
+            self.linkedTransactionID = linkedTransactionID
+            self.conversionEvidenceJSON = conversionEvidenceJSON
+            self.descriptionText = descriptionText
+            self.note = note
+            self.createdAt = createdAt
+            self.updatedAt = updatedAt
+        }
+
+        var kind: TransactionKind? { TransactionKind(rawValue: kindRawValue) }
+
+        var amount: DecimalAmount? { try? DecimalAmount(value: amountCanonical, currencyCode: currencyCode) }
+
+        var date: CivilDate? { try? CivilDate(iso8601: dateISO) }
     }
 }
 
@@ -446,16 +595,40 @@ enum AccountSchemaV5: VersionedSchema {
 /// which is what lets a transfer be a linked pair instead of a single one-sided movement. Additive,
 /// so the stage is lightweight again. FIN-19's transfer direction rides this stage as a defaulted
 /// field on `TransactionRecord`, for the same reason FIN-07's description did.
+///
+/// This is the current version, so it lists the live classes: a fresh install gets the schema the
+/// app builds today, and freezing begins only when a later version replaces this one.
 enum AccountSchemaV6: VersionedSchema {
     static let versionIdentifier = Schema.Version(6, 0, 0)
 
     static var models: [any PersistentModel.Type] {
-        AccountSchemaV5.models + [FinancialAccountRecord.self]
+        [
+            CategoryRecord.self,
+            CommitmentRecord.self,
+            CommitmentPauseIntervalRecord.self,
+            WorkingAccountRecord.self,
+            WorkingAccountEntryRecord.self,
+            CompletedAccountSnapshotRecord.self,
+            CompletedAccountEntrySnapshotRecord.self,
+            AmendmentEventRecord.self,
+            FinancialCategoryRecord.self,
+            IncomeSourceRecord.self,
+            ExpectedIncomeEventRecord.self,
+            TransactionRecord.self,
+            BudgetRecord.self,
+            BudgetAllocationRecord.self,
+            TransactionAmendmentRecord.self,
+            FinancialAccountRecord.self
+        ]
     }
 }
 
 /// The schema every container opens, and the only name call sites use. A later Stage 6 record set
 /// moves this alias forward instead of renaming call sites again.
+///
+/// This stays at the newest version, which is six: the frozen copies exist so an older store can
+/// climb to the version the app builds today, never so the app can open at an older one. Rolling it
+/// back would leave a store written by today's build unable to open at all.
 typealias AccountCurrentSchema = AccountSchemaV6
 
 enum AccountMigrationPlan: SchemaMigrationPlan {
@@ -489,8 +662,9 @@ enum AccountMigrationPlan: SchemaMigrationPlan {
         toVersion: AccountSchemaV5.self
     )
 
-    /// Lightweight once more: V6 adds the financial account record and nothing that exists changes
-    /// shape apart from one defaulted field on `TransactionRecord`.
+    /// Lightweight again: V6 adds the financial account record and one defaulted field on
+    /// `TransactionRecord`. This is the stage that carries a store written at the version v0.2.594
+    /// shipped all the way to the schema the app builds today.
     static let migrateV5toV6 = MigrationStage.lightweight(
         fromVersion: AccountSchemaV5.self,
         toVersion: AccountSchemaV6.self

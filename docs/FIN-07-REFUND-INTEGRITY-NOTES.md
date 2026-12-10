@@ -90,11 +90,11 @@ exactly the two movements it held before, so a refused merge writes nothing.
 - **No schema version and no archive format.** Both findings are rules, not records: the record set is
   `AccountSchemaV6` as FIN-19 left it and the file stays format 7.
 - **The version 4 fixture and the 0.2.594 store.** The version 4 fixture cannot reproduce a store
-  written by 0.2.594, because the fixture is written with the live version 4 types and its record set
-  already carries the field the released store lacks, so its checksum is not the released store's.
-  Nothing here changes that and nothing here should be read as covering it: opening a 0.2.594-written
-  store stays device-verified only, as `docs/FIN-07-REVIEW-FIXES.md` and
-  `docs/FIN-19-ACCOUNTS-NOTES.md` both say.
+  written by 0.2.594, because that build shipped version 3, not version 4, and the fixture is written
+  with this repository's frozen version 4 types. The released store has its own test instead:
+  `ShippedStoreOpensTests` opens the store v0.2.594 wrote, committed as `Tests/Fixtures/v3-store` by the
+  `v3 store fixture` workflow from the tag's own definitions, and the plan carries it from version 3 to
+  version 6. Nothing here changes the refund rules either way.
 
 ## What the recovery tests prove, and what they do not
 

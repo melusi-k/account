@@ -125,11 +125,12 @@ writes a store at `AccountSchemaV4` with no plan, reopens it through `AccountCur
 hold the amendment record while version 5's can, and that a correction to that row's completed period is
 written through the amendment path on the migrated store.
 
-**What that proves, and what it does not.** The fixture is written with the live `AccountSchemaV4` types,
-so it carries the version 4 schema the plan knows and the stage migrates it: this proves the staged
-V4-to-V5 machinery. A store written by the published 0.2.594 build has a version 4 record set whose
-`TransactionRecord` had no description field, so its schema checksum is not the one this repository's
-version 4 computes. That exact store cannot be reconstructed from the current code, and this test does
-not prove it. Proving it needs a store file captured from a 0.2.594 build (device or simulator) committed
-as a test fixture and opened through this same plan. Until that fixture exists, that path stays
-device-verified only and is not claimed here.
+**What that proves, and what it does not.** The fixture is written with `AccountSchemaV4`'s own frozen
+types, so it carries the version 4 schema the plan knows and the stage migrates it: this proves the staged
+V4-to-V5 machinery. The store the published 0.2.594 build wrote is a different thing, and it is covered
+separately. That build shipped version 3, not version 4, so its record set carries the version 3 shape of
+`TransactionRecord`, without the description field. `ShippedStoreOpensTests` opens a store that build wrote
+with its own definitions, committed as `Tests/Fixtures/v3-store` by the `v3 store fixture` workflow from
+the tag itself, through the current plan from version 3 to version 6. Neither test is the other's evidence:
+this one proves the staged machinery with a fixture this repository writes, and that one proves the
+released store opens.

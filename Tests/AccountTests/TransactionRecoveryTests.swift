@@ -226,13 +226,13 @@ struct TransactionRecoveryTests {
     /// intact and the records the later stages add usable.
     ///
     /// What this proves and what it does not, stated plainly because the difference matters: the
-    /// fixture is written with the live `AccountSchemaV4` types, so it carries the schema version the
-    /// plan knows and the stage migrates it. A store written by the published 0.2.594 build has a
-    /// version 4 record set whose `TransactionRecord` had no description field, so its schema
-    /// checksum is not the one this repository's version 4 computes, and that exact store cannot be
-    /// reconstructed from the current code. Proving that path needs a store file captured from a
-    /// 0.2.594 build (device or simulator) committed as a test fixture and opened through this same
-    /// plan; until then it stays device-verified only, and docs/FIN-07-REVIEW-FIXES.md says so.
+    /// fixture is written with `AccountSchemaV4`'s own types, which are now frozen at the shape the
+    /// published build wrote. Version 4 changed no record shape, so its record set carries version 3's
+    /// frozen `TransactionRecord`: seventeen properties and no description field. The row therefore
+    /// comes through the stage with version 5's default description, which is what this asserts.
+    ///
+    /// This is still a store this repository writes. The independent proof, from a store the
+    /// published v0.2.594 build wrote with its own definitions, is `ShippedStoreOpensTests`.
     @Test func aStoreWrittenAtVersionFourOpensAtTheCurrentVersionAndKeepsItsRows() throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -242,7 +242,9 @@ struct TransactionRecoveryTests {
 
         try withVersionFourStore(at: storeURL) { container in
             let context = container.mainContext
-            context.insert(TransactionRecord(
+            // Version 4's record set is version 3's, frozen: no description field exists there yet,
+            // which is why the row is written with the frozen type rather than the live class.
+            context.insert(AccountSchemaV3.TransactionRecord(
                 id: transactionID,
                 kindRawValue: TransactionKind.expense.rawValue,
                 amountCanonical: "412.5",
@@ -250,7 +252,6 @@ struct TransactionRecoveryTests {
                 dateISO: "2026-01-10",
                 periodStartISO: "2026-01-01",
                 periodEndISO: "2026-01-31",
-                descriptionText: "Weekend shop",
                 note: "card",
                 createdAt: writtenAt,
                 updatedAt: writtenAt
@@ -275,7 +276,7 @@ struct TransactionRecoveryTests {
             #expect(restored.currencyCode == "ZAR")
             #expect(restored.dateISO == "2026-01-10")
             #expect(restored.periodStartISO == "2026-01-01")
-            #expect(restored.descriptionText == "Weekend shop")
+            #expect(restored.descriptionText == "", "the description field arrived with version 5, so the migrated row carries its default")
             #expect(restored.note == "card")
 
             // The record version 5 adds is usable on the migrated store: the version 4 row's period

@@ -13,35 +13,88 @@ struct TransactionsView: View {
     @Query(sort: [SortDescriptor(\TransactionRecord.dateISO, order: .reverse)])
     private var allTransactions: [TransactionRecord]
 
+    @Query(sort: [SortDescriptor(\TransactionAmendmentRecord.occurredAt, order: .reverse)])
+    private var allAmendments: [TransactionAmendmentRecord]
+
     @State private var kindFilter: TransactionKind?
     @State private var categoryFilter: UUID?
+    @State private var accountFilter: UUID?
     @State private var searchText = ""
     @State private var showingForm = false
+    @State private var showingTransfer = false
     @State private var editing: TransactionRecord?
     @State private var errorMessage: String?
+    /// Which period the register is showing. The register reads history, so it is anchored to a date
+    /// the user can step, not to today.
+    @State private var anchorDate = Date()
+    @State private var correcting: TransactionRecord?
+    @State private var addingToAClosedPeriod = false
 
     var body: some View {
         List {
+            navigationSection
             totalsSection
             filterSection
             movementsSection
+            amendmentsSection
         }
         .navigationTitle("Transactions")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $searchText, prompt: "Search descriptions and notes")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    editing = nil
-                    showingForm = true
+                Menu {
+                    if periodIsCompleted {
+                        Button {
+                            addingToAClosedPeriod = true
+                        } label: {
+                            Label("Record a movement in this period", systemImage: "plus")
+                        }
+                    } else {
+                        Button {
+                            editing = nil
+                            showingForm = true
+                        } label: {
+                            Label("Record a movement", systemImage: "plus")
+                        }
+                        Button {
+                            showingTransfer = true
+                        } label: {
+                            Label("Record a transfer", systemImage: "arrow.left.arrow.right")
+                        }
+                    }
                 } label: {
                     Image(systemName: "plus")
                 }
+                .accessibilityLabel("Add")
             }
         }
         .sheet(isPresented: $showingForm) {
             TransactionForm(
                 existing: editing,
+                accountingDay: accountingDay,
+                defaultCurrencyCode: preferredCurrency
+            ) { message in
+                errorMessage = message
+            }
+        }
+        .sheet(isPresented: $showingTransfer) {
+            TransferForm(accountingDay: accountingDay) { message in
+                errorMessage = message
+            }
+        }
+        .sheet(item: $correcting) { record in
+            TransactionAmendmentSheet(
+                existing: record,
+                accountingDay: accountingDay,
+                defaultCurrencyCode: preferredCurrency
+            ) { message in
+                errorMessage = message
+            }
+        }
+        .sheet(isPresented: $addingToAClosedPeriod) {
+            TransactionAmendmentSheet(
+                existing: nil,
                 accountingDay: accountingDay,
                 defaultCurrencyCode: preferredCurrency
             ) { message in
@@ -56,6 +109,40 @@ struct TransactionsView: View {
     }
 
     // MARK: Sections
+
+    private var navigationSection: some View {
+        Section {
+            HStack {
+                Button {
+                    step(backwards: true)
+                } label: {
+                    Label("Previous period", systemImage: "chevron.left")
+                        .labelStyle(.iconOnly)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Previous period")
+                Spacer()
+                Button("Today") { anchorDate = Date() }
+                    .buttonStyle(.borderless)
+                    .disabled(isShowingTheCurrentPeriod)
+                Spacer()
+                Button {
+                    step(backwards: false)
+                } label: {
+                    Label("Next period", systemImage: "chevron.right")
+                        .labelStyle(.iconOnly)
+                }
+                .buttonStyle(.borderless)
+                .disabled(isShowingTheCurrentPeriod)
+                .accessibilityLabel("Next period")
+            }
+            if periodIsCompleted {
+                Text("This period is completed, so its movements are history. Correct one with a reason, and the correction is audited.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
 
     @ViewBuilder
     private var totalsSection: some View {
@@ -103,6 +190,14 @@ struct TransactionsView: View {
                     Text(category.name).tag(UUID?.some(category.id))
                 }
             }
+            if !accounts.isEmpty {
+                Picker("Account", selection: $accountFilter) {
+                    Text("All accounts").tag(UUID?.none)
+                    ForEach(accounts) { account in
+                        Text(account.name).tag(UUID?.some(account.id))
+                    }
+                }
+            }
         } header: {
             Text("Filter")
         }
@@ -124,6 +219,44 @@ struct TransactionsView: View {
         }
     }
 
+    @ViewBuilder
+    private var amendmentsSection: some View {
+        let rows = periodAmendments
+        if !rows.isEmpty {
+            Section {
+                ForEach(rows) { amendment in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(amendmentLabel(amendment))
+                        Text(amendment.reason)
+                            .font(.caption)
+                        Text(amendment.occurredAt.formatted(date: .abbreviated, time: .shortened))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } header: {
+                Text("Amendments to this period")
+            } footer: {
+                Text("A correction keeps what the movement was, what it became, and why. The period's totals are calculated from the movements as they stand now.")
+            }
+        }
+    }
+
+    private func amendmentLabel(_ amendment: TransactionAmendmentRecord) -> String {
+        switch amendment.kind {
+        case .created:
+            return "Movement added to a completed period"
+        case .edited:
+            return amendment.changedFields.isEmpty
+                ? "Movement corrected"
+                : "Corrected: " + amendment.changedFields.joined(separator: ", ")
+        case .deleted:
+            return "Movement removed from a completed period"
+        case .none:
+            return "Amendment"
+        }
+    }
+
     private func rowView(_ row: TransactionRecord) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
@@ -141,6 +274,9 @@ struct TransactionsView: View {
                 if let categoryID = row.categoryID {
                     Text(categoryLabel(categoryID))
                 }
+                if let accountID = row.accountID {
+                    Text(accountText(for: row, accountID: accountID))
+                }
             }
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -150,30 +286,75 @@ struct TransactionsView: View {
             }
         }
         .swipeActions(edge: .trailing) {
-            Button(role: .destructive) {
-                perform { try TransactionManagement.delete(id: row.id, in: modelContext) }
-            } label: {
-                Label("Delete", systemImage: "trash")
+            if periodIsCompleted {
+                Button {
+                    correcting = row
+                } label: {
+                    Label("Correct", systemImage: "pencil.line")
+                }
+                .tint(.orange)
+            } else {
+                Button(role: .destructive) {
+                    perform { try TransactionManagement.delete(id: row.id, in: modelContext) }
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+                Button {
+                    editing = row
+                    showingForm = true
+                } label: {
+                    Label("Edit", systemImage: "pencil")
+                }
+                .tint(.blue)
             }
-            Button {
-                editing = row
-                showingForm = true
-            } label: {
-                Label("Edit", systemImage: "pencil")
-            }
-            .tint(.blue)
         }
     }
 
     // MARK: Derived values
 
     private var currentPeriod: AccountingPeriod? {
-        guard let today = IncomeDates.civil(from: .now) else { return nil }
-        return try? TransactionRules.period(containing: today, accountingDay: accountingDay)
+        guard let anchored = IncomeDates.civil(from: anchorDate) else { return nil }
+        return try? TransactionRules.period(containing: anchored, accountingDay: accountingDay)
+    }
+
+    private var periodIsCompleted: Bool {
+        guard let period = currentPeriod else { return false }
+        return (try? IncomeManagement.isCompleted(period, in: modelContext)) ?? false
+    }
+
+    private var isShowingTheCurrentPeriod: Bool {
+        guard let today = IncomeDates.civil(from: .now),
+              let todayPeriod = try? TransactionRules.period(containing: today, accountingDay: accountingDay) else {
+            return true
+        }
+        return todayPeriod == currentPeriod
+    }
+
+    private var periodAmendments: [TransactionAmendmentRecord] {
+        guard let period = currentPeriod else { return [] }
+        return allAmendments.filter {
+            $0.periodStartISO == period.startDate.iso8601 && $0.periodEndISO == period.endDate.iso8601
+        }
+    }
+
+    private func step(backwards: Bool) {
+        guard let period = currentPeriod else { return }
+        do {
+            let target = backwards
+                ? try AccountingCalendarEngine.previousPeriod(before: period, accountingDay: accountingDay)
+                : try AccountingCalendarEngine.nextPeriod(after: period, accountingDay: accountingDay)
+            anchorDate = IncomeDates.date(from: target.startDate)
+        } catch {
+            errorMessage = TransactionCopy.message(for: error)
+        }
     }
 
     private var categories: [FinancialCategoryRecord] {
         (try? FinancialCategoryManagement.all(in: modelContext)) ?? []
+    }
+
+    private var accounts: [FinancialAccountRecord] {
+        (try? FinancialAccountManagement.active(in: modelContext)) ?? []
     }
 
     private var filteredRows: [TransactionRecord] {
@@ -182,6 +363,7 @@ struct TransactionsView: View {
             in: period,
             kind: kindFilter,
             categoryID: categoryFilter,
+            accountID: accountFilter,
             searchText: searchText,
             in: modelContext
         )) ?? []
@@ -229,6 +411,26 @@ struct TransactionsView: View {
         }
     }
 
+    /// An account's name, or both ends of a transfer: "Wallet to Bank".
+    private func accountText(for row: TransactionRecord, accountID: UUID) -> String {
+        let own = accountLabel(accountID)
+        guard row.kind == .transfer else { return own }
+        guard let counterpart = try? TransactionManagement.transferCounterpart(of: row, in: modelContext),
+              let counterpartAccount = counterpart.accountID else {
+            return own
+        }
+        return row.transferDirection == .debit
+            ? "\(own) to \(accountLabel(counterpartAccount))"
+            : "\(accountLabel(counterpartAccount)) to \(own)"
+    }
+
+    private func accountLabel(_ accountID: UUID) -> String {
+        guard let account = try? FinancialAccountManagement.account(id: accountID, in: modelContext) else {
+            return "Deleted account"
+        }
+        return account.name
+    }
+
     private func categoryLabel(_ categoryID: UUID) -> String {
         let name = (try? FinancialCategoryManagement.label(for: categoryID, in: modelContext)) ?? nil
         return name ?? "Unknown category"
@@ -253,6 +455,7 @@ private struct TransactionForm: View {
     @State private var descriptionText = ""
     @State private var note = ""
     @State private var categoryID: UUID?
+    @State private var accountID: UUID?
     @State private var linkedExpectedEventID: UUID?
     @State private var linkedCommitmentID: UUID?
     @State private var refundedTransactionID: UUID?
@@ -293,6 +496,17 @@ private struct TransactionForm: View {
                     } footer: {
                         Text("An expense and a refund both carry a category, so budget-versus-actual can say which plan the movement belongs to.")
                     }
+                }
+
+                Section {
+                    Picker("Account", selection: $accountID) {
+                        Text("No account").tag(UUID?.none)
+                        ForEach(accountsForCurrency) { account in
+                            Text(account.name).tag(UUID?.some(account.id))
+                        }
+                    }
+                } footer: {
+                    Text("Which account the money moved in or out of. Optional: a movement can be recorded before you set accounts up. An account holds one currency, so only accounts in \(currencyCode) are offered.")
                 }
 
                 if kind == .expense {
@@ -362,6 +576,11 @@ private struct TransactionForm: View {
         ((try? FinancialCategoryManagement.selectable(in: modelContext, for: .expenseTransaction)) ?? [])
     }
 
+    private var accountsForCurrency: [FinancialAccountRecord] {
+        let all = (try? FinancialAccountManagement.active(in: modelContext)) ?? []
+        return all.filter { $0.currencyCode == currencyCode }
+    }
+
     private var commitments: [CommitmentRecord] {
         ((try? context().fetch(FetchDescriptor<CommitmentRecord>())) ?? [])
     }
@@ -388,6 +607,7 @@ private struct TransactionForm: View {
         descriptionText = existing.descriptionText
         note = existing.note ?? ""
         categoryID = existing.categoryID
+        accountID = existing.accountID
         linkedExpectedEventID = existing.linkedExpectedEventID
         linkedCommitmentID = existing.linkedCommitmentID
         refundedTransactionID = existing.kindRawValue == TransactionKind.refund.rawValue
@@ -409,6 +629,7 @@ private struct TransactionForm: View {
             draft.descriptionText = descriptionText
             draft.note = note
             draft.categoryID = (kind == .expense || kind == .refund) ? categoryID : nil
+            draft.accountID = accountID
             draft.linkedCommitmentID = kind == .expense ? linkedCommitmentID : nil
             draft.linkedExpectedEventID = kind == .income ? linkedExpectedEventID : nil
             draft.refundedTransactionID = kind == .refund ? refundedTransactionID : nil
@@ -464,6 +685,18 @@ enum TransactionCopy {
                 return "That category cannot be used for this movement."
             }
         }
+        if let error = error as? TransactionAmendmentError {
+            switch error {
+            case .reasonRequired:
+                return "A correction to a completed period needs a reason, so the audit says why."
+            case .reasonTooLong(let max):
+                return "That reason is too long. Keep it to \(max) characters."
+            case .amendmentNeedsACompletedPeriod:
+                return "That period is still open, so the movement can be edited directly instead of amended."
+            case .transactionNotFound:
+                return "That movement no longer exists."
+            }
+        }
         guard let error = error as? TransactionError else {
             return "That could not be saved. Nothing was changed."
         }
@@ -494,6 +727,12 @@ enum TransactionCopy {
             return "A refund has to name the expense it offsets."
         case .refundTargetMustBeAnExpense:
             return "A refund can only offset an expense."
+        case .refundExceedsTheExpense(let remainingCanonical, let currencyCode):
+            let remaining = Decimal(string: remainingCanonical) ?? 0
+            let figure = remaining.formatted(.currency(code: currencyCode))
+            return "The refunds on that expense may not add up to more than it cost. \(figure) of it is left to refund."
+        case .expenseIsFixedByItsRefunds:
+            return "An expense that has refunds cannot change its amount, currency or category. Remove the refunds first."
         case .refundMustMatchTheExpense:
             return "The refund must be in the same category and currency as the expense it offsets."
         case .expenseHasRefunds:
@@ -502,14 +741,369 @@ enum TransactionCopy {
             return "That expectation no longer exists."
         case .linkedCommitmentNotFound:
             return "That commitment no longer exists."
-        case .transfersNeedFinancialAccounts:
-            return "A transfer is two sides of one movement, and it needs financial accounts. Accounts arrive with a later capability, so nothing was recorded."
+        case .accountNotFound:
+            return "That account no longer exists."
+        case .accountArchived:
+            return "That account is archived, so it cannot take a new movement. Restore it first."
+        case .accountCurrencyMismatch:
+            return "An account holds one currency, and this movement is in another. Choose an account in the same currency, or record the movement with no account."
+        case .transferMustBeRecordedAsAPair:
+            return "A transfer moves money between two accounts, so it is recorded as a pair. Use Record a transfer."
+        case .transferSideCannotBeEdited:
+            return "A transfer is one movement with two ends, so it cannot be edited on one side. Delete it and record it again."
+        case .transferNeedsTwoAccounts:
+            return "Choose the account the money left and the account it arrived in."
+        case .transferAccountsMustDiffer:
+            return "The two ends of a transfer must be different accounts."
+        case .transferNeedsTheReceivedAmount:
+            return "These accounts hold different currencies, so enter the amount that arrived."
+        case .transferAmountsMustMatch:
+            return "For one currency, the amount that left and the amount that arrived must be the same."
         case .completedPeriodRequiresAmendment:
             return "That period already has a completed account, so it can only change through an amendment."
         case .possibleDuplicate:
             return "A movement with the same type, amount, currency and date is already recorded."
         case .invalidAccountingDay:
             return "The accounting day in Settings is not valid, so the period cannot be worked out."
+        }
+    }
+}
+
+/// Records a transfer: one movement between two accounts, stored as a linked debit and credit.
+/// Each side sits in its own account's currency, so a cross-currency transfer also records what
+/// actually arrived and the implied rate as user-entered evidence. A transfer is never income or
+/// expense, so it carries no category and does not touch budget-versus-actual.
+private struct TransferForm: View {
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+
+    let accountingDay: Int
+    let onError: (String) -> Void
+
+    @State private var fromAccountID: UUID?
+    @State private var toAccountID: UUID?
+    @State private var amountText = ""
+    @State private var receivedText = ""
+    @State private var date = Date()
+    @State private var descriptionText = ""
+    @State private var note = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if accounts.count < 2 {
+                    Section {
+                        Text("A transfer moves money between two accounts, so it needs two of them. Add them in Settings, then Accounts.")
+                    }
+                } else {
+                    Section {
+                        Picker("From", selection: $fromAccountID) {
+                            Text("Choose an account").tag(UUID?.none)
+                            ForEach(accounts) { account in
+                                Text(account.name).tag(UUID?.some(account.id))
+                            }
+                        }
+                        Picker("To", selection: $toAccountID) {
+                            Text("Choose an account").tag(UUID?.none)
+                            ForEach(accounts) { account in
+                                Text(account.name).tag(UUID?.some(account.id))
+                            }
+                        }
+                        TextField("Amount sent", text: $amountText)
+                            .keyboardType(.decimalPad)
+                        if needsReceivedAmount {
+                            TextField("Amount received", text: $receivedText)
+                                .keyboardType(.decimalPad)
+                        }
+                        DatePicker("Date", selection: $date, displayedComponents: .date)
+                        TextField("Description", text: $descriptionText)
+                    } footer: {
+                        Text("The amount sent is in the currency of the account it leaves\(sentCurrencyNote). A transfer is not income or expense, so it does not touch a budget.")
+                    }
+
+                    Section {
+                        TextField("Note", text: $note)
+                    }
+                }
+            }
+            .navigationTitle("Transfer")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }
+                        .disabled(accounts.count < 2)
+                }
+            }
+        }
+    }
+
+    private var accounts: [FinancialAccountRecord] {
+        (try? FinancialAccountManagement.active(in: modelContext)) ?? []
+    }
+
+    private var fromAccount: FinancialAccountRecord? {
+        guard let fromAccountID else { return nil }
+        return try? FinancialAccountManagement.account(id: fromAccountID, in: modelContext)
+    }
+
+    private var toAccount: FinancialAccountRecord? {
+        guard let toAccountID else { return nil }
+        return try? FinancialAccountManagement.account(id: toAccountID, in: modelContext)
+    }
+
+    private var needsReceivedAmount: Bool {
+        guard let fromAccount, let toAccount else { return false }
+        return fromAccount.currencyCode != toAccount.currencyCode
+    }
+
+    private var sentCurrencyNote: String {
+        guard let fromAccount else { return "" }
+        return ", \(fromAccount.currencyCode)"
+    }
+
+    private func save() {
+        do {
+            guard let civil = IncomeDates.civil(from: date) else {
+                onError("That date could not be read.")
+                dismiss()
+                return
+            }
+            let fromCurrency = fromAccount?.currencyCode ?? ""
+            let toCurrency = toAccount?.currencyCode ?? ""
+            var draft = TransferDraft()
+            draft.fromAccountID = fromAccountID
+            draft.toAccountID = toAccountID
+            draft.amount = try TransactionCopy.amount(from: amountText, currencyCode: fromCurrency)
+            draft.receivedAmount = needsReceivedAmount
+                ? try TransactionCopy.amount(from: receivedText, currencyCode: toCurrency)
+                : nil
+            draft.date = civil
+            draft.descriptionText = descriptionText
+            draft.note = note
+            try TransactionManagement.recordTransfer(
+                draft,
+                accountingDay: accountingDay,
+                in: modelContext
+            )
+            dismiss()
+        } catch {
+            onError(TransactionCopy.message(for: error))
+            dismiss()
+        }
+    }
+}
+
+/// The correction path for a completed period. It asks for a reason before anything is written, it
+/// edits the movement through exactly the rules an open-period edit uses, and it offers removal as
+/// an amendment too, so a wrong movement in history can be dealt with rather than only refused.
+private struct TransactionAmendmentSheet: View {
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+
+    let existing: TransactionRecord?
+    let accountingDay: Int
+    let defaultCurrencyCode: String
+    let onError: (String) -> Void
+
+    @State private var kind: TransactionKind = .expense
+    @State private var amountText = ""
+    @State private var currencyCode = ""
+    @State private var date = Date()
+    @State private var descriptionText = ""
+    @State private var note = ""
+    @State private var categoryID: UUID?
+    @State private var accountID: UUID?
+    @State private var reason = ""
+    @State private var confirmingRemoval = false
+    @State private var loaded = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Text(existing == nil
+                        ? "This period is completed. The movement is recorded with a reason, and the correction is audited."
+                        : "This period is completed. The correction keeps what the movement was, what it becomes, and why.")
+                        .font(.callout)
+                }
+
+                Section {
+                    Picker("Type", selection: $kind) {
+                        Text("Income").tag(TransactionKind.income)
+                        Text("Expense").tag(TransactionKind.expense)
+                        Text("Refund").tag(TransactionKind.refund)
+                    }
+                    .pickerStyle(.segmented)
+                    TextField("Description", text: $descriptionText)
+                    TextField("Amount", text: $amountText)
+                        .keyboardType(.decimalPad)
+                        .disabled(hasRefunds)
+                    Picker("Currency", selection: $currencyCode) {
+                        ForEach(CurrencyPrecision.supportedCodes, id: \.self) { code in
+                            Text(code).tag(code)
+                        }
+                    }
+                    .disabled(hasRefunds)
+                    DatePicker("Date", selection: $date, displayedComponents: .date)
+                    if hasRefunds {
+                        Text("Refunds point at this expense, so its amount, currency and category are fixed. Remove the refunds first.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } footer: {
+                    Text("A refund still has to match the expense it offsets, and refunds may not add up to more than that expense.")
+                }
+
+                if kind == .expense || kind == .refund {
+                    Section {
+                        Picker("Category", selection: $categoryID) {
+                            Text("Choose a category").tag(UUID?.none)
+                            ForEach(categories) { category in
+                                Text(category.name).tag(UUID?.some(category.id))
+                            }
+                        }
+                        .disabled(hasRefunds)
+                    }
+                }
+
+                Section {
+                    Picker("Account", selection: $accountID) {
+                        Text("No account").tag(UUID?.none)
+                        ForEach(accountsForCurrency) { account in
+                            Text(account.name).tag(UUID?.some(account.id))
+                        }
+                    }
+                }
+
+                Section {
+                    TextField("Why is this period being corrected?", text: $reason, axis: .vertical)
+                } header: {
+                    Text("Reason")
+                } footer: {
+                    Text("Required. The audit row carries this reason, the movement as it was, and the movement as it stands.")
+                }
+
+                if existing != nil {
+                    Section {
+                        Button("Remove this movement", role: .destructive) {
+                            confirmingRemoval = true
+                        }
+                    } footer: {
+                        Text("Removal is audited too: what the movement was stays in the period's amendments.")
+                    }
+                }
+            }
+            .navigationTitle(existing == nil ? "Add to a closed period" : "Correct a movement")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }
+                }
+            }
+            .confirmationDialog(
+                "Remove this movement?",
+                isPresented: $confirmingRemoval,
+                titleVisibility: .visible
+            ) {
+                Button("Remove and record why", role: .destructive) { remove() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The movement leaves the register and the audit keeps what it was and why it was removed.")
+            }
+            .task {
+                guard !loaded else { return }
+                loaded = true
+                load()
+            }
+        }
+    }
+
+    private var categories: [FinancialCategoryRecord] {
+        ((try? FinancialCategoryManagement.selectable(in: modelContext, for: .expenseTransaction)) ?? [])
+    }
+
+    private var accountsForCurrency: [FinancialAccountRecord] {
+        let all = (try? FinancialAccountManagement.active(in: modelContext)) ?? []
+        return all.filter { $0.currencyCode == currencyCode }
+    }
+
+    private var refundsOnTheMovement: [TransactionRecord] {
+        guard let existing else { return [] }
+        return (try? TransactionManagement.refundsAgainst(id: existing.id, in: modelContext)) ?? []
+    }
+
+    private var hasRefunds: Bool { !refundsOnTheMovement.isEmpty }
+
+    private func load() {
+        currencyCode = existing?.currencyCode ?? defaultCurrencyCode
+        guard let existing else { return }
+        kind = existing.kind ?? .expense
+        amountText = existing.amountCanonical
+        date = existing.date.map { IncomeDates.date(from: $0) } ?? Date()
+        descriptionText = existing.descriptionText
+        note = existing.note ?? ""
+        categoryID = existing.categoryID
+        accountID = existing.accountID
+    }
+
+    private func save() {
+        do {
+            guard let civil = IncomeDates.civil(from: date) else {
+                onError("That date could not be read.")
+                dismiss()
+                return
+            }
+            var draft = TransactionDraft()
+            draft.kind = kind
+            draft.amount = try TransactionCopy.amount(from: amountText, currencyCode: currencyCode)
+            draft.date = civil
+            draft.descriptionText = descriptionText
+            draft.note = note
+            draft.categoryID = (kind == .expense || kind == .refund) ? categoryID : nil
+            draft.accountID = accountID
+            if let existing {
+                // The links a movement already carries are kept: an amendment corrects the movement,
+                // it does not quietly detach it from the commitment or expectation it answers.
+                draft.linkedCommitmentID = existing.linkedCommitmentID
+                draft.linkedExpectedEventID = existing.linkedExpectedEventID
+                draft.refundedTransactionID = existing.kindRawValue == TransactionKind.refund.rawValue
+                    ? existing.linkedTransactionID
+                    : nil
+                try TransactionAmendmentManagement.amend(
+                    id: existing.id,
+                    with: draft,
+                    reason: reason,
+                    accountingDay: accountingDay,
+                    in: modelContext
+                )
+            } else {
+                _ = try TransactionAmendmentManagement.record(
+                    draft,
+                    reason: reason,
+                    accountingDay: accountingDay,
+                    in: modelContext
+                )
+            }
+            dismiss()
+        } catch {
+            onError(TransactionCopy.message(for: error))
+            dismiss()
+        }
+    }
+
+    private func remove() {
+        guard let existing else { return }
+        do {
+            try TransactionAmendmentManagement.remove(id: existing.id, reason: reason, in: modelContext)
+            dismiss()
+        } catch {
+            onError(TransactionCopy.message(for: error))
+            dismiss()
         }
     }
 }

@@ -1,8 +1,8 @@
 # Stage 6 acceptance evidence
 
-**Audit date:** 10 December 2026 (SAST)  
-**Scope audited:** FIN-07, issue [#82](https://github.com/melusi-k/account/issues/82), implementation PR [#117](https://github.com/melusi-k/account/pull/117)  
-**Audited head:** `dda1b7b0c1f5f9d1f5267c352b854166ea028b86` (`fin07/transactions`)  
+**Audit date:** 10 December 2026 (SAST)
+**Scope audited:** FIN-07, issue [#82](https://github.com/melusi-k/account/issues/82), implementation PR [#117](https://github.com/melusi-k/account/pull/117)
+**Audited head:** `dda1b7b0c1f5f9d1f5267c352b854166ea028b86` (`fin07/transactions`)
 **Status:** implementation present; automated evidence mapped; CI execution and several acceptance requirements remain incomplete. No owner acceptance or sign-off is implied.
 
 ## FIN-07 — Manual financial transaction register (#82)

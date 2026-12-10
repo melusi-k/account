@@ -334,7 +334,8 @@ struct CommitmentReconciliationTests {
         let actuals = try TransactionManagement.actuals(in: january, in: context)
         #expect(actuals.income == ["ZAR": Decimal(32000)])
         #expect(actuals.expenses == ["ZAR": Decimal(9500)])
-        #expect(actuals.transferCount == 1, "the transfer is counted, and kept out of both totals")
+        // One recorded transfer is two records, one per leg, and both are excluded from the totals.
+        #expect(actuals.transferCount == 2, "one recorded transfer, two legs, excluded from both income and expenditure")
 
         // The transfer never becomes a payment toward a commitment.
         let line = try reconciled(context, rent, in: january)
@@ -393,7 +394,8 @@ struct CommitmentReconciliationTests {
         #expect(try TransactionManagement.actuals(in: january, in: context).expenses == ["ZAR": Decimal(1200)])
         let februaryActuals = try TransactionManagement.actuals(in: february, in: context)
         #expect(februaryActuals.expenses.isEmpty, "each period counts its own records, and this one holds a transfer")
-        #expect(februaryActuals.transferCount == 1)
+        // The repayment is one recorded transfer: two legs, and neither is expenditure.
+        #expect(februaryActuals.transferCount == 2, "one recorded transfer, two legs, excluded from both income and expenditure")
     }
 
     // MARK: AC-6: duplicate warnings preserve user control
@@ -467,7 +469,8 @@ struct CommitmentReconciliationTests {
         let actuals = try TransactionManagement.actuals(in: january, in: context)
         #expect(actuals.income.isEmpty)
         #expect(actuals.expenses.isEmpty)
-        #expect(actuals.transferCount == 1)
+        // One recorded transfer is two legs, and a cross-currency pair is still excluded from both totals.
+        #expect(actuals.transferCount == 2, "one recorded transfer, two legs, excluded from both income and expenditure")
     }
 
     @Test func aCommitmentWithNoAmountReportsItsPaymentsAsUnreconciled() throws {

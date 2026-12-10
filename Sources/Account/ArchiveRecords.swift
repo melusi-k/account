@@ -112,6 +112,7 @@ extension ArchiveTransaction {
         record.linkedSavingsGoalID = linkedSavingsGoalID
         record.linkedTransactionID = linkedTransactionID
         record.conversionEvidenceJSON = conversionEvidenceJSON
+        record.transferDirectionRawValue = transferDirectionRawValue
         record.descriptionText = descriptionText ?? ""
         record.note = note
         record.createdAt = createdAt
@@ -127,6 +128,60 @@ extension ArchiveTransaction {
             dateISO: dateISO,
             periodStartISO: periodStartISO,
             periodEndISO: periodEndISO
+        )
+        apply(to: record)
+        return record
+    }
+}
+
+extension ArchiveTransactionAmendment {
+    func apply(to record: TransactionAmendmentRecord) {
+        record.transactionID = transactionID
+        record.periodStartISO = periodStartISO
+        record.periodEndISO = periodEndISO
+        record.kindRawValue = kindRawValue
+        record.reason = reason
+        record.occurredAt = occurredAt
+        record.beforeJSON = beforeJSON
+        record.afterJSON = afterJSON
+        record.changedFieldsJSON = changedFieldsJSON
+    }
+
+    func makeRecord() -> TransactionAmendmentRecord {
+        let record = TransactionAmendmentRecord(
+            id: id,
+            transactionID: transactionID,
+            periodStartISO: periodStartISO,
+            periodEndISO: periodEndISO,
+            kindRawValue: kindRawValue,
+            reason: reason,
+            occurredAt: occurredAt,
+            beforeJSON: beforeJSON,
+            afterJSON: afterJSON,
+            changedFieldsJSON: changedFieldsJSON
+        )
+        return record
+    }
+}
+
+extension ArchiveFinancialAccount {
+    func apply(to record: FinancialAccountRecord) {
+        record.name = name
+        record.kindRawValue = kindRawValue
+        record.currencyCode = currencyCode
+        record.openingBalanceCanonical = openingBalanceCanonical
+        record.openingBalanceDateISO = openingBalanceDateISO
+        record.isArchived = isArchived
+        record.createdAt = createdAt
+        record.updatedAt = updatedAt
+    }
+
+    func makeRecord() -> FinancialAccountRecord {
+        let record = FinancialAccountRecord(
+            id: id,
+            name: name,
+            kindRawValue: kindRawValue,
+            currencyCode: currencyCode
         )
         apply(to: record)
         return record

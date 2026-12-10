@@ -78,10 +78,30 @@ enum StoreDiagnostics {
     /// match no version in the plan is the failure this exists to name.
     static func recordedMetadata(at storeURL: URL) -> [String: Any]? {
         guard FileManager.default.fileExists(atPath: storeURL.path()) else { return nil }
+        if let metadata = readMetadata(
+            path: storeURL.path(),
+            flags: SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX
+        ) {
+            return metadata
+        }
+        // A store in write-ahead-log mode that was copied without its `-wal` and `-shm` beside it
+        // cannot always be opened read-only: the connection is not allowed to create the
+        // shared-memory file, so the open fails and this returned nil for a store that reads
+        // perfectly well. Reading it as immutable asks for no sidecars and no write access at all,
+        // which is what a store file nobody is writing needs. A live store takes the branch above
+        // and keeps its old behaviour.
+        let escaped = storeURL.path().addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
+            ?? storeURL.path()
+        return readMetadata(
+            path: "file:\(escaped)?immutable=1",
+            flags: SQLITE_OPEN_READONLY | SQLITE_OPEN_URI | SQLITE_OPEN_NOMUTEX
+        )
+    }
+
+    private static func readMetadata(path: String, flags: Int32) -> [String: Any]? {
         var handle: OpaquePointer?
         defer { if handle != nil { sqlite3_close(handle) } }
-        let flags = SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX
-        guard sqlite3_open_v2(storeURL.path(), &handle, flags, nil) == SQLITE_OK, handle != nil else {
+        guard sqlite3_open_v2(path, &handle, flags, nil) == SQLITE_OK, handle != nil else {
             return nil
         }
         var statement: OpaquePointer?

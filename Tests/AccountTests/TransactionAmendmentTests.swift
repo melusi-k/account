@@ -320,6 +320,50 @@ struct TransactionAmendmentTests {
         #expect(try TransactionManagement.transactions(in: try period(containing: "2026-01-15"), in: context).count == 2)
     }
 
+    @Test func aTransferIsRemovedAsAPairByAmendmentAndEditedOnNeitherSide() throws {
+        let context = try makeContext()
+        let wallet = try FinancialAccountManagement.create(
+            name: "Wallet", kind: .cash, currencyCode: "ZAR", in: context
+        )
+        let savings = try FinancialAccountManagement.create(
+            name: "Savings", kind: .bank, currencyCode: "ZAR", in: context
+        )
+        var transfer = TransferDraft()
+        transfer.fromAccountID = wallet.id
+        transfer.toAccountID = savings.id
+        transfer.amount = try amount("400.00")
+        transfer.date = try date("2026-01-15")
+        transfer.descriptionText = "To savings"
+        let (debit, _) = try TransactionManagement.recordTransfer(transfer, accountingDay: 1, in: context)
+        try completeAccount(for: try period(containing: "2026-01-15"), in: context)
+
+        var edit = TransactionDraft()
+        edit.kind = .transfer
+        edit.amount = try amount("450.00")
+        edit.date = try date("2026-01-15")
+        edit.descriptionText = "To savings"
+        edit.accountID = wallet.id
+        #expect(throws: TransactionError.transferSideCannotBeEdited) {
+            try TransactionAmendmentManagement.amend(
+                id: debit.id,
+                with: edit,
+                reason: "Wrong amount",
+                accountingDay: 1,
+                in: context
+            )
+        }
+
+        let amendments = try TransactionAmendmentManagement.remove(
+            id: debit.id,
+            reason: "Wrong amount, recorded again",
+            in: context
+        )
+        #expect(amendments.count == 2)
+        #expect(amendments.allSatisfy { $0.kind == .deleted })
+        #expect(amendments.allSatisfy { $0.reason == "Wrong amount, recorded again" })
+        #expect(try TransactionManagement.transactions(in: try period(containing: "2026-01-15"), in: context).isEmpty)
+    }
+
     // MARK: The audit survives a relaunch
 
     @Test func theAuditSurvivesRelaunch() throws {

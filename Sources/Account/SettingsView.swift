@@ -159,6 +159,9 @@ struct SettingsView: View {
                 NavigationLink("Budget") {
                     BudgetView()
                 }
+                NavigationLink("Accounts") {
+                    AccountsView()
+                }
                 NavigationLink("Transactions") {
                     TransactionsView()
                 }

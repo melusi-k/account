@@ -272,11 +272,15 @@ enum ZipArchive {
     enum ZipError: Error, CustomStringConvertible {
         case nameTooLong(String)
         case archiveTooLarge
+        case notAnArchive
+        case corruptEntry(String)
 
         var description: String {
             switch self {
             case .nameTooLong(let name): return "The entry name \(name) is too long for this archive."
             case .archiveTooLarge: return "The archive would be larger than 4 GB."
+            case .notAnArchive: return "The file is not a readable archive."
+            case .corruptEntry(let name): return "The entry \(name) does not match its recorded checksum."
             }
         }
     }
@@ -341,6 +345,54 @@ enum ZipArchive {
         try body.write(to: url, options: .atomic)
     }
 
+    /// Reads an archive this writer produced, so a test can prove the bytes survive the round trip.
+    /// The reader parses the central directory and each local header on its own terms rather than
+    /// trusting the writer's offsets, and it checks every entry's CRC before returning it.
+    static func read(from url: URL) throws -> [Entry] {
+        let data = try Data(contentsOf: url)
+        let eocdSignature: UInt32 = 0x0605_4b50
+        guard data.count >= 22 else { throw ZipError.notAnArchive }
+        var eocd: Int?
+        var index = data.count - 22
+        while index >= 0 {
+            if data.readUInt32(at: index) == eocdSignature {
+                eocd = index
+                break
+            }
+            index -= 1
+        }
+        guard let eocd else { throw ZipError.notAnArchive }
+        let entryCount = Int(data.readUInt16(at: eocd + 10))
+        let centralOffset = Int(data.readUInt32(at: eocd + 16))
+        var entries: [Entry] = []
+        var cursor = centralOffset
+        for _ in 0..<entryCount {
+            guard cursor + 46 <= data.count, data.readUInt32(at: cursor) == 0x0201_4b50 else {
+                throw ZipError.notAnArchive
+            }
+            let crc = data.readUInt32(at: cursor + 16)
+            let size = Int(data.readUInt32(at: cursor + 24))
+            let nameLength = Int(data.readUInt16(at: cursor + 28))
+            let extraLength = Int(data.readUInt16(at: cursor + 30))
+            let commentLength = Int(data.readUInt16(at: cursor + 32))
+            let localOffset = Int(data.readUInt32(at: cursor + 42))
+            let nameData = data.subdata(in: (cursor + 46)..<(cursor + 46 + nameLength))
+            guard let name = String(data: nameData, encoding: .utf8) else { throw ZipError.notAnArchive }
+            guard localOffset + 30 <= data.count, data.readUInt32(at: localOffset) == 0x0403_4b50 else {
+                throw ZipError.notAnArchive
+            }
+            let localNameLength = Int(data.readUInt16(at: localOffset + 26))
+            let localExtraLength = Int(data.readUInt16(at: localOffset + 28))
+            let start = localOffset + 30 + localNameLength + localExtraLength
+            guard start + size <= data.count else { throw ZipError.notAnArchive }
+            let payload = data.subdata(in: start..<(start + size))
+            guard crc32(payload) == crc else { throw ZipError.corruptEntry(name) }
+            entries.append(Entry(name: name, data: payload))
+            cursor += 46 + nameLength + extraLength + commentLength
+        }
+        return entries
+    }
+
     static func crc32(_ data: Data) -> UInt32 {
         var table = [UInt32](repeating: 0, count: 256)
         for index in 0..<256 {
@@ -369,5 +421,22 @@ private extension Data {
         append(UInt8((value >> 8) & 0xff))
         append(UInt8((value >> 16) & 0xff))
         append(UInt8((value >> 24) & 0xff))
+    }
+}
+
+extension Data {
+    func readUInt16(at offset: Int) -> UInt16 {
+        guard offset + 2 <= count else { return 0 }
+        let start = startIndex + offset
+        return UInt16(self[start]) | (UInt16(self[start + 1]) << 8)
+    }
+
+    func readUInt32(at offset: Int) -> UInt32 {
+        guard offset + 4 <= count else { return 0 }
+        let start = startIndex + offset
+        return UInt32(self[start])
+            | (UInt32(self[start + 1]) << 8)
+            | (UInt32(self[start + 2]) << 16)
+            | (UInt32(self[start + 3]) << 24)
     }
 }

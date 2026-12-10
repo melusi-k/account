@@ -244,16 +244,10 @@ enum TransactionAmendmentManagement {
         guard try IncomeManagement.isCompleted(currentPeriod, in: context) else {
             throw TransactionAmendmentError.amendmentNeedsACompletedPeriod
         }
-        // The refund freeze holds here too: an expense refunds point at cannot be moved out from
-        // under them, not even by amendment.
-        if !(try TransactionManagement.refundsAgainst(id: id, in: context)).isEmpty {
-            let sameAmount = draft.amount?.canonicalValue == record.amountCanonical
-                && draft.amount?.currencyCode == record.currencyCode
-            let sameCategory = draft.categoryID == record.categoryID
-            guard sameAmount, sameCategory else {
-                throw TransactionError.expenseIsFixedByItsRefunds
-            }
-        }
+        // The refund freeze holds here too, and it is the same check the open-period edit runs: an
+        // expense refunds point at cannot be moved out from under them, not even by amendment, and
+        // that includes changing it into a refund.
+        try TransactionManagement.assertRefundFreezeHolds(draft, against: record, in: context)
 
         let validated = try TransactionManagement.validate(
             draft,

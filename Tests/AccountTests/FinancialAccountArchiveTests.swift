@@ -233,11 +233,18 @@ struct FinancialAccountArchiveTests {
         let (defaults, clean) = try makeDefaults()
         defer { clean() }
         let wallet = try account(context, name: "Wallet", opening: "100")
+        // An expense carries a category, so the fixture supplies one: without it the movement is
+        // refused for the category and the test would be proving the wrong refusal.
+        try FinancialCategoryManagement.seedDefaultsIfNeeded(in: context)
+        let groceries = try #require(
+            try FinancialCategoryManagement.category(matchingImportedLabel: "Groceries", in: context)
+        )
         var expense = TransactionDraft()
         expense.kind = .expense
         expense.amount = try amount("50")
         expense.date = try date("2026-01-10")
         expense.descriptionText = "Coffee"
+        expense.categoryID = groceries.id
         expense.accountID = wallet.id
         let record = try TransactionManagement.create(expense, accountingDay: 1, in: context)
 

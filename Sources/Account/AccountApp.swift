@@ -1,5 +1,6 @@
 import SwiftData
 import SwiftUI
+import UIKit
 
 @main
 struct AccountApp: App {
@@ -27,6 +28,8 @@ struct AccountApp: App {
                 migrationPlan: AccountMigrationPlan.self
             ))
         } catch {
+            // The recovery screen shows this, and the log keeps it after the app is gone.
+            StoreDiagnostics.report(openFailure: error)
             return .failure(error)
         }
     }
@@ -38,7 +41,7 @@ struct AccountApp: App {
                 ContentView()
                     .modelContainer(container)
             case .failure(let error):
-                DataStoreRecoveryView(message: error.localizedDescription) {
+                DataStoreRecoveryView(error: error) {
                     opener.retry()
                 }
             }
@@ -49,17 +52,74 @@ struct AccountApp: App {
 /// Launch recovery state: if the data store cannot be opened, the app stays alive and
 /// offers a retry instead of crashing (Stage 2 recovery states). Nothing is deleted or
 /// reset; retrying re-attempts the same store.
+///
+/// A store that will not open is the failure the user cannot work around, so the screen carries the
+/// evidence as well as the retry: the real error, the files on disk, the version the app expects and
+/// the hashes the store recorded, all copyable, plus an export of the store with its sidecars.
 struct DataStoreRecoveryView: View {
-    let message: String
+    let error: Error
     let retry: () -> Void
 
+    @State private var diagnostics: String
+    @State private var exportedArchive: URL?
+    @State private var exportError: String?
+    @State private var isSharing = false
+
+    init(error: Error, retry: @escaping () -> Void) {
+        self.error = error
+        self.retry = retry
+        _diagnostics = State(initialValue: StoreDiagnostics.report(openFailure: error))
+    }
+
     var body: some View {
-        ContentUnavailableView {
-            Label("Account data could not be opened", systemImage: "exclamationmark.triangle")
-        } description: {
-            Text("Nothing was deleted or changed. Try opening the store again. (\(message))")
-        } actions: {
-            Button("Try again", action: retry)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Label("Account data could not be opened", systemImage: "exclamationmark.triangle")
+                    .font(.headline)
+                Text("Nothing was deleted or changed. Try opening the store again.")
+                Text(diagnostics)
+                    .font(.caption.monospaced())
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Try again", action: retry)
+                    .buttonStyle(.borderedProminent)
+                Button("Copy diagnostics") {
+                    UIPasteboard.general.string = diagnostics
+                }
+                Button(exportedArchive == nil ? "Export store for support" : "Share exported store") {
+                    if let archive = exportedArchive {
+                        isSharing = true
+                    } else {
+                        do {
+                            exportedArchive = try StoreDiagnostics.exportStore()
+                            isSharing = true
+                        } catch {
+                            exportError = String(describing: error)
+                        }
+                    }
+                }
+                if let exportError {
+                    Text("The store could not be exported: \(exportError)")
+                        .font(.footnote)
+                }
+            }
+            .padding()
+        }
+        .sheet(isPresented: $isSharing) {
+            if let exportedArchive {
+                ShareSheet(items: [exportedArchive])
+            }
         }
     }
+}
+
+/// The system share sheet, so an exported store can leave the phone.
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

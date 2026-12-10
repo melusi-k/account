@@ -105,7 +105,7 @@ struct IncomeArchiveTests {
         #expect(decoded.incomeSources?.map(\.id) == sources.map(\.id))
         #expect(decoded.expectedIncomeEvents?.count == 2)
         #expect(decoded.transactions?.first?.linkedExpectedEventID == expected.id)
-        #expect(ArchiveCodec.currentFormatVersion == 6)
+        #expect(ArchiveCodec.currentFormatVersion == 7)
     }
 
     @Test func aTransactionPointingAtAMissingExpectationIsRejected() throws {

@@ -19,6 +19,11 @@ permissions:
 jobs:
   write-v3-store:
     name: write-v3-store
+    # Branch-scoped twice over: the trigger names this one branch, and the job itself refuses any
+    # other ref. This workflow pushes with contents: write, so it must never be able to run on main.
+    # workflow_dispatch is deliberately not offered: it only fires when the workflow is already on the
+    # default branch, which is the one place this must not run.
+    if: github.ref == 'refs/heads/store-v3-schema'
     runs-on: macos-latest
     timeout-minutes: 45
     steps:

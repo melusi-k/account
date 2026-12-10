@@ -429,28 +429,27 @@ enum AccountSchemaV4: VersionedSchema {
     }
 }
 
-/// Version 5 adds no record type: FIN-07 gives `TransactionRecord` the description a manual
-/// register needs, which is a field the lightweight migration adds with its default.
-enum AccountSchemaV5: VersionedSchema {
-    static let versionIdentifier = Schema.Version(5, 0, 0)
-
-    static var models: [any PersistentModel.Type] { AccountSchemaV4.models }
-}
+/// No version 5: FIN-07 gives `TransactionRecord` a description field with a default, and a field
+/// with a default is an implicit lightweight migration inside the current version. A version whose
+/// record set is the same as the one before it would make two versions share one schema checksum,
+/// and SwiftData refuses a migration plan whose stages share a checksum, so a version is added when
+/// the record set changes and not for a field. FIN-07's tests prove the field on a store that was
+/// created by an older version and migrated to this one.
 
 /// The schema every container opens, and the only name call sites use. A later Stage 6 record set
 /// moves this alias forward instead of renaming call sites again.
-typealias AccountCurrentSchema = AccountSchemaV5
+typealias AccountCurrentSchema = AccountSchemaV4
 
 enum AccountMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
         [
             AccountSchemaV1.self, AccountSchemaV2.self, AccountSchemaV3.self,
-            AccountSchemaV4.self, AccountSchemaV5.self
+            AccountSchemaV4.self
         ]
     }
 
     static var stages: [MigrationStage] {
-        [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5]
+        [migrateV1toV2, migrateV2toV3, migrateV3toV4]
     }
 
     /// Lightweight for the same reason as V1 to V2: V3 only adds record types.
@@ -463,12 +462,6 @@ enum AccountMigrationPlan: SchemaMigrationPlan {
     static let migrateV3toV4 = MigrationStage.lightweight(
         fromVersion: AccountSchemaV3.self,
         toVersion: AccountSchemaV4.self
-    )
-
-    /// Lightweight again: V5 only adds a field with a default.
-    static let migrateV4toV5 = MigrationStage.lightweight(
-        fromVersion: AccountSchemaV4.self,
-        toVersion: AccountSchemaV5.self
     )
 
     /// Lightweight because V2 only adds a record type. A store written at 1.0.0 opens at 2.0.0 with

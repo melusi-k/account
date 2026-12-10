@@ -490,6 +490,7 @@ struct TransactionTests {
         let storeURL = directory.appendingPathComponent("account.store")
         let expenseID: UUID
         let refundID: UUID
+        let coffeeID: UUID
 
         do {
             let container = try ModelContainer(
@@ -509,8 +510,14 @@ struct TransactionTests {
                 accountingDay: 1,
                 in: context
             )
+            let coffee = try TransactionManagement.create(
+                try draft(amount: "40.00", description: "Coffee", categoryID: groceries.id),
+                accountingDay: 1,
+                in: context
+            )
             expenseID = expense.id
             refundID = refund.id
+            coffeeID = coffee.id
             try context.save()
         }
 
@@ -529,16 +536,27 @@ struct TransactionTests {
             #expect(refund.linkedTransactionID == expenseID)
 
             let actuals = try TransactionManagement.actuals(in: period(containing: "2026-01-15"), in: context)
-            #expect(actuals.expenses["ZAR"] == 450)
+            #expect(actuals.expenses["ZAR"] == 490)
             #expect(actuals.refundCount == 1)
 
-            // An edit made after the relaunch is what the next relaunch reads.
+            // An amount edited after the relaunch is what the next relaunch reads. The movement
+            // edited here has no refunds, because an expense that has them is fixed in its amount,
+            // currency and category by the rule this file asserts in full further down.
             try TransactionManagement.update(
-                id: expenseID,
-                with: try draft(amount: "650.00", description: "Winter coat", categoryID: expense.categoryID),
+                id: coffeeID,
+                with: try draft(amount: "65.00", description: "Coffee", categoryID: expense.categoryID),
                 accountingDay: 1,
                 in: context
             )
+            // The freeze holds across a relaunch too, and a refused edit writes nothing.
+            #expect(throws: TransactionError.expenseIsFixedByItsRefunds) {
+                try TransactionManagement.update(
+                    id: expenseID,
+                    with: try draft(amount: "650.00", description: "Winter coat", categoryID: expense.categoryID),
+                    accountingDay: 1,
+                    in: context
+                )
+            }
             try context.save()
         }
 
@@ -550,9 +568,12 @@ struct TransactionTests {
             )
             let context = container.mainContext
             let expense = try #require(try TransactionManagement.transaction(id: expenseID, in: context))
-            #expect(expense.amountCanonical == "650")
+            let coffee = try #require(try TransactionManagement.transaction(id: coffeeID, in: context))
+            #expect(coffee.amountCanonical == "65")
+            #expect(expense.amountCanonical == "600")
+            #expect(expense.descriptionText == "Winter coat")
             let actuals = try TransactionManagement.actuals(in: period(containing: "2026-01-15"), in: context)
-            #expect(actuals.expenses["ZAR"] == 500)
+            #expect(actuals.expenses["ZAR"] == 515)
         }
     }
 
@@ -779,10 +800,12 @@ struct TransactionTests {
             in: context
         )
 
-        #expect(throws: TransactionError.refundExceedsTheExpense(remainingCanonical: "200", currencyCode: "ZAR")) {
+        // The refund being edited is not counted against itself, so what it is measured against is
+        // the whole expense: editing it past that is what the rule refuses.
+        #expect(throws: TransactionError.refundExceedsTheExpense(remainingCanonical: "600", currencyCode: "ZAR")) {
             try TransactionManagement.update(
                 id: refund.id,
-                with: try draft(kind: .refund, amount: "500.00", categoryID: groceries.id, refundedTransactionID: expense.id),
+                with: try draft(kind: .refund, amount: "700.00", categoryID: groceries.id, refundedTransactionID: expense.id),
                 accountingDay: 1,
                 in: context
             )

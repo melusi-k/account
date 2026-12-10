@@ -421,9 +421,11 @@ struct TransactionTests {
         #expect(try TransactionManagement.transactions(in: context).isEmpty)
     }
 
-    @Test func aTransferIsRefusedUntilThereAreFinancialAccounts() throws {
+    /// FIN-19 replaced the blanket refusal: a transfer is recorded as a pair, so a single-sided
+    /// draft is still refused, now because one side of a pair cannot stand alone.
+    @Test func aSingleSidedTransferDraftIsRefused() throws {
         let context = try makeContext()
-        #expect(throws: TransactionError.transfersNeedFinancialAccounts) {
+        #expect(throws: TransactionError.transferMustBeRecordedAsAPair) {
             try TransactionManagement.create(
                 try draft(kind: .transfer, amount: "1000.00", description: "To savings"),
                 accountingDay: 1,
@@ -711,5 +713,215 @@ struct TransactionTests {
         #expect(try TransactionManagement.transactions(in: january, searchText: "saturday", in: context).count == 1)
         #expect(try TransactionManagement.transactions(in: january, searchText: "GROCERIES", in: context).count == 1)
         #expect(try TransactionManagement.transactions(in: january, searchText: "nothing here", in: context).isEmpty)
+    }
+    // MARK: Refund integrity: the pair may not be over-refunded, and a refunded expense is fixed
+
+    @Test func refundsMayNotAddUpToMoreThanTheExpense() throws {
+        let context = try makeContext()
+        let groceries = try category(context, "Groceries")
+        let expense = try TransactionManagement.create(
+            try draft(amount: "600.00", categoryID: groceries.id),
+            accountingDay: 1,
+            in: context
+        )
+        _ = try TransactionManagement.create(
+            try draft(kind: .refund, amount: "500.00", categoryID: groceries.id, refundedTransactionID: expense.id),
+            accountingDay: 1,
+            in: context
+        )
+
+        #expect(throws: TransactionError.refundExceedsTheExpense(remainingCanonical: "100", currencyCode: "ZAR")) {
+            try TransactionManagement.create(
+                try draft(kind: .refund, amount: "200.00", categoryID: groceries.id, refundedTransactionID: expense.id),
+                accountingDay: 1,
+                in: context
+            )
+        }
+        #expect(try TransactionManagement.transactions(in: context).count == 2)
+    }
+
+    @Test func refundsThatAddUpToExactlyTheExpenseAreAllowed() throws {
+        let context = try makeContext()
+        let groceries = try category(context, "Groceries")
+        let expense = try TransactionManagement.create(
+            try draft(amount: "600.00", categoryID: groceries.id),
+            accountingDay: 1,
+            in: context
+        )
+        _ = try TransactionManagement.create(
+            try draft(kind: .refund, amount: "250.00", categoryID: groceries.id, refundedTransactionID: expense.id),
+            accountingDay: 1,
+            in: context
+        )
+        _ = try TransactionManagement.create(
+            try draft(kind: .refund, amount: "350.00", categoryID: groceries.id, refundedTransactionID: expense.id),
+            accountingDay: 1,
+            in: context
+        )
+
+        let actuals = try TransactionManagement.actuals(in: try period(containing: "2026-01-15"), in: context)
+        #expect(actuals.expenses["ZAR"] == 0)
+        #expect(try TransactionManagement.refundedTotal(of: expense.id, in: context) == 600)
+    }
+
+    @Test func aRefundEditCannotPushTheTotalPastTheExpense() throws {
+        let context = try makeContext()
+        let groceries = try category(context, "Groceries")
+        let expense = try TransactionManagement.create(
+            try draft(amount: "600.00", categoryID: groceries.id),
+            accountingDay: 1,
+            in: context
+        )
+        let refund = try TransactionManagement.create(
+            try draft(kind: .refund, amount: "400.00", categoryID: groceries.id, refundedTransactionID: expense.id),
+            accountingDay: 1,
+            in: context
+        )
+
+        #expect(throws: TransactionError.refundExceedsTheExpense(remainingCanonical: "200", currencyCode: "ZAR")) {
+            try TransactionManagement.update(
+                id: refund.id,
+                with: try draft(kind: .refund, amount: "500.00", categoryID: groceries.id, refundedTransactionID: expense.id),
+                accountingDay: 1,
+                in: context
+            )
+        }
+        // Its own amount is not counted against itself, so a refund can also be corrected downward.
+        try TransactionManagement.update(
+            id: refund.id,
+            with: try draft(kind: .refund, amount: "300.00", categoryID: groceries.id, refundedTransactionID: expense.id),
+            accountingDay: 1,
+            in: context
+        )
+        #expect(try TransactionManagement.transaction(id: refund.id, in: context)?.amountCanonical == "300")
+    }
+
+    @Test func anExpenseWithRefundsCannotChangeItsAmountCurrencyOrCategory() throws {
+        let context = try makeContext()
+        let groceries = try category(context, "Groceries")
+        let transport = try category(context, "Transport")
+        let expense = try TransactionManagement.create(
+            try draft(amount: "600.00", categoryID: groceries.id),
+            accountingDay: 1,
+            in: context
+        )
+        _ = try TransactionManagement.create(
+            try draft(kind: .refund, amount: "150.00", categoryID: groceries.id, refundedTransactionID: expense.id),
+            accountingDay: 1,
+            in: context
+        )
+
+        #expect(throws: TransactionError.expenseIsFixedByItsRefunds) {
+            try TransactionManagement.update(
+                id: expense.id,
+                with: try draft(amount: "500.00", categoryID: groceries.id),
+                accountingDay: 1,
+                in: context
+            )
+        }
+        #expect(throws: TransactionError.expenseIsFixedByItsRefunds) {
+            try TransactionManagement.update(
+                id: expense.id,
+                with: try draft(amount: "600.00", categoryID: transport.id),
+                accountingDay: 1,
+                in: context
+            )
+        }
+        #expect(throws: TransactionError.expenseIsFixedByItsRefunds) {
+            try TransactionManagement.update(
+                id: expense.id,
+                with: try draft(amount: "600.00", currency: "USD", categoryID: groceries.id),
+                accountingDay: 1,
+                in: context
+            )
+        }
+        #expect(try TransactionManagement.transaction(id: expense.id, in: context)?.amountCanonical == "600")
+    }
+
+    @Test func anExpenseWithRefundsKeepsItsWordsEditable() throws {
+        let context = try makeContext()
+        let groceries = try category(context, "Groceries")
+        let expense = try TransactionManagement.create(
+            try draft(amount: "600.00", description: "Winter coat", categoryID: groceries.id),
+            accountingDay: 1,
+            in: context
+        )
+        _ = try TransactionManagement.create(
+            try draft(kind: .refund, amount: "150.00", categoryID: groceries.id, refundedTransactionID: expense.id),
+            accountingDay: 1,
+            in: context
+        )
+
+        try TransactionManagement.update(
+            id: expense.id,
+            with: try draft(amount: "600.00", description: "Winter coat, blue", categoryID: groceries.id, note: "kept the slip"),
+            accountingDay: 1,
+            in: context
+        )
+        let edited = try #require(try TransactionManagement.transaction(id: expense.id, in: context))
+        #expect(edited.descriptionText == "Winter coat, blue")
+        #expect(edited.note == "kept the slip")
+    }
+
+    @Test func anExpenseCanBeEditedAgainOnceItsRefundsAreGone() throws {
+        let context = try makeContext()
+        let groceries = try category(context, "Groceries")
+        let expense = try TransactionManagement.create(
+            try draft(amount: "600.00", categoryID: groceries.id),
+            accountingDay: 1,
+            in: context
+        )
+        let refund = try TransactionManagement.create(
+            try draft(kind: .refund, amount: "150.00", categoryID: groceries.id, refundedTransactionID: expense.id),
+            accountingDay: 1,
+            in: context
+        )
+        try TransactionManagement.delete(id: refund.id, in: context)
+
+        try TransactionManagement.update(
+            id: expense.id,
+            with: try draft(amount: "550.00", categoryID: groceries.id),
+            accountingDay: 1,
+            in: context
+        )
+        #expect(try TransactionManagement.transaction(id: expense.id, in: context)?.amountCanonical == "550")
+    }
+
+    // MARK: Period filtering: the register reads history, not only today
+
+    @Test func theRegisterReadsAPeriodThatIsNotTheCurrentOne() throws {
+        let context = try makeContext()
+        let groceries = try category(context, "Groceries")
+        let january = try period(containing: "2026-01-15")
+        let february = try period(containing: "2026-02-15")
+        let januaryMovement = try TransactionManagement.create(
+            try draft(amount: "120.00", date: "2026-01-15", categoryID: groceries.id, description: "January shop"),
+            accountingDay: 1,
+            in: context
+        )
+        let februaryMovement = try TransactionManagement.create(
+            try draft(amount: "80.00", date: "2026-02-15", categoryID: groceries.id, description: "February shop"),
+            accountingDay: 1,
+            in: context
+        )
+
+        #expect(try TransactionManagement.transactions(in: january, in: context).map(\.id) == [januaryMovement.id])
+        #expect(try TransactionManagement.transactions(in: february, in: context).map(\.id) == [februaryMovement.id])
+        #expect(try TransactionManagement.actuals(in: january, in: context).expenses["ZAR"] == 120)
+    }
+
+    @Test func aCompletedPeriodStaysReadableAfterItCloses() throws {
+        let context = try makeContext()
+        let groceries = try category(context, "Groceries")
+        let january = try period(containing: "2026-01-15")
+        let movement = try TransactionManagement.create(
+            try draft(amount: "120.00", date: "2026-01-15", categoryID: groceries.id, description: "January shop"),
+            accountingDay: 1,
+            in: context
+        )
+        try completeAccount(for: january, in: context)
+
+        #expect(try TransactionManagement.transactions(in: january, in: context).map(\.id) == [movement.id])
+        #expect(try TransactionManagement.actuals(in: january, in: context).expenses["ZAR"] == 120)
     }
 }

@@ -9,20 +9,26 @@ import Testing
 /// plan lists the live model types, so two versions with the same record set compute the same schema
 /// checksum, and SwiftData refuses a migration plan whose stages share a checksum. A field with a
 /// default is an implicit lightweight migration inside the current version instead, which is why
-/// FIN-07 added none.
+/// FIN-07's description field added no version, while the FIN-07 amendment record and the FIN-19
+/// account record each did.
+///
+/// Nothing here is a literal count. The version count and the stage count are read off `recordSets`,
+/// so the next stage adds one line to the list and edits nothing else in this file or in any test that
+/// calls `expectTheCurrentSchema()`.
 enum SchemaExpectations {
-    /// Every version the plan knows, oldest first. Adding a version means adding it here and to
-    /// `AccountMigrationPlan.schemas` and `AccountMigrationPlan.stages`.
+    /// Every version the plan knows, oldest first. Adding a version means adding it here; the plan's
+    /// `schemas` and `stages` are asserted against this list below.
     static let recordSets: [any VersionedSchema.Type] = [
         AccountSchemaV1.self,
         AccountSchemaV2.self,
         AccountSchemaV3.self,
         AccountSchemaV4.self,
-        AccountSchemaV5.self
+        AccountSchemaV5.self,
+        AccountSchemaV6.self
     ]
 
     /// The version every container opens.
-    static let currentVersionIdentifier = Schema.Version(5, 0, 0)
+    static let currentVersionIdentifier = Schema.Version(6, 0, 0)
 
     static var schemaCount: Int { recordSets.count }
     static var stageCount: Int { recordSets.count - 1 }
@@ -35,5 +41,10 @@ enum SchemaExpectations {
         #expect(AccountMigrationPlan.schemas.map { $0.versionIdentifier } == recordSets.map { $0.versionIdentifier })
         #expect(AccountMigrationPlan.schemas.count == schemaCount)
         #expect(AccountMigrationPlan.stages.count == stageCount)
+        // The list is the whole truth: every version identifier is distinct and increasing, so a
+        // duplicated or out-of-order entry cannot slip past the count checks above.
+        let identifiers = recordSets.map { $0.versionIdentifier }
+        #expect(Set(identifiers).count == identifiers.count)
+        #expect(zip(identifiers, identifiers.dropFirst()).allSatisfy { $0 < $1 })
     }
 }

@@ -433,7 +433,7 @@ enum AccountSchemaV4: VersionedSchema {
 /// completed period writes. Additive, so the stage is lightweight. FIN-07's description field rides
 /// this stage: a version is added when the record set changes, never for a field alone, because two
 /// versions with the same record set share one schema checksum and SwiftData refuses a plan whose
-/// stages share a checksum. FIN-19 adds the account record and its own version when it comes.
+/// stages share a checksum.
 enum AccountSchemaV5: VersionedSchema {
     static let versionIdentifier = Schema.Version(5, 0, 0)
 
@@ -442,20 +442,32 @@ enum AccountSchemaV5: VersionedSchema {
     }
 }
 
+/// Version 6 adds the FIN-19 financial account record: the cash and bank accounts the user defines,
+/// which is what lets a transfer be a linked pair instead of a single one-sided movement. Additive,
+/// so the stage is lightweight again. FIN-19's transfer direction rides this stage as a defaulted
+/// field on `TransactionRecord`, for the same reason FIN-07's description did.
+enum AccountSchemaV6: VersionedSchema {
+    static let versionIdentifier = Schema.Version(6, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        AccountSchemaV5.models + [FinancialAccountRecord.self]
+    }
+}
+
 /// The schema every container opens, and the only name call sites use. A later Stage 6 record set
 /// moves this alias forward instead of renaming call sites again.
-typealias AccountCurrentSchema = AccountSchemaV5
+typealias AccountCurrentSchema = AccountSchemaV6
 
 enum AccountMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
         [
             AccountSchemaV1.self, AccountSchemaV2.self, AccountSchemaV3.self,
-            AccountSchemaV4.self, AccountSchemaV5.self
+            AccountSchemaV4.self, AccountSchemaV5.self, AccountSchemaV6.self
         ]
     }
 
     static var stages: [MigrationStage] {
-        [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5]
+        [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6]
     }
 
     /// Lightweight for the same reason as V1 to V2: V3 only adds record types.
@@ -475,6 +487,13 @@ enum AccountMigrationPlan: SchemaMigrationPlan {
     static let migrateV4toV5 = MigrationStage.lightweight(
         fromVersion: AccountSchemaV4.self,
         toVersion: AccountSchemaV5.self
+    )
+
+    /// Lightweight once more: V6 adds the financial account record and nothing that exists changes
+    /// shape apart from one defaulted field on `TransactionRecord`.
+    static let migrateV5toV6 = MigrationStage.lightweight(
+        fromVersion: AccountSchemaV5.self,
+        toVersion: AccountSchemaV6.self
     )
 
     /// Lightweight because V2 only adds a record type. A store written at 1.0.0 opens at 2.0.0 with

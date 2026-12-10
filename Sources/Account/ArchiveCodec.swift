@@ -23,10 +23,13 @@ enum ArchiveError: Error, Equatable {
 /// never reaches a restore.
 enum ArchiveCodec {
     static let format = "account-archive"
-    /// Format 2 adds the FIN-04 financial categories. Format 1 files stay readable; a file written
-    /// by this version is rejected cleanly by an older app through the version check, not the
-    /// checksum.
-    static let currentFormatVersion = 6
+    /// What each format carries: 1 the Phase 1 records; 2 the FIN-04 financial categories; 3 the
+    /// FIN-03 income sources, expectations and receipts; 4 the FIN-05 budgets and allocations; 5 the
+    /// FIN-07 register's description on every movement; 6 the FIN-07 amendment audit; 7 the FIN-19
+    /// financial accounts and the transfer direction on each end of a pair. Older files stay
+    /// readable; a file written by this version is rejected cleanly by an older app through the
+    /// version check, not the checksum.
+    static let currentFormatVersion = 7
 
     private struct File: Codable {
         var format: String
@@ -112,6 +115,7 @@ enum ArchiveCodec {
         duplicates((payload.transactions ?? []).map(\.id), "transaction")
         duplicates((payload.budgets ?? []).map(\.id), "budget")
         duplicates((payload.budgetAllocations ?? []).map(\.id), "budget allocation")
+        duplicates((payload.financialAccounts ?? []).map(\.id), "financial account")
         duplicates((payload.transactionAmendments ?? []).map(\.id), "transaction amendment")
 
         for item in payload.financialCategories ?? [] where FinancialCategoryKind(rawValue: item.kindRawValue) == nil {
@@ -133,12 +137,27 @@ enum ArchiveCodec {
             problems.append("transaction \(item.id) has an unknown kind")
         }
         let transactionIDs = Set((payload.transactions ?? []).map(\.id))
+        let accountIDs = Set((payload.financialAccounts ?? []).map(\.id))
         for item in payload.transactions ?? [] {
             if let event = item.linkedExpectedEventID, !expectedEventIDs.contains(event) {
                 problems.append("transaction \(item.id) points at a missing expected income event")
             }
             if let linked = item.linkedTransactionID, !transactionIDs.contains(linked) {
                 problems.append("transaction \(item.id) points at a missing transaction")
+            }
+            if let account = item.accountID, !accountIDs.contains(account) {
+                problems.append("transaction \(item.id) points at a missing financial account")
+            }
+            if item.kindRawValue == TransactionKind.transfer.rawValue {
+                if let raw = item.transferDirectionRawValue {
+                    if TransferDirection(rawValue: raw) == nil {
+                        problems.append("transaction \(item.id) has an unknown transfer direction")
+                    }
+                } else {
+                    problems.append("transfer \(item.id) has no direction")
+                }
+            } else if item.transferDirectionRawValue != nil {
+                problems.append("transaction \(item.id) has a transfer direction but is not a transfer")
             }
         }
 
@@ -154,6 +173,39 @@ enum ArchiveCodec {
             if item.kindRawValue != TransactionAmendmentKind.deleted.rawValue,
                !transactionIDs.contains(item.transactionID) {
                 problems.append("transaction amendment \(item.id) points at a missing transaction")
+            }
+        }
+
+        // A transfer is exactly two records that point at each other, one debit and one credit, in
+        // two different accounts (FIN-02 sections 5.7 and 6.1). A file that carries half a pair is
+        // refused rather than restored into a register that cannot balance it.
+        var transactionsByID: [UUID: ArchiveTransaction] = [:]
+        for item in payload.transactions ?? [] where transactionsByID[item.id] == nil {
+            transactionsByID[item.id] = item
+        }
+        for item in payload.transactions ?? [] where item.kindRawValue == TransactionKind.transfer.rawValue {
+            guard let linked = item.linkedTransactionID else {
+                problems.append("transfer \(item.id) has no counterpart")
+                continue
+            }
+            guard let counterpart = transactionsByID[linked] else {
+                // Half a pair: the end that should be here is not. The missing id is reported above
+                // as a dangling reference; this is the fact that matters about the pair itself.
+                problems.append("transfer \(item.id) has no counterpart")
+                continue
+            }
+            if counterpart.kindRawValue != TransactionKind.transfer.rawValue {
+                problems.append("transfer \(item.id) points at a transaction that is not a transfer")
+                continue
+            }
+            if counterpart.linkedTransactionID != item.id {
+                problems.append("transfer \(item.id) and its counterpart do not point at each other")
+            }
+            if counterpart.transferDirectionRawValue == item.transferDirectionRawValue {
+                problems.append("transfer \(item.id) and its counterpart have the same direction")
+            }
+            if let account = item.accountID, let other = counterpart.accountID, account == other {
+                problems.append("transfer \(item.id) has both ends in one account")
             }
         }
 
@@ -277,6 +329,8 @@ enum ArchiveExporter {
                 .map(ArchiveBudget.init).sorted { $0.id.uuidString < $1.id.uuidString },
             budgetAllocations: try context.fetch(FetchDescriptor<BudgetAllocationRecord>())
                 .map(ArchiveBudgetAllocation.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            financialAccounts: try context.fetch(FetchDescriptor<FinancialAccountRecord>())
+                .map(ArchiveFinancialAccount.init).sorted { $0.id.uuidString < $1.id.uuidString },
             transactionAmendments: try context.fetch(FetchDescriptor<TransactionAmendmentRecord>())
                 .map(ArchiveTransactionAmendment.init).sorted { $0.id.uuidString < $1.id.uuidString }
         )

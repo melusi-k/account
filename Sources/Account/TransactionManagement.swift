@@ -14,7 +14,7 @@ import SwiftData
 
 /// What the register form collects. Amount and date stay optional so validation can say which field
 /// is missing rather than inventing a default.
-struct TransactionDraft: Equatable, Sendable {
+struct TransactionDraft: Equatable {
     var kind: TransactionKind = .expense
     var amount: DecimalAmount?
     var date: CivilDate?

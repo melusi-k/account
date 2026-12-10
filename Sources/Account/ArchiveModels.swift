@@ -113,6 +113,8 @@ struct ArchiveTransaction: Codable, Hashable, Sendable {
     var linkedSavingsGoalID: UUID?
     var linkedTransactionID: UUID?
     var conversionEvidenceJSON: String?
+    /// Added in format 5 (FIN-07). Absent in an older archive, which stays readable.
+    var descriptionText: String?
     var note: String?
     var createdAt: Date
     var updatedAt: Date
@@ -132,9 +134,39 @@ struct ArchiveTransaction: Codable, Hashable, Sendable {
         linkedSavingsGoalID = record.linkedSavingsGoalID
         linkedTransactionID = record.linkedTransactionID
         conversionEvidenceJSON = record.conversionEvidenceJSON
+        descriptionText = record.descriptionText.isEmpty ? nil : record.descriptionText
         note = record.note
         createdAt = record.createdAt
         updatedAt = record.updatedAt
+    }
+}
+
+/// One FIN-19 financial account (format 6).
+/// The audit a correction to a completed period writes (FIN-07 AC-5). It travels with the backup so
+/// the reason and the before/after values survive a restore.
+struct ArchiveTransactionAmendment: Codable, Hashable, Sendable {
+    var id: UUID
+    var transactionID: UUID
+    var periodStartISO: String
+    var periodEndISO: String
+    var kindRawValue: String
+    var reason: String
+    var occurredAt: Date
+    var beforeJSON: String?
+    var afterJSON: String?
+    var changedFieldsJSON: String?
+
+    init(_ record: TransactionAmendmentRecord) {
+        id = record.id
+        transactionID = record.transactionID
+        periodStartISO = record.periodStartISO
+        periodEndISO = record.periodEndISO
+        kindRawValue = record.kindRawValue
+        reason = record.reason
+        occurredAt = record.occurredAt
+        beforeJSON = record.beforeJSON
+        afterJSON = record.afterJSON
+        changedFieldsJSON = record.changedFieldsJSON
     }
 }
 
@@ -454,6 +486,8 @@ struct ArchivePayload: Codable, Hashable, Sendable {
     /// Added in format 4 (FIN-05). Absent in an older archive, which stays readable.
     var budgets: [ArchiveBudget]? = nil
     var budgetAllocations: [ArchiveBudgetAllocation]? = nil
+    /// Added in format 6 (FIN-07's amendment path). Absent in an older archive, which stays readable.
+    var transactionAmendments: [ArchiveTransactionAmendment]? = nil
 
     var counts: ArchiveCounts {
         ArchiveCounts(
@@ -470,7 +504,8 @@ struct ArchivePayload: Codable, Hashable, Sendable {
             expectedIncomeEvents: (expectedIncomeEvents ?? []).count,
             transactions: (transactions ?? []).count,
             budgets: (budgets ?? []).count,
-            budgetAllocations: (budgetAllocations ?? []).count
+            budgetAllocations: (budgetAllocations ?? []).count,
+            transactionAmendments: (transactionAmendments ?? []).count
         )
     }
 }
@@ -490,4 +525,5 @@ struct ArchiveCounts: Hashable, Sendable {
     var transactions: Int = 0
     var budgets: Int = 0
     var budgetAllocations: Int = 0
+    var transactionAmendments: Int = 0
 }

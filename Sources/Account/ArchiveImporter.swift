@@ -9,6 +9,7 @@ enum ArchiveItemKind: String, Hashable, Sendable {
     case transaction
     case budget
     case budgetAllocation
+    case transactionAmendment
     case commitment
     case pauseInterval
     case workingAccount
@@ -102,6 +103,11 @@ enum ArchiveImporter {
             }
             if let transactions = payload.transactions {
                 try reconcile(transactions, in: context, id: \.id, localID: \TransactionRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
+            }
+            // The amendment audit comes after the movements it describes, and a backup written before
+            // the amendment path existed carries no opinion about it.
+            if let transactionAmendments = payload.transactionAmendments {
+                try reconcile(transactionAmendments, in: context, id: \.id, localID: \TransactionAmendmentRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
             }
             // Same rule for the FIN-05 plan: a backup from before budgets existed leaves the local
             // budgets and allocations alone.
@@ -247,8 +253,22 @@ enum ArchiveImporter {
             localDTO: { ArchiveTransaction($0) }, secondaryKey: nil, localSecondary: nil,
             similarKey: nil, localSimilar: nil,
             parentSkipped: { receipt in
-                guard let event = receipt.linkedExpectedEventID else { return false }
-                return expectedEventsSkipped.contains(event)
+                if let event = receipt.linkedExpectedEventID, expectedEventsSkipped.contains(event) {
+                    return true
+                }
+                return false
+            },
+            make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
+        )
+        let transactionsSkipped = tally.skipped
+        try mergeKind(
+            payload.transactionAmendments ?? [], kind: .transactionAmendment, context: context, choices: choices, dryRun: dryRun, tally: &tally,
+            id: \.id, label: { $0.reason }, localID: \TransactionAmendmentRecord.id,
+            localDTO: { ArchiveTransactionAmendment($0) }, secondaryKey: nil, localSecondary: nil,
+            similarKey: nil, localSimilar: nil,
+            parentSkipped: { amendment in
+                amendment.kindRawValue != TransactionAmendmentKind.deleted.rawValue
+                    && transactionsSkipped.contains(amendment.transactionID)
             },
             make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
         )

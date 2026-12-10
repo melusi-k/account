@@ -112,6 +112,7 @@ extension ArchiveTransaction {
         record.linkedSavingsGoalID = linkedSavingsGoalID
         record.linkedTransactionID = linkedTransactionID
         record.conversionEvidenceJSON = conversionEvidenceJSON
+        record.descriptionText = descriptionText ?? ""
         record.note = note
         record.createdAt = createdAt
         record.updatedAt = updatedAt
@@ -128,6 +129,36 @@ extension ArchiveTransaction {
             periodEndISO: periodEndISO
         )
         apply(to: record)
+        return record
+    }
+}
+
+extension ArchiveTransactionAmendment {
+    func apply(to record: TransactionAmendmentRecord) {
+        record.transactionID = transactionID
+        record.periodStartISO = periodStartISO
+        record.periodEndISO = periodEndISO
+        record.kindRawValue = kindRawValue
+        record.reason = reason
+        record.occurredAt = occurredAt
+        record.beforeJSON = beforeJSON
+        record.afterJSON = afterJSON
+        record.changedFieldsJSON = changedFieldsJSON
+    }
+
+    func makeRecord() -> TransactionAmendmentRecord {
+        let record = TransactionAmendmentRecord(
+            id: id,
+            transactionID: transactionID,
+            periodStartISO: periodStartISO,
+            periodEndISO: periodEndISO,
+            kindRawValue: kindRawValue,
+            reason: reason,
+            occurredAt: occurredAt,
+            beforeJSON: beforeJSON,
+            afterJSON: afterJSON,
+            changedFieldsJSON: changedFieldsJSON
+        )
         return record
     }
 }

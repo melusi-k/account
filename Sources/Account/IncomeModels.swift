@@ -129,6 +129,10 @@ final class TransactionRecord {
     var linkedSavingsGoalID: UUID?
     var linkedTransactionID: UUID?
     var conversionEvidenceJSON: String?
+    /// FIN-07: what the movement was, in the user's own words. A defaulted field, so the store
+    /// migrates to schema V5 without a custom stage and an income receipt written by FIN-03 reads
+    /// back unchanged.
+    var descriptionText: String = ""
     var note: String?
     var createdAt: Date
     var updatedAt: Date
@@ -148,6 +152,7 @@ final class TransactionRecord {
         linkedSavingsGoalID: UUID? = nil,
         linkedTransactionID: UUID? = nil,
         conversionEvidenceJSON: String? = nil,
+        descriptionText: String = "",
         note: String? = nil,
         createdAt: Date = .now,
         updatedAt: Date = .now
@@ -166,6 +171,7 @@ final class TransactionRecord {
         self.linkedSavingsGoalID = linkedSavingsGoalID
         self.linkedTransactionID = linkedTransactionID
         self.conversionEvidenceJSON = conversionEvidenceJSON
+        self.descriptionText = descriptionText
         self.note = note
         self.createdAt = createdAt
         self.updatedAt = updatedAt
@@ -176,6 +182,13 @@ final class TransactionRecord {
     var amount: DecimalAmount? { try? DecimalAmount(value: amountCanonical, currencyCode: currencyCode) }
 
     var date: CivilDate? { try? CivilDate(iso8601: dateISO) }
+
+    /// The period the movement belongs to, as stored on the record (PRD-002 rule 4.1).
+    var period: AccountingPeriod? {
+        guard let start = try? CivilDate(iso8601: periodStartISO),
+              let end = try? CivilDate(iso8601: periodEndISO) else { return nil }
+        return try? AccountingPeriod(startDate: start, endDate: end)
+    }
 }
 
 // MARK: - Kinds and frequencies

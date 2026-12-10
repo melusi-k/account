@@ -429,17 +429,33 @@ enum AccountSchemaV4: VersionedSchema {
     }
 }
 
+/// Version 5 adds one record type: the FIN-07 amendment record, the audit a correction to a
+/// completed period writes. Additive, so the stage is lightweight. FIN-07's description field rides
+/// this stage: a version is added when the record set changes, never for a field alone, because two
+/// versions with the same record set share one schema checksum and SwiftData refuses a plan whose
+/// stages share a checksum. FIN-19 adds the account record and its own version when it comes.
+enum AccountSchemaV5: VersionedSchema {
+    static let versionIdentifier = Schema.Version(5, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        AccountSchemaV4.models + [TransactionAmendmentRecord.self]
+    }
+}
+
 /// The schema every container opens, and the only name call sites use. A later Stage 6 record set
 /// moves this alias forward instead of renaming call sites again.
-typealias AccountCurrentSchema = AccountSchemaV4
+typealias AccountCurrentSchema = AccountSchemaV5
 
 enum AccountMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [AccountSchemaV1.self, AccountSchemaV2.self, AccountSchemaV3.self, AccountSchemaV4.self]
+        [
+            AccountSchemaV1.self, AccountSchemaV2.self, AccountSchemaV3.self,
+            AccountSchemaV4.self, AccountSchemaV5.self
+        ]
     }
 
     static var stages: [MigrationStage] {
-        [migrateV1toV2, migrateV2toV3, migrateV3toV4]
+        [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5]
     }
 
     /// Lightweight for the same reason as V1 to V2: V3 only adds record types.
@@ -452,6 +468,13 @@ enum AccountMigrationPlan: SchemaMigrationPlan {
     static let migrateV3toV4 = MigrationStage.lightweight(
         fromVersion: AccountSchemaV3.self,
         toVersion: AccountSchemaV4.self
+    )
+
+    /// Lightweight again: V5 adds the amendment record and nothing that exists changes shape apart
+    /// from one defaulted field on `TransactionRecord`.
+    static let migrateV4toV5 = MigrationStage.lightweight(
+        fromVersion: AccountSchemaV4.self,
+        toVersion: AccountSchemaV5.self
     )
 
     /// Lightweight because V2 only adds a record type. A store written at 1.0.0 opens at 2.0.0 with

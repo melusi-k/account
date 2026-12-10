@@ -26,7 +26,7 @@ enum ArchiveCodec {
     /// Format 2 adds the FIN-04 financial categories. Format 1 files stay readable; a file written
     /// by this version is rejected cleanly by an older app through the version check, not the
     /// checksum.
-    static let currentFormatVersion = 4
+    static let currentFormatVersion = 6
 
     private struct File: Codable {
         var format: String
@@ -112,6 +112,7 @@ enum ArchiveCodec {
         duplicates((payload.transactions ?? []).map(\.id), "transaction")
         duplicates((payload.budgets ?? []).map(\.id), "budget")
         duplicates((payload.budgetAllocations ?? []).map(\.id), "budget allocation")
+        duplicates((payload.transactionAmendments ?? []).map(\.id), "transaction amendment")
 
         for item in payload.financialCategories ?? [] where FinancialCategoryKind(rawValue: item.kindRawValue) == nil {
             problems.append("financial category \(item.id) has an unknown kind")
@@ -131,9 +132,28 @@ enum ArchiveCodec {
         for item in payload.transactions ?? [] where TransactionKind(rawValue: item.kindRawValue) == nil {
             problems.append("transaction \(item.id) has an unknown kind")
         }
+        let transactionIDs = Set((payload.transactions ?? []).map(\.id))
         for item in payload.transactions ?? [] {
             if let event = item.linkedExpectedEventID, !expectedEventIDs.contains(event) {
                 problems.append("transaction \(item.id) points at a missing expected income event")
+            }
+            if let linked = item.linkedTransactionID, !transactionIDs.contains(linked) {
+                problems.append("transaction \(item.id) points at a missing transaction")
+            }
+        }
+
+        // An amendment is the audit of a correction to a completed period: it must say what it did and
+        // why, and a correction to a movement that is still in the register must point at one.
+        for item in payload.transactionAmendments ?? [] {
+            if TransactionAmendmentKind(rawValue: item.kindRawValue) == nil {
+                problems.append("transaction amendment \(item.id) has an unknown kind")
+            }
+            if item.reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                problems.append("transaction amendment \(item.id) has no reason")
+            }
+            if item.kindRawValue != TransactionAmendmentKind.deleted.rawValue,
+               !transactionIDs.contains(item.transactionID) {
+                problems.append("transaction amendment \(item.id) points at a missing transaction")
             }
         }
 
@@ -256,7 +276,9 @@ enum ArchiveExporter {
             budgets: try context.fetch(FetchDescriptor<BudgetRecord>())
                 .map(ArchiveBudget.init).sorted { $0.id.uuidString < $1.id.uuidString },
             budgetAllocations: try context.fetch(FetchDescriptor<BudgetAllocationRecord>())
-                .map(ArchiveBudgetAllocation.init).sorted { $0.id.uuidString < $1.id.uuidString }
+                .map(ArchiveBudgetAllocation.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            transactionAmendments: try context.fetch(FetchDescriptor<TransactionAmendmentRecord>())
+                .map(ArchiveTransactionAmendment.init).sorted { $0.id.uuidString < $1.id.uuidString }
         )
     }
 }

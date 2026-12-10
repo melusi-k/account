@@ -421,12 +421,11 @@ struct TransactionTests {
         #expect(try TransactionManagement.transactions(in: context).isEmpty)
     }
 
-    /// A transfer is two sides of one movement, and a pair needs the financial accounts that arrive
-    /// with FIN-19. Until then FIN-07 refuses the kind rather than storing one side of it, which
-    /// would read as an expense or an income and would be wrong in every total.
-    @Test func aTransferIsRefusedUntilThereAreFinancialAccounts() throws {
+    /// FIN-19 replaced the blanket refusal: a transfer is recorded as a pair, so a single-sided
+    /// draft is still refused, now because one side of a pair cannot stand alone.
+    @Test func aSingleSidedTransferDraftIsRefused() throws {
         let context = try makeContext()
-        #expect(throws: TransactionError.transfersNeedFinancialAccounts) {
+        #expect(throws: TransactionError.transferMustBeRecordedAsAPair) {
             try TransactionManagement.create(
                 try draft(kind: .transfer, amount: "1000.00", description: "To savings"),
                 accountingDay: 1,

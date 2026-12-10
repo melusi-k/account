@@ -111,8 +111,8 @@ final class ExpectedIncomeEventRecord {
 
 /// One actual financial movement (FIN-02 section 5.7). FIN-03 writes and reads the `income` kind
 /// only, as the receipt of an expected event; FIN-07 owns the full register (expense, refund,
-/// transfer, edits across periods). `accountID` is optional here because manual accounts arrive
-/// with FIN-19: until then a receipt records what arrived, without inventing an account.
+/// transfer, edits across periods). `accountID` is optional: a receipt can be recorded before the
+/// user sets any accounts up (FIN-19).
 @Model
 final class TransactionRecord {
     @Attribute(.unique) var id: UUID
@@ -133,6 +133,10 @@ final class TransactionRecord {
     /// migrates to schema V5 without a custom stage and an income receipt written by FIN-03 reads
     /// back unchanged.
     var descriptionText: String = ""
+    /// FIN-19: which end of a transfer this record is, `debit` or `credit`. Nil for every other
+    /// kind. A transfer pair is symmetric in shape, so this is what makes an account's balance a
+    /// signed sum (FIN-02 sections 5.7 and 7). Defaulted, so it rides the V6 stage.
+    var transferDirectionRawValue: String?
     var note: String?
     var createdAt: Date
     var updatedAt: Date
@@ -152,6 +156,7 @@ final class TransactionRecord {
         linkedSavingsGoalID: UUID? = nil,
         linkedTransactionID: UUID? = nil,
         conversionEvidenceJSON: String? = nil,
+        transferDirectionRawValue: String? = nil,
         descriptionText: String = "",
         note: String? = nil,
         createdAt: Date = .now,
@@ -171,6 +176,7 @@ final class TransactionRecord {
         self.linkedSavingsGoalID = linkedSavingsGoalID
         self.linkedTransactionID = linkedTransactionID
         self.conversionEvidenceJSON = conversionEvidenceJSON
+        self.transferDirectionRawValue = transferDirectionRawValue
         self.descriptionText = descriptionText
         self.note = note
         self.createdAt = createdAt
@@ -182,6 +188,12 @@ final class TransactionRecord {
     var amount: DecimalAmount? { try? DecimalAmount(value: amountCanonical, currencyCode: currencyCode) }
 
     var date: CivilDate? { try? CivilDate(iso8601: dateISO) }
+
+    /// Which end of a transfer this record is, when it is one.
+    var transferDirection: TransferDirection? {
+        guard let raw = transferDirectionRawValue else { return nil }
+        return TransferDirection(rawValue: raw)
+    }
 
     /// The period the movement belongs to, as stored on the record (PRD-002 rule 4.1).
     var period: AccountingPeriod? {

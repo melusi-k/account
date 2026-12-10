@@ -34,6 +34,23 @@ final class AppLockUITests: XCTestCase {
         return app
     }
 
+    /// Diagnostic only, for the App lock switch that refuses to turn on in CI. Everything the test
+    /// can see about the switch and the screen is printed to the log, because the xcresult is not
+    /// reachable from where this is read and a screenshot would not be either.
+    @MainActor
+    private func logAppLockState(_ app: XCUIApplication, _ toggle: XCUIElement, at point: String) {
+        let alerts = app.alerts.allElementsBoundByIndex.map(\.label)
+        print("""
+        APP LOCK DIAGNOSTIC [\(point)]
+          toggle.debugDescription: \(toggle.debugDescription)
+          toggle.exists: \(toggle.exists)  isEnabled: \(toggle.isEnabled)  isHittable: \(toggle.isHittable)
+          toggle.frame: \(toggle.frame)
+          toggle.value: \(String(describing: toggle.value))
+          window.frame: \(app.windows.firstMatch.frame)
+          alerts.count: \(app.alerts.count)  labels: \(alerts)
+        """)
+    }
+
     /// AC-046: with lock on and authentication failing, the app starts locked and shows
     /// the neutral lock screen, with no commitment content reachable.
     @MainActor
@@ -126,11 +143,13 @@ final class AppLockUITests: XCTestCase {
 
         // Tap the switch element itself, so the hit point is resolved against the element when the
         // touch is delivered, and retry once if a slow runner swallowed the tap.
-        for _ in 0..<2 where (toggle.value as? String) != "1" {
+        for attempt in 0..<2 where (toggle.value as? String) != "1" {
+            logAppLockState(app, toggle, at: "before tap \(attempt + 1)")
             toggle.tap()
             let turnedOn = NSPredicate(format: "value == %@", "1")
             let pending = XCTNSPredicateExpectation(predicate: turnedOn, object: toggle)
             _ = XCTWaiter().wait(for: [pending], timeout: 6)
+            logAppLockState(app, toggle, at: "after tap \(attempt + 1)")
         }
         // A failure here has two possible shapes and the assertion below cannot tell them apart, so
         // keep what is actually on screen: the switch's own state, any alert over it, and what sits
@@ -141,6 +160,8 @@ final class AppLockUITests: XCTestCase {
             failureState.lifetime = .keepAlways
             add(failureState)
         }
+        logAppLockState(app, toggle, at: "before the assertion")
+        print("APP LOCK DIAGNOSTIC [hierarchy before the assertion]\n\(app.debugDescription)")
         XCTAssertEqual(toggle.value as? String, "1")
         XCTAssertTrue(
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Lock after")).firstMatch

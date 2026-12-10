@@ -146,7 +146,9 @@ struct TransactionSnapshot: Codable, Equatable, Sendable {
         return changed.sorted()
     }
 
-    static func encode<T: Encodable>(_ value: T) throws -> String {
+    /// Named so it cannot collide with the `encode(to:)` that `Codable` synthesis puts on this type:
+    /// a static member called `encode` next to the protocol requirement makes every call ambiguous.
+    static func jsonString<T: Encodable>(_ value: T) throws -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         return String(decoding: try encoder.encode(value), as: UTF8.self)
@@ -258,9 +260,9 @@ enum TransactionAmendmentManagement {
         let before = TransactionSnapshot(record)
         let after = TransactionSnapshot(validated: validated, id: record.id)
         let changed = TransactionSnapshot.changedFields(from: before, to: after)
-        let beforeJSON = try TransactionSnapshot.encode(before)
-        let afterJSON = try TransactionSnapshot.encode(after)
-        let changedJSON = try TransactionSnapshot.encode(changed)
+        let beforeJSON = try TransactionSnapshot.jsonString(before)
+        let afterJSON = try TransactionSnapshot.jsonString(after)
+        let changedJSON = try TransactionSnapshot.jsonString(changed)
 
         let amendment = TransactionAmendmentRecord(
             transactionID: record.id,
@@ -305,7 +307,7 @@ enum TransactionAmendmentManagement {
 
         let newID = UUID()
         let after = TransactionSnapshot(validated: validated, id: newID)
-        let afterJSON = try TransactionSnapshot.encode(after)
+        let afterJSON = try TransactionSnapshot.jsonString(after)
         let record = TransactionRecord(
             id: newID,
             kindRawValue: validated.kind.rawValue,
@@ -366,7 +368,7 @@ enum TransactionAmendmentManagement {
         guard refunds.isEmpty else { throw TransactionError.expenseHasRefunds }
 
         // Encoded before any mutation, for the same reason as above.
-        let beforeJSON = try TransactionSnapshot.encode(TransactionSnapshot(record))
+        let beforeJSON = try TransactionSnapshot.jsonString(TransactionSnapshot(record))
         let amendment = TransactionAmendmentRecord(
             transactionID: record.id,
             periodStartISO: record.periodStartISO,

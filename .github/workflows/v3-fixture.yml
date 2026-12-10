@@ -77,21 +77,14 @@ jobs:
           @MainActor
           struct WriteV3StoreTests {
               @Test func writesTheShippedVersionThreeStore() throws {
-                  // The app's own Documents directory inside the simulator, found again from the host
-                  // by the step below. An environment variable would be the neater way to name the
-                  // path, but TEST_RUNNER_ variables do not reach this test process: the first
-                  // attempt at this workflow failed with the variable nil, so the path is discovered
-                  // rather than passed.
-                  let directory = try FileManager.default.url(
-                      for: .documentDirectory,
-                      in: .userDomainMask,
-                      appropriateFor: nil,
-                      create: true
-                  )
-                  let url = directory.appending(path: "default.store")
+                  // Opened the way the app opens it, with no configuration, so the store lands where
+                  // the app's own store lands: Library/Application Support/default.store inside the
+                  // app's data container. The collect step below takes that exact path. An environment
+                  // variable naming the path was tried first and did not survive: TEST_RUNNER_
+                  // variables do not reach this test process, so it was nil and the writer wrote
+                  // nothing.
                   let container = try ModelContainer(
-                      for: Schema(versionedSchema: AccountCurrentSchema.self),
-                      configurations: ModelConfiguration(url: url)
+                      for: Schema(versionedSchema: AccountCurrentSchema.self)
                   )
                   let context = container.mainContext
                   let writtenAt = Date(timeIntervalSinceReferenceDate: 800_000_000)
@@ -115,6 +108,12 @@ jobs:
                       ))
                   }
                   try context.save()
+
+                  // The store has to hold these rows before anything is copied out of it. A store that
+                  // opens and seeds itself but carries none of the writer's rows is exactly the
+                  // fixture this workflow produced once already, and it proved nothing.
+                  let written = try context.fetch(FetchDescriptor<TransactionRecord>())
+                  #expect(written.count == rows.count, "the writer's own rows must be readable before it exits")
               }
           }
           SWIFT
@@ -128,11 +127,10 @@ jobs:
             -only-testing:AccountTests/WriteV3StoreTests \
             CODE_SIGNING_ALLOWED=NO
 
-          # The writer test writes into the app's Documents directory inside the simulator, so the
-          # store is collected from that app's own data container. The container is matched by the
-          # app's bundle identifier rather than by whichever container happens to hold a file called
-          # default.store: a second container with the same file name would otherwise decide the
-          # fixture, and the test would then fail for a reason nobody could read.
+          # The container is matched by the app's bundle identifier rather than by whichever container
+          # happens to hold a file called default.store: a second container with the same file name
+          # would otherwise decide the fixture, and the test would then fail for a reason nobody could
+          # read.
           containers="$HOME/Library/Developer/CoreSimulator/Devices/$DEVICE_ID/data/Containers/Data/Application"
           find "$containers" -maxdepth 2 -name .com.apple.mobile_container_manager.metadata.plist > "$RUNNER_TEMP/containers.txt"
           count=0
@@ -148,13 +146,28 @@ jobs:
             echo "Expected exactly one data container for $APP_BUNDLE_ID, found $count." >&2
             exit 1
           fi
-          store="$(find "$container" -name 'default.store' -type f -print -quit)"
-          if [ -z "$store" ]; then
-            echo "The writer test produced no store in $container." >&2
+          # The exact path, not a search. The app opens its store with no configuration, so the
+          # writer's store is the app's store, at Library/Application Support/default.store inside the
+          # container matched above. A find took the first default.store it saw and produced a seeded,
+          # empty store once; that must never happen again.
+          store="$container/Library/Application Support/default.store"
+          if [ ! -f "$store" ]; then
+            echo "No store at $store" >&2
             exit 1
           fi
           echo "store: $store"
-          cp "$store"* "$RUNNER_TEMP/v3-store/"
+          cp "$store" "$RUNNER_TEMP/v3-store/default.store"
+          for sidecar in "$store-wal" "$store-shm"; do
+            if [ -f "$sidecar" ]; then
+              cp "$sidecar" "$RUNNER_TEMP/v3-store/$(basename "$sidecar")"
+            fi
+          done
+          rows="$(sqlite3 "$RUNNER_TEMP/v3-store/default.store" 'select count(*) from ZTRANSACTIONRECORD;')"
+          echo "TransactionRecord rows: $rows"
+          if [ "${rows:-0}" -lt 3 ]; then
+            echo "The store holds $rows transaction rows, so the writer test's three rows are not in it." >&2
+            exit 1
+          fi
           ls -l "$RUNNER_TEMP/v3-store/"
 
       - name: Commit the fixture

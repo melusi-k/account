@@ -77,12 +77,18 @@ jobs:
           @MainActor
           struct WriteV3StoreTests {
               @Test func writesTheShippedVersionThreeStore() throws {
-                  let path = try #require(ProcessInfo.processInfo.environment["V3_STORE_PATH"])
-                  let url = URL(filePath: path)
-                  try FileManager.default.createDirectory(
-                      at: url.deletingLastPathComponent(),
-                      withIntermediateDirectories: true
+                  // The app's own Documents directory inside the simulator, found again from the host
+                  // by the step below. An environment variable would be the neater way to name the
+                  // path, but TEST_RUNNER_ variables do not reach this test process: the first
+                  // attempt at this workflow failed with the variable nil, so the path is discovered
+                  // rather than passed.
+                  let directory = try FileManager.default.url(
+                      for: .documentDirectory,
+                      in: .userDomainMask,
+                      appropriateFor: nil,
+                      create: true
                   )
+                  let url = directory.appending(path: "default.store")
                   let container = try ModelContainer(
                       for: Schema(versionedSchema: AccountCurrentSchema.self),
                       configurations: ModelConfiguration(url: url)
@@ -119,8 +125,19 @@ jobs:
             -scheme Account \
             -destination "platform=iOS Simulator,id=$DEVICE_ID" \
             -only-testing:AccountTests/WriteV3StoreTests \
-            CODE_SIGNING_ALLOWED=NO \
-            TEST_RUNNER_V3_STORE_PATH="$RUNNER_TEMP/v3-store/default.store"
+            CODE_SIGNING_ALLOWED=NO
+
+          # The writer test writes into the app's Documents directory inside the simulator, so the
+          # store is collected from that device's data container. Every file with the store's name is
+          # copied, which takes the sidecars when SQLite left any behind.
+          store="$(find "$HOME/Library/Developer/CoreSimulator/Devices/$DEVICE_ID/data/Containers/Data/Application" -name 'default.store' -type f -print -quit)"
+          if [ -z "$store" ]; then
+            echo "The writer test produced no store in the simulator's data container." >&2
+            exit 1
+          fi
+          echo "store: $store"
+          cp "$store"* "$RUNNER_TEMP/v3-store/"
+          ls -l "$RUNNER_TEMP/v3-store/"
 
       - name: Commit the fixture
         if: steps.check.outputs.present == 'false'

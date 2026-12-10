@@ -9,7 +9,6 @@ enum ArchiveItemKind: String, Hashable, Sendable {
     case transaction
     case budget
     case budgetAllocation
-    case financialAccount
     case transactionAmendment
     case commitment
     case pauseInterval
@@ -101,11 +100,6 @@ enum ArchiveImporter {
             }
             if let expectedIncomeEvents = payload.expectedIncomeEvents {
                 try reconcile(expectedIncomeEvents, in: context, id: \.id, localID: \ExpectedIncomeEventRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
-            }
-            // Same rule for the FIN-19 accounts, and they come before the transactions that
-            // reference them.
-            if let financialAccounts = payload.financialAccounts {
-                try reconcile(financialAccounts, in: context, id: \.id, localID: \FinancialAccountRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
             }
             if let transactions = payload.transactions {
                 try reconcile(transactions, in: context, id: \.id, localID: \TransactionRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
@@ -254,24 +248,12 @@ enum ArchiveImporter {
         )
         let expectedEventsSkipped = tally.skipped
         try mergeKind(
-            payload.financialAccounts ?? [], kind: .financialAccount, context: context, choices: choices, dryRun: dryRun, tally: &tally,
-            id: \.id, label: { $0.name }, localID: \FinancialAccountRecord.id,
-            localDTO: { ArchiveFinancialAccount($0) }, secondaryKey: nil, localSecondary: nil,
-            similarKey: { Self.normalized($0.name) }, localSimilar: { Self.normalized($0.name) },
-            parentSkipped: nil,
-            make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
-        )
-        let accountsSkipped = tally.skipped
-        try mergeKind(
             payload.transactions ?? [], kind: .transaction, context: context, choices: choices, dryRun: dryRun, tally: &tally,
             id: \.id, label: { $0.dateISO }, localID: \TransactionRecord.id,
             localDTO: { ArchiveTransaction($0) }, secondaryKey: nil, localSecondary: nil,
             similarKey: nil, localSimilar: nil,
             parentSkipped: { receipt in
                 if let event = receipt.linkedExpectedEventID, expectedEventsSkipped.contains(event) {
-                    return true
-                }
-                if let account = receipt.accountID, accountsSkipped.contains(account) {
                     return true
                 }
                 return false

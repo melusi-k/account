@@ -90,6 +90,7 @@ struct TransactionSnapshot: Codable, Equatable, Sendable {
     var dateISO: String
     var periodStartISO: String
     var periodEndISO: String
+    var accountID: UUID?
     var categoryID: UUID?
     var linkedExpectedEventID: UUID?
     var linkedCommitmentID: UUID?
@@ -105,6 +106,7 @@ struct TransactionSnapshot: Codable, Equatable, Sendable {
         dateISO = record.dateISO
         periodStartISO = record.periodStartISO
         periodEndISO = record.periodEndISO
+        accountID = record.accountID
         categoryID = record.categoryID
         linkedExpectedEventID = record.linkedExpectedEventID
         linkedCommitmentID = record.linkedCommitmentID
@@ -121,6 +123,7 @@ struct TransactionSnapshot: Codable, Equatable, Sendable {
         dateISO = validated.date.iso8601
         periodStartISO = validated.period.startDate.iso8601
         periodEndISO = validated.period.endDate.iso8601
+        accountID = validated.accountID
         categoryID = validated.categoryID
         linkedExpectedEventID = validated.linkedExpectedEventID
         linkedCommitmentID = validated.linkedCommitmentID
@@ -137,6 +140,7 @@ struct TransactionSnapshot: Codable, Equatable, Sendable {
         if before.dateISO != after.dateISO { changed.append("dateISO") }
         if before.periodStartISO != after.periodStartISO { changed.append("periodStartISO") }
         if before.periodEndISO != after.periodEndISO { changed.append("periodEndISO") }
+        if before.accountID != after.accountID { changed.append("accountID") }
         if before.categoryID != after.categoryID { changed.append("categoryID") }
         if before.linkedExpectedEventID != after.linkedExpectedEventID { changed.append("linkedExpectedEventID") }
         if before.linkedCommitmentID != after.linkedCommitmentID { changed.append("linkedCommitmentID") }
@@ -229,6 +233,11 @@ enum TransactionAmendmentManagement {
         guard let record = try TransactionManagement.transaction(id: id, in: context) else {
             throw TransactionAmendmentError.transactionNotFound
         }
+        // A transfer is a pair. Correcting one end would leave the pair disagreeing, so a transfer is
+        // removed as a pair by amendment and recorded again, never edited on one side.
+        guard record.kindRawValue != TransactionKind.transfer.rawValue else {
+            throw TransactionError.transferSideCannotBeEdited
+        }
         guard let currentPeriod = record.period else {
             throw TransactionAmendmentError.transactionNotFound
         }
@@ -316,6 +325,7 @@ enum TransactionAmendmentManagement {
             dateISO: validated.date.iso8601,
             periodStartISO: validated.period.startDate.iso8601,
             periodEndISO: validated.period.endDate.iso8601,
+            accountID: validated.accountID,
             categoryID: validated.categoryID,
             linkedExpectedEventID: validated.linkedExpectedEventID,
             linkedCommitmentID: validated.linkedCommitmentID,
@@ -344,8 +354,9 @@ enum TransactionAmendmentManagement {
         return (record, amendment)
     }
 
-    /// Removes a movement from a completed period, keeping what it was in the audit. An expense that
-    /// refunds point at is refused, exactly as it is in an open period.
+    /// Removes a movement from a completed period, keeping what it was in the audit. A transfer is
+    /// removed as a pair, with one audit row for each end. An expense that refunds point at is
+    /// refused, exactly as it is in an open period.
     @discardableResult
     static func remove(
         id: UUID,
@@ -364,27 +375,47 @@ enum TransactionAmendmentManagement {
             throw TransactionAmendmentError.amendmentNeedsACompletedPeriod
         }
 
-        let refunds = try TransactionManagement.refundsAgainst(id: id, in: context)
-        guard refunds.isEmpty else { throw TransactionError.expenseHasRefunds }
+        var removed: [TransactionRecord] = [record]
+        if record.kindRawValue == TransactionKind.transfer.rawValue {
+            if let counterpart = try TransactionManagement.transferCounterpart(of: record, in: context) {
+                guard let otherPeriod = counterpart.period else {
+                    throw TransactionAmendmentError.transactionNotFound
+                }
+                guard try IncomeManagement.isCompleted(otherPeriod, in: context) else {
+                    throw TransactionAmendmentError.amendmentNeedsACompletedPeriod
+                }
+                removed.append(counterpart)
+            }
+        } else {
+            let refunds = try TransactionManagement.refundsAgainst(id: id, in: context)
+            guard refunds.isEmpty else { throw TransactionError.expenseHasRefunds }
+        }
 
         // Encoded before any mutation, for the same reason as above.
-        let beforeJSON = try TransactionSnapshot.jsonString(TransactionSnapshot(record))
-        let amendment = TransactionAmendmentRecord(
-            transactionID: record.id,
-            periodStartISO: record.periodStartISO,
-            periodEndISO: record.periodEndISO,
-            kindRawValue: TransactionAmendmentKind.deleted.rawValue,
-            reason: validatedReason,
-            occurredAt: now,
-            beforeJSON: beforeJSON,
-            afterJSON: nil,
-            changedFieldsJSON: nil
-        )
+        var amendments: [TransactionAmendmentRecord] = []
+        for row in removed {
+            let beforeJSON = try TransactionSnapshot.jsonString(TransactionSnapshot(row))
+            amendments.append(TransactionAmendmentRecord(
+                transactionID: row.id,
+                periodStartISO: row.periodStartISO,
+                periodEndISO: row.periodEndISO,
+                kindRawValue: TransactionAmendmentKind.deleted.rawValue,
+                reason: validatedReason,
+                occurredAt: now,
+                beforeJSON: beforeJSON,
+                afterJSON: nil,
+                changedFieldsJSON: nil
+            ))
+        }
 
         try context.transaction {
-            context.delete(record)
-            context.insert(amendment)
+            for row in removed {
+                context.delete(row)
+            }
+            for amendment in amendments {
+                context.insert(amendment)
+            }
         }
-        return [amendment]
+        return amendments
     }
 }

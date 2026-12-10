@@ -6,6 +6,13 @@ import SwiftData
 // and contract C3 defines the occurrence counting; PRD-002 rule 4.8 says commitments appear in
 // planned capacity automatically and are never re-entered as budget lines. The one rule that
 // governs this file: an obligation is capacity, not spending.
+//
+// FIN-08 (issue #83) reads the payments through the same definition this file uses, so the state an
+// obligation reports and the reconciliation's outstanding figure can never disagree: `CommitmentPayments`
+// is the one reader, and a payment counts net of the refunds that name it. The state is decided
+// against the period's scheduled total, which is what contract C6's "outstanding = scheduled - paid"
+// needs; comparing a payment with a single occurrence's amount would mark one week of a weekly
+// commitment as the whole period paid.
 
 // MARK: - Obligations
 
@@ -31,8 +38,9 @@ struct CommitmentObligation: Equatable, Identifiable {
     var occurrenceCount: Int
     var firstOccurrenceISO: String?
     var scheduledAmount: DecimalAmount?
-    /// Money recorded against this commitment inside the period, in the commitment's own currency.
-    /// Nil when the commitment carries no amount, because there is nothing to compare against.
+    /// Money recorded against this commitment inside the period, in the commitment's own currency,
+    /// net of the refunds that name those payments. Nil when the commitment carries no amount,
+    /// because there is nothing to compare against.
     var paidAmount: Decimal?
     var state: CommitmentObligationState
 
@@ -59,17 +67,39 @@ enum CommitmentCapacity {
         today: CivilDate,
         in context: ModelContext
     ) throws -> [CommitmentObligation] {
+        try obligations(period: period, today: today, payments: nil, in: context)
+    }
+
+    /// The same count with the period's payments already read, so the reconciliation (FIN-08) hands
+    /// in the map it needs anyway rather than the store being read twice for one answer.
+    static func obligations(
+        period: AccountingPeriod,
+        today: CivilDate,
+        payments: [UUID: [CommitmentPayment]]?,
+        in context: ModelContext
+    ) throws -> [CommitmentObligation] {
         let scheduled = try scheduledObligations(period: period, in: context)
         guard !scheduled.isEmpty else { return [] }
-        let payments = try paymentsByCommitment(period: period, in: context)
+        let paymentsByCommitment: [UUID: [CommitmentPayment]]
+        if let payments {
+            paymentsByCommitment = payments
+        } else {
+            paymentsByCommitment = try CommitmentPayments.linkedPayments(in: period, in: context)
+        }
 
         return scheduled.map { item in
             let amount = item.amount
-            let paid = amount.map { currency in payments[item.record.id]?[currency.currencyCode] ?? 0 }
-            let paidValue = paid ?? 0
+            let settled = amount.map { currency in
+                CommitmentPayments.settledTotal(
+                    of: paymentsByCommitment[item.record.id] ?? [],
+                    currencyCode: currency.currencyCode
+                )
+            }
+            let paidValue = settled ?? 0
+            let total = amount.map { $0.decimalValue * Decimal(item.dates.count) }
             let first = item.dates.first
             let state: CommitmentObligationState
-            if let amount, amount.decimalValue > 0, paidValue >= amount.decimalValue {
+            if let total, total > 0, paidValue >= total {
                 state = .paid
             } else if paidValue > 0 {
                 state = .partiallyPaid
@@ -84,7 +114,7 @@ enum CommitmentCapacity {
                 occurrenceCount: item.dates.count,
                 firstOccurrenceISO: first?.iso8601,
                 scheduledAmount: amount,
-                paidAmount: paid,
+                paidAmount: settled,
                 state: state
             )
         }
@@ -157,27 +187,5 @@ enum CommitmentCapacity {
             return nil
         }
         return try? DecimalAmount(value: canonical, currencyCode: currencyCode)
-    }
-
-    /// Money recorded against a commitment inside the period, per commitment and currency. A payment
-    /// is an expense with the commitment linked, which is the linkage FIN-07 builds on; it is read
-    /// here so an obligation can say what is paid, and it is never subtracted from the capacity the
-    /// plan reserves (rule 4.8: the obligation is counted once, the payment is actual spending).
-    private static func paymentsByCommitment(
-        period: AccountingPeriod,
-        in context: ModelContext
-    ) throws -> [UUID: [String: Decimal]] {
-        let start = period.startDate.iso8601
-        let transactions = try context.fetch(FetchDescriptor<TransactionRecord>(
-            predicate: #Predicate { $0.periodStartISO == start }
-        ))
-        var totals: [UUID: [String: Decimal]] = [:]
-        for transaction in transactions {
-            guard transaction.kindRawValue == TransactionKind.expense.rawValue,
-                  let commitmentID = transaction.linkedCommitmentID,
-                  let amount = transaction.amount else { continue }
-            totals[commitmentID, default: [:]][amount.currencyCode, default: 0] += amount.decimalValue
-        }
-        return totals
     }
 }

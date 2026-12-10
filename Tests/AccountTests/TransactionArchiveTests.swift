@@ -573,6 +573,11 @@ struct TransactionArchiveTests {
         try target.save()
 
         let expected = ["refunds against \(expense.id) add up to more than the expense records"]
+        // The refusal is a projection of the merge, so the preview reports it as well, and it is
+        // reached before the merge writes anything.
+        #expect(throws: ArchiveError.integrity(expected)) {
+            _ = try ArchiveImporter.previewMerge(payload, into: target)
+        }
         #expect(throws: ArchiveError.integrity(expected)) {
             _ = try ArchiveImporter.merge(payload, into: target, defaults: defaults)
         }

@@ -26,7 +26,7 @@ enum ArchiveCodec {
     /// Format 2 adds the FIN-04 financial categories. Format 1 files stay readable; a file written
     /// by this version is rejected cleanly by an older app through the version check, not the
     /// checksum.
-    static let currentFormatVersion = 4
+    static let currentFormatVersion = 5
 
     private struct File: Codable {
         var format: String
@@ -131,9 +131,13 @@ enum ArchiveCodec {
         for item in payload.transactions ?? [] where TransactionKind(rawValue: item.kindRawValue) == nil {
             problems.append("transaction \(item.id) has an unknown kind")
         }
+        let transactionIDs = Set((payload.transactions ?? []).map(\.id))
         for item in payload.transactions ?? [] {
             if let event = item.linkedExpectedEventID, !expectedEventIDs.contains(event) {
                 problems.append("transaction \(item.id) points at a missing expected income event")
+            }
+            if let linked = item.linkedTransactionID, !transactionIDs.contains(linked) {
+                problems.append("transaction \(item.id) points at a missing transaction")
             }
         }
 

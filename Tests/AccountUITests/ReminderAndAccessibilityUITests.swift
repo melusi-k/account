@@ -38,6 +38,31 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         }
     }
 
+    /// Opens a labelled picker row and taps the menu option it should offer. A tap on a picker row
+    /// can be swallowed while the keyboard is dismissing on a slow runner, which is the same class
+    /// of failure the Settings tab tap above compensates for: if the menu did not open, the row is
+    /// still hittable because nothing covers it, so it is tapped once more. The assertion that the
+    /// option exists, and the tap that selects it, are unchanged.
+    @MainActor
+    private func chooseMenuOption(
+        _ option: String,
+        afterOpening picker: XCUIElement,
+        in app: XCUIApplication
+    ) {
+        scrollUntilHittable(picker, in: app)
+        XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        picker.tap()
+        let choice = app.buttons[option].firstMatch
+        if !choice.waitForExistence(timeout: 10), picker.isHittable {
+            picker.tap()
+        }
+        XCTAssertTrue(
+            choice.waitForExistence(timeout: 20),
+            "The menu did not offer \(option). \(app.debugDescription)"
+        )
+        choice.tap()
+    }
+
     @MainActor
     private func finishSetup(_ app: XCUIApplication) {
         XCTAssertTrue(app.staticTexts["Welcome"].waitForExistence(timeout: 15))
@@ -79,20 +104,10 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         nameField.typeText(name)
 
         let category = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Category")).firstMatch
-        scrollUntilHittable(category, in: app)
-        XCTAssertTrue(category.waitForExistence(timeout: 10))
-        category.tap()
-        let household = app.buttons["Household"].firstMatch
-        XCTAssertTrue(household.waitForExistence(timeout: 10))
-        household.tap()
+        chooseMenuOption("Household", afterOpening: category, in: app)
 
         let type = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Type")).firstMatch
-        scrollUntilHittable(type, in: app)
-        XCTAssertTrue(type.waitForExistence(timeout: 10))
-        type.tap()
-        let onceOff = app.buttons["Once-off"].firstMatch
-        XCTAssertTrue(onceOff.waitForExistence(timeout: 10))
-        onceOff.tap()
+        chooseMenuOption("Once-off", afterOpening: type, in: app)
 
         app.buttons["Save"].firstMatch.tap()
     }

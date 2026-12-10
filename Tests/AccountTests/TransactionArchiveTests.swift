@@ -450,4 +450,145 @@ struct TransactionArchiveTests {
         #expect(ArchiveCodec.validate(payload).contains { $0.contains("has no reason") })
     }
 
+    // MARK: FIN-07 review, finding 2: a file is held to the refund rules the register enforces
+
+    /// `seedRegister`'s payload, with the ids the refund tests need to break one thing at a time.
+    private func seededPayload(
+        _ context: ModelContext,
+        defaults: UserDefaults
+    ) throws -> (payload: ArchivePayload, expenseID: UUID, refundID: UUID, receiptID: UUID) {
+        let (expense, refund, receipt) = try seedRegister(context)
+        return (try exported(context, defaults: defaults), expense.id, refund.id, receipt.id)
+    }
+
+    @Test func aRefundThatNamesNoExpenseIsRefused() throws {
+        let context = try makeContext()
+        let (defaults, clean) = try makeDefaults()
+        defer { clean() }
+        let seeded = try seededPayload(context, defaults: defaults)
+        var payload = seeded.payload
+        try mutate(&payload, transaction: seeded.refundID) { $0.linkedTransactionID = nil }
+
+        let problems = ArchiveCodec.validate(payload)
+        #expect(problems.contains { $0.contains("names no expense") })
+        let data = try ArchiveCodec.encode(payload)
+        #expect(throws: ArchiveError.integrity(problems)) {
+            _ = try ArchiveCodec.decode(data)
+        }
+    }
+
+    @Test func aRefundThatOffsetsSomethingOtherThanAnExpenseIsRefused() throws {
+        let context = try makeContext()
+        let (defaults, clean) = try makeDefaults()
+        defer { clean() }
+        let seeded = try seededPayload(context, defaults: defaults)
+        var payload = seeded.payload
+        // The receipt is a real movement in the file, so the link is not dangling: it is simply not
+        // an expense, which is what a refund may not name.
+        try mutate(&payload, transaction: seeded.refundID) { $0.linkedTransactionID = seeded.receiptID }
+
+        let problems = ArchiveCodec.validate(payload)
+        #expect(problems.contains { $0.contains("not an expense") })
+        let data = try ArchiveCodec.encode(payload)
+        #expect(throws: ArchiveError.integrity(problems)) {
+            _ = try ArchiveCodec.decode(data)
+        }
+    }
+
+    @Test func aRefundInADifferentCurrencyFromItsExpenseIsRefused() throws {
+        let context = try makeContext()
+        let (defaults, clean) = try makeDefaults()
+        defer { clean() }
+        let seeded = try seededPayload(context, defaults: defaults)
+        var payload = seeded.payload
+        try mutate(&payload, transaction: seeded.refundID) { $0.currencyCode = "USD" }
+
+        let problems = ArchiveCodec.validate(payload)
+        #expect(problems.contains { $0.contains("different currency") })
+        let data = try ArchiveCodec.encode(payload)
+        #expect(throws: ArchiveError.integrity(problems)) {
+            _ = try ArchiveCodec.decode(data)
+        }
+    }
+
+    @Test func aRefundInADifferentCategoryFromItsExpenseIsRefused() throws {
+        let context = try makeContext()
+        let (defaults, clean) = try makeDefaults()
+        defer { clean() }
+        let seeded = try seededPayload(context, defaults: defaults)
+        var payload = seeded.payload
+        let transport = try category(context, "Transport")
+        try mutate(&payload, transaction: seeded.refundID) { $0.categoryID = transport.id }
+
+        let problems = ArchiveCodec.validate(payload)
+        #expect(problems.contains { $0.contains("different category") })
+        let data = try ArchiveCodec.encode(payload)
+        #expect(throws: ArchiveError.integrity(problems)) {
+            _ = try ArchiveCodec.decode(data)
+        }
+    }
+
+    @Test func refundsThatAddUpToMoreThanTheExpenseAreRefused() throws {
+        let context = try makeContext()
+        let (defaults, clean) = try makeDefaults()
+        defer { clean() }
+        let seeded = try seededPayload(context, defaults: defaults)
+        var payload = seeded.payload
+        // The expense records 600 and the refund 150; 700 is one refund too large on its own.
+        try mutate(&payload, transaction: seeded.refundID) { $0.amountCanonical = "700" }
+
+        let problems = ArchiveCodec.validate(payload)
+        #expect(problems.contains { $0.contains("add up to more than the expense records") })
+        let data = try ArchiveCodec.encode(payload)
+        #expect(throws: ArchiveError.integrity(problems)) {
+            _ = try ArchiveCodec.decode(data)
+        }
+    }
+
+    @Test func aMergeThatWouldOverdrawAnExpenseIsRefused() throws {
+        let source = try makeContext()
+        let (defaults, clean) = try makeDefaults()
+        defer { clean() }
+        let (expense, refund, receipt) = try seedRegister(source)
+        let payload = try exported(source, defaults: defaults)
+
+        // A store restored from this file and then changed on its own: the file's own refunds are
+        // sound, and they overdraw the expense only once they are added to what the store holds.
+        let target = try makeContext()
+        _ = try ArchiveImporter.replace(payload, into: target, defaults: defaults)
+        let groceries = try category(target, "Groceries")
+        try TransactionManagement.delete(id: refund.id, in: target)
+        let replacement = try TransactionManagement.create(
+            try draft(
+                kind: .refund,
+                amount: "500.00",
+                date: "2026-01-20",
+                description: "Coat returned again",
+                categoryID: groceries.id,
+                refundedTransactionID: expense.id
+            ),
+            accountingDay: 1,
+            in: target
+        )
+        try target.save()
+
+        let expected = ["refunds against \(expense.id) add up to more than the expense records"]
+        // The refusal is a projection of the merge, so the preview reports it as well, and it is
+        // reached before the merge writes anything.
+        #expect(throws: ArchiveError.integrity(expected)) {
+            _ = try ArchiveImporter.previewMerge(payload, into: target)
+        }
+        #expect(throws: ArchiveError.integrity(expected)) {
+            _ = try ArchiveImporter.merge(payload, into: target, defaults: defaults)
+        }
+        // The refusal left the store exactly as it was: the expense, the receipt the replace wrote,
+        // and the store's own refund. The file's refund is not among them, which is the part a count
+        // alone cannot say.
+        #expect(
+            Set(try target.fetch(FetchDescriptor<TransactionRecord>()).map(\.id))
+                == Set([expense.id, receipt.id, replacement.id])
+        )
+        #expect(try TransactionManagement.refundsAgainst(id: expense.id, in: target).map(\.amountCanonical) == ["500"])
+    }
+
 }

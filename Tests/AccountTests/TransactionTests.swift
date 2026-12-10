@@ -861,6 +861,46 @@ struct TransactionTests {
         #expect(try TransactionManagement.transaction(id: expense.id, in: context)?.amountCanonical == "600")
     }
 
+    @Test func anExpenseWithRefundsCannotBecomeARefund() throws {
+        let context = try makeContext()
+        let groceries = try category(context, "Groceries")
+        let expense = try TransactionManagement.create(
+            try draft(amount: "600.00", categoryID: groceries.id),
+            accountingDay: 1,
+            in: context
+        )
+        _ = try TransactionManagement.create(
+            try draft(kind: .refund, amount: "150.00", categoryID: groceries.id, refundedTransactionID: expense.id),
+            accountingDay: 1,
+            in: context
+        )
+        // The refund this change would write is one creation accepts on its own: same currency and
+        // category as the expense it names, smaller than that expense, dated inside an open period.
+        // What refuses the change is the freeze, not the rules a refund has to satisfy.
+        let other = try TransactionManagement.create(
+            try draft(amount: "700.00", date: "2026-01-12", description: "Sofa", categoryID: groceries.id),
+            accountingDay: 1,
+            in: context
+        )
+
+        #expect(throws: TransactionError.expenseIsFixedByItsRefunds) {
+            try TransactionManagement.update(
+                id: expense.id,
+                with: try draft(
+                    kind: .refund,
+                    amount: "600.00",
+                    categoryID: groceries.id,
+                    refundedTransactionID: other.id
+                ),
+                accountingDay: 1,
+                in: context
+            )
+        }
+        // The expense is still an expense, and the refunds still name one.
+        #expect(try TransactionManagement.transaction(id: expense.id, in: context)?.kindRawValue == TransactionKind.expense.rawValue)
+        #expect(try TransactionManagement.refundsAgainst(id: expense.id, in: context).count == 1)
+    }
+
     @Test func anExpenseWithRefundsKeepsItsWordsEditable() throws {
         let context = try makeContext()
         let groceries = try category(context, "Groceries")

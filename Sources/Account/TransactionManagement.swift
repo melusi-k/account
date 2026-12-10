@@ -288,17 +288,8 @@ enum TransactionManagement {
         guard record.kindRawValue != TransactionKind.transfer.rawValue else {
             throw TransactionError.transferSideCannotBeEdited
         }
-        // An expense that refunds point at is fixed in the three fields those refunds must match:
-        // changing its amount, currency or category would leave the pair disagreeing about what was
-        // spent. Its words and its date stay editable, and the refunds can be removed to free it.
-        if !(try refundsAgainst(id: id, in: context)).isEmpty {
-            let sameAmount = draft.amount?.canonicalValue == record.amountCanonical
-                && draft.amount?.currencyCode == record.currencyCode
-            let sameCategory = draft.categoryID == record.categoryID
-            guard sameAmount, sameCategory else {
-                throw TransactionError.expenseIsFixedByItsRefunds
-            }
-        }
+        // An expense that refunds point at is frozen, and the amendment path holds to the same check.
+        try assertRefundFreezeHolds(draft, against: record, in: context)
         let validated = try validate(
             draft,
             accountingDay: accountingDay,
@@ -428,6 +419,31 @@ enum TransactionManagement {
             .reduce(Decimal(0)) { total, row in
                 total + (row.amount?.decimalValue ?? 0)
             }
+    }
+
+    /// The freeze refunds put on the expense they name. While a refund points at an expense, that
+    /// expense cannot change its kind, amount, currency or category: a refund must name an expense,
+    /// in the same currency and category, for no more than the expense records, so every one of those
+    /// fields is a fact the refunds depend on. The kind is one of them because changing the expense
+    /// into a refund would leave the refunds naming something that is no longer an expense. Words,
+    /// note, date and account stay editable, and removing the refunds frees the movement.
+    ///
+    /// The open-period edit and the amendment path both call this, so a closed-period correction can
+    /// never be allowed something an open-period edit is refused, which is exactly how the kind came
+    /// to be missing from the freeze in the first place.
+    static func assertRefundFreezeHolds(
+        _ draft: TransactionDraft,
+        against record: TransactionRecord,
+        in context: ModelContext
+    ) throws {
+        guard !(try refundsAgainst(id: record.id, in: context)).isEmpty else { return }
+        let sameKind = draft.kind.rawValue == record.kindRawValue
+        let sameAmount = draft.amount?.canonicalValue == record.amountCanonical
+            && draft.amount?.currencyCode == record.currencyCode
+        let sameCategory = draft.categoryID == record.categoryID
+        guard sameKind, sameAmount, sameCategory else {
+            throw TransactionError.expenseIsFixedByItsRefunds
+        }
     }
 
     /// The refunds that point at a movement, which is what makes it an expense with history.

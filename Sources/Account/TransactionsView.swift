@@ -732,7 +732,7 @@ enum TransactionCopy {
             let figure = remaining.formatted(.currency(code: currencyCode))
             return "The refunds on that expense may not add up to more than it cost. \(figure) of it is left to refund."
         case .expenseIsFixedByItsRefunds:
-            return "An expense that has refunds cannot change its amount, currency or category. Remove the refunds first."
+            return "An expense that has refunds cannot change its kind, amount, currency or category. Remove the refunds first."
         case .refundMustMatchTheExpense:
             return "The refund must be in the same category and currency as the expense it offsets."
         case .expenseHasRefunds:

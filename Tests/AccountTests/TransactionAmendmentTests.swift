@@ -299,6 +299,46 @@ struct TransactionAmendmentTests {
         #expect(try TransactionManagement.transaction(id: refund.id, in: context)?.linkedTransactionID == expense.id)
     }
 
+    @Test func aCorrectionCannotTurnAnExpenseIntoARefund() throws {
+        let context = try makeContext()
+        let (expense, groceries) = try januaryWithOneExpense(context)
+        _ = try TransactionAmendmentManagement.record(
+            try draft(kind: .refund, amount: "150.00", date: "2026-01-25", categoryID: groceries.id, refundedTransactionID: expense.id),
+            reason: "Coat was partly returned",
+            accountingDay: 1,
+            in: context
+        )
+        // A second expense in the closed period, so the refund the correction would write is one the
+        // amendment path accepts on its own: same currency and category, smaller than its target.
+        let other = try TransactionAmendmentManagement.record(
+            try draft(amount: "700.00", date: "2026-01-28", description: "Sofa", categoryID: groceries.id),
+            reason: "Sofa paid from the same account",
+            accountingDay: 1,
+            in: context
+        ).record
+
+        #expect(throws: TransactionError.expenseIsFixedByItsRefunds) {
+            try TransactionAmendmentManagement.amend(
+                id: expense.id,
+                with: try draft(
+                    kind: .refund,
+                    amount: "600.00",
+                    date: "2026-01-15",
+                    categoryID: groceries.id,
+                    refundedTransactionID: other.id
+                ),
+                reason: "Booked it as a refund",
+                accountingDay: 1,
+                in: context
+            )
+        }
+        // Nothing was written: the movement is still an expense, its refunds still name it, and the
+        // refused correction left no audit row behind.
+        #expect(try TransactionManagement.transaction(id: expense.id, in: context)?.kindRawValue == TransactionKind.expense.rawValue)
+        #expect(try TransactionManagement.refundsAgainst(id: expense.id, in: context).count == 1)
+        #expect(try TransactionAmendmentManagement.amendments(forTransaction: expense.id, in: context).isEmpty)
+    }
+
     @Test func aCorrectionCannotOverRefundAnExpense() throws {
         let context = try makeContext()
         let (expense, groceries) = try januaryWithOneExpense(context)

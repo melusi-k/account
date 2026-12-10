@@ -186,6 +186,10 @@ enum ArchiveImporter {
         let summary: ArchiveMergeSummary
         do {
             summary = try runMerge(payload, into: context, choices: choices, dryRun: false)
+            // A file can be sound on its own and still overdraw an expense the store already holds,
+            // because a merge adds the file's refunds to the ones already there. The rule creation
+            // applies is checked once more on the merged result, before the single save.
+            try refuseRefundsTheMergeWouldOverdraw(payload, in: context)
             try context.save()
         } catch {
             context.rollback()
@@ -197,6 +201,42 @@ enum ArchiveImporter {
         case .useImported: apply(payload.settings, to: defaults, onlyWhereUnset: false)
         }
         return summary
+    }
+
+    /// The refunds the merge would leave in the store, against the expenses they name. Only the
+    /// expenses the file touches are checked, so a merge cannot fail over a part of the store the
+    /// file says nothing about. A refusal throws before the save and the caller rolls back, which is
+    /// the same guarantee a refused replace has (FIN-07 review, finding 2).
+    private static func refuseRefundsTheMergeWouldOverdraw(
+        _ payload: ArchivePayload,
+        in context: ModelContext
+    ) throws {
+        let imported = payload.transactions ?? []
+        var touched = Set(imported.map(\.id))
+        for item in imported where item.kindRawValue == TransactionKind.refund.rawValue {
+            if let linked = item.linkedTransactionID { touched.insert(linked) }
+        }
+        guard !touched.isEmpty else { return }
+
+        let records = try context.fetch(FetchDescriptor<TransactionRecord>())
+        var byID: [UUID: TransactionRecord] = [:]
+        for record in records { byID[record.id] = record }
+        var refunded: [UUID: Decimal] = [:]
+        for record in records where record.kindRawValue == TransactionKind.refund.rawValue {
+            guard let linked = record.linkedTransactionID else { continue }
+            refunded[linked, default: 0] += Decimal(string: record.amountCanonical) ?? 0
+        }
+
+        var problems: [String] = []
+        for id in touched.sorted(by: { $0.uuidString < $1.uuidString }) {
+            guard let expense = byID[id],
+                  expense.kindRawValue == TransactionKind.expense.rawValue,
+                  let total = refunded[id] else { continue }
+            if total > (Decimal(string: expense.amountCanonical) ?? 0) {
+                problems.append("refunds against \(id) add up to more than the expense records")
+            }
+        }
+        guard problems.isEmpty else { throw ArchiveError.integrity(problems) }
     }
 
     private struct Tally {

@@ -209,6 +209,36 @@ enum ArchiveCodec {
             }
         }
 
+        // A refund names the expense it offsets, and the register refuses a refund whose target is
+        // not an expense, whose currency or category differs from it, or that would take the refunds
+        // on it past what it cost. A file is held to the same rules, so a restore or a merge cannot
+        // write a register the register itself would refuse (FIN-07 review, finding 2).
+        var refundedByExpense: [UUID: Decimal] = [:]
+        for item in payload.transactions ?? [] where item.kindRawValue == TransactionKind.refund.rawValue {
+            guard let linked = item.linkedTransactionID else {
+                problems.append("refund \(item.id) names no expense")
+                continue
+            }
+            guard let target = transactionsByID[linked] else { continue }
+            if target.kindRawValue != TransactionKind.expense.rawValue {
+                problems.append("refund \(item.id) offsets a movement that is not an expense")
+                continue
+            }
+            if item.currencyCode != target.currencyCode {
+                problems.append("refund \(item.id) is in a different currency from the expense it offsets")
+            }
+            if item.categoryID != target.categoryID {
+                problems.append("refund \(item.id) is in a different category from the expense it offsets")
+            }
+            refundedByExpense[linked, default: 0] += Decimal(string: item.amountCanonical) ?? 0
+        }
+        for (expenseID, total) in refundedByExpense.sorted(by: { $0.key.uuidString < $1.key.uuidString }) {
+            guard let expense = transactionsByID[expenseID] else { continue }
+            if total > (Decimal(string: expense.amountCanonical) ?? 0) {
+                problems.append("refunds against \(expenseID) add up to more than the expense records")
+            }
+        }
+
         let budgetIDs = Set((payload.budgets ?? []).map(\.id))
         let budgetPeriodPairs = (payload.budgets ?? []).map { "\($0.periodStartISO)|\($0.periodEndISO)" }
         let budgetSnapshotIDs = Set(payload.completedSnapshots.map(\.id))

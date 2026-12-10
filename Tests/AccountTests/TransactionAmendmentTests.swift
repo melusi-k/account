@@ -339,7 +339,7 @@ struct TransactionAmendmentTests {
             let (expense, groceries) = try januaryWithOneExpense(context)
             let amendment = try TransactionAmendmentManagement.amend(
                 id: expense.id,
-                with: try draft(amount: "540.00", categoryID: groceries.id),
+                with: try draft(amount: "540.00", description: "Winter coat", categoryID: groceries.id),
                 reason: "Typed the wrong price",
                 accountingDay: 1,
                 in: context,

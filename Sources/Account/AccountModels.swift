@@ -429,17 +429,16 @@ enum AccountSchemaV4: VersionedSchema {
     }
 }
 
-/// Version 5 adds two record types: the FIN-19 financial account record (the cash and bank accounts
-/// the user defines, which is what lets a transfer be a linked pair instead of a single one-sided
-/// movement) and the FIN-07 amendment record (the audit a correction to a completed period writes).
-/// Additive, so the stage is lightweight. FIN-07's description field rides this stage: a version is
-/// added when the record set changes, never for a field alone, because two versions with the same
-/// record set share one schema checksum and SwiftData refuses a plan whose stages share a checksum.
+/// Version 5 adds one record type: the FIN-07 amendment record, the audit a correction to a
+/// completed period writes. Additive, so the stage is lightweight. FIN-07's description field rides
+/// this stage: a version is added when the record set changes, never for a field alone, because two
+/// versions with the same record set share one schema checksum and SwiftData refuses a plan whose
+/// stages share a checksum. FIN-19 adds the account record and its own version when it comes.
 enum AccountSchemaV5: VersionedSchema {
     static let versionIdentifier = Schema.Version(5, 0, 0)
 
     static var models: [any PersistentModel.Type] {
-        AccountSchemaV4.models + [FinancialAccountRecord.self, TransactionAmendmentRecord.self]
+        AccountSchemaV4.models + [TransactionAmendmentRecord.self]
     }
 }
 
@@ -471,8 +470,8 @@ enum AccountMigrationPlan: SchemaMigrationPlan {
         toVersion: AccountSchemaV4.self
     )
 
-    /// Lightweight again: V5 adds the financial account record and nothing that exists changes shape
-    /// apart from one defaulted field on `TransactionRecord`.
+    /// Lightweight again: V5 adds the amendment record and nothing that exists changes shape apart
+    /// from one defaulted field on `TransactionRecord`.
     static let migrateV4toV5 = MigrationStage.lightweight(
         fromVersion: AccountSchemaV4.self,
         toVersion: AccountSchemaV5.self

@@ -16,6 +16,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: v3-store-fixture
+  cancel-in-progress: true
+
 jobs:
   write-v3-store:
     name: write-v3-store

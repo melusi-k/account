@@ -223,16 +223,17 @@ struct TransactionRecoveryTests {
     // MARK: An existing store at the previous version
 
     /// A store written at version 4 opens at the current version through the plan, with its rows
-    /// intact and the newer records usable.
+    /// intact and the records the later stages add usable.
     ///
-    /// The fixture is written with `AccountSchemaV4`'s own types, which are now frozen at the shape
-    /// the published build wrote, so the record it carries is the record version 4 could hold: no
-    /// description field, because that arrived with version 5. The row therefore comes through the
-    /// stage with an empty description, which is what this asserts.
+    /// What this proves and what it does not, stated plainly because the difference matters: the
+    /// fixture is written with `AccountSchemaV4`'s own types, which are now frozen at the shape the
+    /// published build wrote. Version 4 changed no record shape, so its record set carries version 3's
+    /// frozen `TransactionRecord`: seventeen properties and no description field. The row therefore
+    /// comes through the stage with version 5's default description, which is what this asserts.
     ///
     /// This is still a store this repository writes. The independent proof, from a store the
     /// published v0.2.594 build wrote with its own definitions, is `ShippedStoreOpensTests`.
-    @Test func aStoreWrittenAtVersionFourOpensAtVersionFiveAndKeepsItsRows() throws {
+    @Test func aStoreWrittenAtVersionFourOpensAtTheCurrentVersionAndKeepsItsRows() throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let storeURL = directory.appendingPathComponent("account.store")
@@ -241,8 +242,9 @@ struct TransactionRecoveryTests {
 
         try withVersionFourStore(at: storeURL) { container in
             let context = container.mainContext
-            // The version 4 record as that version could hold it: no description field exists yet.
-            context.insert(AccountSchemaV4.TransactionRecord(
+            // Version 4's record set is version 3's, frozen: no description field exists there yet,
+            // which is why the row is written with the frozen type rather than the live class.
+            context.insert(AccountSchemaV3.TransactionRecord(
                 id: transactionID,
                 kindRawValue: TransactionKind.expense.rawValue,
                 amountCanonical: "412.5",
@@ -257,11 +259,15 @@ struct TransactionRecoveryTests {
             try context.save()
         }
 
-        // The version 4 record set cannot hold what version 5 adds, which is why the stage exists.
+        // A version's record set cannot hold what the next one adds, which is why each stage exists.
         let versionFourModels = Set(AccountSchemaV4.models.map(ObjectIdentifier.init))
         let versionFiveModels = Set(AccountSchemaV5.models.map(ObjectIdentifier.init))
+        let versionSixModels = Set(AccountSchemaV6.models.map(ObjectIdentifier.init))
         #expect(!versionFourModels.contains(ObjectIdentifier(TransactionAmendmentRecord.self)))
         #expect(versionFiveModels.contains(ObjectIdentifier(TransactionAmendmentRecord.self)))
+        #expect(!versionFiveModels.contains(ObjectIdentifier(FinancialAccountRecord.self)))
+        #expect(versionSixModels.contains(ObjectIdentifier(FinancialAccountRecord.self)))
+        #expect(versionSixModels.contains(ObjectIdentifier(TransactionAmendmentRecord.self)))
 
         try withStore(at: storeURL) { container in
             let context = container.mainContext
@@ -293,6 +299,71 @@ struct TransactionRecoveryTests {
             // And the register read from the migrated store still sees both the version 4 row and the
             // movement the amendment added.
             #expect(try TransactionManagement.transactions(in: january, in: context).count == 2)
+
+            // The record version 6 adds is usable there too: two accounts, and a transfer between
+            // them written as one pair.
+            let wallet = try FinancialAccountManagement.create(name: "Wallet", kind: .cash, currencyCode: "ZAR", in: context)
+            let savings = try FinancialAccountManagement.create(name: "Savings", kind: .bank, currencyCode: "ZAR", in: context)
+            var transfer = TransferDraft()
+            transfer.fromAccountID = wallet.id
+            transfer.toAccountID = savings.id
+            transfer.amount = try amount("400.00")
+            transfer.date = try date("2026-02-10")
+            transfer.descriptionText = "To savings"
+            let (debit, credit) = try TransactionManagement.recordTransfer(transfer, accountingDay: 1, in: context, now: t0)
+            #expect(debit.linkedTransactionID == credit.id)
+            #expect(try FinancialAccountManagement.balance(id: wallet.id, in: context).calculated == -400)
+            #expect(try FinancialAccountManagement.balance(id: savings.id, in: context).calculated == 400)
+            let february = try AccountingCalendarEngine.period(containing: try date("2026-02-15"), accountingDay: 1)
+            #expect(try TransactionManagement.transactions(in: february, in: context).count == 2)
+        }
+    }
+
+    // MARK: A transfer pair, which is two records and one movement
+
+    @Test func aTransferPairSurvivesRelaunch() throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let storeURL = directory.appendingPathComponent("account.store")
+        var walletID: UUID?
+        var savingsID: UUID?
+
+        try withStore(at: storeURL) { container in
+            let context = container.mainContext
+            let wallet = try FinancialAccountManagement.create(name: "Wallet", kind: .cash, currencyCode: "ZAR", in: context)
+            let savings = try FinancialAccountManagement.create(name: "Savings", kind: .bank, currencyCode: "ZAR", in: context)
+            walletID = wallet.id
+            savingsID = savings.id
+            var transfer = TransferDraft()
+            transfer.fromAccountID = wallet.id
+            transfer.toAccountID = savings.id
+            transfer.amount = try amount("400.00")
+            transfer.date = try date("2026-01-15")
+            transfer.descriptionText = "To savings"
+            let (debit, credit) = try TransactionManagement.recordTransfer(transfer, accountingDay: 1, in: context, now: t0)
+            #expect(debit.linkedTransactionID == credit.id)
+            #expect(credit.linkedTransactionID == debit.id)
+            try context.save()
+        }
+
+        let wallet = try #require(walletID)
+        let savings = try #require(savingsID)
+        try withStore(at: storeURL) { container in
+            let context = container.mainContext
+            let january = try AccountingCalendarEngine.period(containing: try date("2026-01-15"), accountingDay: 1)
+            let pair = try TransactionManagement.transactions(in: january, in: context)
+            #expect(pair.count == 2)
+            #expect(pair.allSatisfy { $0.kindRawValue == TransactionKind.transfer.rawValue })
+            let debit = try #require(pair.first { $0.transferDirection == .debit })
+            let credit = try #require(pair.first { $0.transferDirection == .credit })
+            #expect(debit.linkedTransactionID == credit.id)
+            #expect(credit.linkedTransactionID == debit.id)
+            #expect(debit.amountCanonical == "400")
+            #expect(credit.amountCanonical == "400")
+            #expect(debit.accountID == wallet)
+            #expect(credit.accountID == savings)
+            #expect(try FinancialAccountManagement.balance(id: wallet, in: context).calculated == -400)
+            #expect(try FinancialAccountManagement.balance(id: savings, in: context).calculated == 400)
         }
     }
 }

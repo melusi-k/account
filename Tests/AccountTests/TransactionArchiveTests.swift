@@ -105,6 +105,29 @@ struct TransactionArchiveTests {
         return (expense, refund, receipt)
     }
 
+    /// Completes the period's monthly account, which is what makes the period history.
+    private func completePeriod(_ period: AccountingPeriod, in context: ModelContext) throws {
+        try CommitmentManagement.seedStarterCategoriesIfNeeded(in: context)
+        let starter = try #require(context.fetch(FetchDescriptor<CategoryRecord>()).first)
+        var commitment = CommitmentDraft()
+        commitment.name = "Annual insurance"
+        commitment.categoryID = starter.id
+        commitment.kind = .onceOff
+        commitment.onceOffDueDate = period.startDate
+        commitment.amountText = ""
+        let validated = try #require(CommitmentDraftValidation.validated(commitment))
+        _ = try CommitmentManagement.createCommitment(validated, accountingDay: 1, in: context)
+
+        let account = try #require(try MonthlyAccountStore.begin(period: period, in: context))
+        let entries = try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context)
+        #expect(!entries.isEmpty, "the period must have an entry, or completion proves nothing")
+        for entry in entries {
+            try MonthlyAccountStore.recordAnswer(entryID: entry.id, answer: .kept, note: nil, in: context)
+        }
+        _ = try AccountHistoryStore.complete(accountID: account.id, in: context, now: t0)
+        #expect(try IncomeManagement.isCompleted(period, in: context))
+    }
+
     private func draft(
         kind: TransactionKind = .expense,
         amount value: String = "100.00",
@@ -158,7 +181,7 @@ struct TransactionArchiveTests {
         let decoded = try ArchiveCodec.decode(try ArchiveCodec.encode(payload))
         let decodedRow = try #require(decoded.transactions?.first { $0.id == expense.id })
         #expect(decodedRow.descriptionText == "Winter coat")
-        #expect(ArchiveCodec.currentFormatVersion == 5)
+        #expect(ArchiveCodec.currentFormatVersion == 6)
     }
 
     @Test func aMovementWithoutANoteWritesNoNote() throws {
@@ -321,4 +344,110 @@ struct TransactionArchiveTests {
         #expect(try target.fetch(FetchDescriptor<TransactionRecord>()).count == 3)
         #expect(try TransactionManagement.actuals(in: period(containing: "2026-01-15"), in: target).expenses["ZAR"] == 450)
     }
+    // MARK: FIN-07 AC-5: the amendment audit travels with the register
+
+    @Test func theAmendmentAuditSurvivesARestore() throws {
+        let source = try makeContext()
+        let (defaults, clean) = try makeDefaults()
+        defer { clean() }
+        let (expense, refund, _) = try seedRegister(source)
+        let january = try period(containing: "2026-01-15")
+        try completePeriod(january, in: source)
+        let amendment = try TransactionAmendmentManagement.amend(
+            id: refund.id,
+            with: try draft(
+                kind: .refund,
+                amount: "150.00",
+                description: "Coat returned, partly worn",
+                categoryID: expense.categoryID,
+                refundedTransactionID: expense.id
+            ),
+            reason: "The note did not say why it came back",
+            accountingDay: 1,
+            in: source,
+            now: t0
+        )
+        let payload = try exported(source, defaults: defaults)
+        #expect(payload.transactionAmendments?.count == 1)
+
+        let target = try makeContext()
+        let (targetDefaults, cleanTarget) = try makeDefaults()
+        defer { cleanTarget() }
+        _ = try ArchiveImporter.replace(payload, into: target, defaults: targetDefaults)
+
+        let restored = try #require(
+            try TransactionAmendmentManagement.amendments(forTransaction: refund.id, in: target).first
+        )
+        #expect(restored.id == amendment.id)
+        #expect(restored.reason == "The note did not say why it came back")
+        #expect(restored.kind == .edited)
+        #expect(restored.changedFields == ["descriptionText"])
+        #expect(restored.beforeJSON?.contains("Coat returned") == true)
+        #expect(restored.afterJSON?.contains("Coat returned, partly worn") == true)
+        #expect(try TransactionManagement.transaction(id: refund.id, in: target)?.descriptionText == "Coat returned, partly worn")
+    }
+
+    @Test func anAuditRowThatPointsAtNothingIsRefusedUnlessItRemovedTheMovement() throws {
+        let source = try makeContext()
+        let (defaults, clean) = try makeDefaults()
+        defer { clean() }
+        let (expense, refund, _) = try seedRegister(source)
+        let january = try period(containing: "2026-01-15")
+        try completePeriod(january, in: source)
+        _ = try TransactionAmendmentManagement.amend(
+            id: refund.id,
+            with: try draft(
+                kind: .refund,
+                amount: "150.00",
+                description: "Coat returned, partly worn",
+                categoryID: expense.categoryID,
+                refundedTransactionID: expense.id
+            ),
+            reason: "The note did not say why it came back",
+            accountingDay: 1,
+            in: source,
+            now: t0
+        )
+        var payload = try exported(source, defaults: defaults)
+
+        // A correction to a movement the file does not contain is a broken audit, so it is refused.
+        payload.transactions = payload.transactions?.filter { $0.id != refund.id }
+        #expect(ArchiveCodec.validate(payload).contains { $0.contains("transaction amendment") && $0.contains("missing transaction") })
+
+        // A removal is the one kind that legitimately outlives its movement.
+        var rows = try #require(payload.transactionAmendments)
+        rows[0].kindRawValue = TransactionAmendmentKind.deleted.rawValue
+        payload.transactionAmendments = rows
+        #expect(!ArchiveCodec.validate(payload).contains { $0.contains("transaction amendment") && $0.contains("missing transaction") })
+    }
+
+    @Test func anAuditRowWithoutAReasonIsRefused() throws {
+        let source = try makeContext()
+        let (defaults, clean) = try makeDefaults()
+        defer { clean() }
+        let (expense, refund, _) = try seedRegister(source)
+        let january = try period(containing: "2026-01-15")
+        try completePeriod(january, in: source)
+        _ = try TransactionAmendmentManagement.amend(
+            id: refund.id,
+            with: try draft(
+                kind: .refund,
+                amount: "150.00",
+                description: "Coat returned, partly worn",
+                categoryID: expense.categoryID,
+                refundedTransactionID: expense.id
+            ),
+            reason: "The note did not say why it came back",
+            accountingDay: 1,
+            in: source,
+            now: t0
+        )
+        var payload = try exported(source, defaults: defaults)
+        var rows = try #require(payload.transactionAmendments)
+        rows[0].reason = "   "
+        payload.transactionAmendments = rows
+
+        #expect(ArchiveCodec.validate(payload).contains { $0.contains("has no reason") })
+    }
+
 }

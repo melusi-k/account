@@ -69,7 +69,7 @@ struct FinancialCategoryArchiveTests {
         #expect(decoded.financialCategories?.count == categories.count)
         #expect(decoded.counts.financialCategories == categories.count)
         #expect(Set(decoded.financialCategories?.map(\.id) ?? []) == Set(categories.map(\.id)))
-        #expect(ArchiveCodec.currentFormatVersion == 4)
+        #expect(ArchiveCodec.currentFormatVersion == 5)
     }
 
     // MARK: Replace

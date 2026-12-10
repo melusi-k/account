@@ -188,7 +188,12 @@ enum ArchiveCodec {
                 problems.append("transfer \(item.id) has no counterpart")
                 continue
             }
-            guard let counterpart = transactionsByID[linked] else { continue }
+            guard let counterpart = transactionsByID[linked] else {
+                // Half a pair: the end that should be here is not. The missing id is reported above
+                // as a dangling reference; this is the fact that matters about the pair itself.
+                problems.append("transfer \(item.id) has no counterpart")
+                continue
+            }
             if counterpart.kindRawValue != TransactionKind.transfer.rawValue {
                 problems.append("transfer \(item.id) points at a transaction that is not a transfer")
                 continue

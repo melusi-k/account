@@ -1,183 +1,31 @@
-import Foundation
-import SwiftData
+# FIN-06 — commitments in budget capacity: implementation notes
 
-// FIN-06 (issue #80's dependency, issue #81): the commitments the user already has, counted once
-// inside a period so a budget can plan against them. FIN-02 section 7 defines committed obligations
-// and contract C3 defines the occurrence counting; PRD-002 rule 4.8 says commitments appear in
-// planned capacity automatically and are never re-entered as budget lines. The one rule that
-// governs this file: an obligation is capacity, not spending.
+Implementation of issue [#81](https://github.com/melusi-k/account/issues/81), filling the seam FIN-05 left in `BudgetManagement.committedObligations`. Governed by FIN-02 section 7 (committed obligations), contract C3 (occurrence-counted commitments) and PRD-002 rule 4.8 (commitments consume capacity automatically, and are never re-entered as budget lines).
 
-// MARK: - Obligations
+## What it adds
 
-/// Where one commitment stands in one period. `due` means due and unpaid: the state names what has
-/// happened to the money, never a judgement about the user.
-enum CommitmentObligationState: String, Equatable, Sendable {
-    /// Every occurrence in the period is still ahead of today.
-    case notYetDue
-    /// At least one occurrence has arrived and nothing is recorded against the commitment.
-    case due
-    /// Something is recorded against the commitment, less than the scheduled total.
-    case partiallyPaid
-    /// What is recorded covers the scheduled total.
-    case paid
-}
+- `CommitmentCapacity` counts the period's obligations from the commitments that already exist. No commitment record is copied, no allocation is created, and nothing is written: the whole file reads.
+- `CommitmentObligation` carries the commitment, its occurrence count in the period, its amount for one occurrence, what is recorded against it in the period, and a state.
+- `BudgetManagement.committedObligations` now delegates to it, so the plan's unallocated figure includes commitments with no change to any caller.
 
-/// One commitment's contribution to a period: how many occurrences fall in it, what they add up to,
-/// and what is recorded against them. `scheduledAmount` is the amount for a single occurrence, so a
-/// weekly commitment reads as "5 occurrences of R200".
-struct CommitmentObligation: Equatable, Identifiable {
-    var commitmentID: UUID
-    var name: String
-    var occurrenceCount: Int
-    var firstOccurrenceISO: String?
-    var scheduledAmount: DecimalAmount?
-    /// Money recorded against this commitment inside the period, in the commitment's own currency.
-    /// Nil when the commitment carries no amount, because there is nothing to compare against.
-    var paidAmount: Decimal?
-    var state: CommitmentObligationState
+## Decisions
 
-    var id: UUID { commitmentID }
+- **Eligibility is not re-implemented.** Occurrences come from `MonthlyAccountStore.eligibleSet`, which is the Phase 1 engine the monthly account itself uses. Recurrence, first due dates, activation dates, effective end dates and dated pause history therefore behave exactly as they already did, and the count cannot drift from the account's own view. No Phase 1 code is modified, so its tests stay as they were.
+- **The amount is per occurrence.** A weekly commitment of R200 with five Fridays in the period is R1,000 and with four is R800, which is PRD-002 example E3. The obligation shows both numbers rather than only the total.
+- **States name what happened to the money.** `notYetDue`, `due` (due and unpaid), `partiallyPaid`, `paid`. "Due" is a date fact against a supplied today; nothing is graded.
+- **A payment is spending, not capacity.** A linked expense inside the period is read to say what is paid, and is never subtracted from the obligation. The obligation is counted once in planned capacity and the payment counts once as actual spending, which is rule 4.8 and issue #81's "never deducts the obligation twice". FIN-07 owns the register that writes those transactions and FIN-08 owns reconciliation; this file only reads the link.
+- **A commitment with no amount makes the total unavailable.** The obligation still appears, with no amount, and the committed total is reported as unavailable with the commitments named. A smaller total would be a wrong number presented as a right one.
 
-    /// What the occurrences add up to, when the commitment carries an amount.
-    var totalScheduledAmount: Decimal? {
-        guard let scheduledAmount else { return nil }
-        return scheduledAmount.decimalValue * Decimal(occurrenceCount)
-    }
-}
+## Effect on the plan
 
-// MARK: - Capacity
+With FIN-06 in place, `BudgetManagement.summary` produces contract C1's figure whenever every due commitment carries an amount: expected income minus committed obligations minus allocations. E1's shape (32,000 expected, 9,500 committed, 4,000 allocated, 18,500 unallocated) is asserted in the tests. The unavailable states remain for the cases contract C2 describes.
 
-/// Counts the period's committed obligations from the commitments that already exist, under the
-/// Phase 1 eligibility rules unchanged: recurrence, first due dates, activation, effective end dates
-/// and dated pause history all decide which occurrences fall in the period, and this file adds no
-/// rule of its own. Nothing here writes a commitment, a transaction or an allocation.
-@MainActor
-enum CommitmentCapacity {
-    /// Every commitment with at least one occurrence in the period, in name order.
-    static func obligations(
-        period: AccountingPeriod,
-        today: CivilDate,
-        in context: ModelContext
-    ) throws -> [CommitmentObligation] {
-        let scheduled = try scheduledObligations(period: period, in: context)
-        guard !scheduled.isEmpty else { return [] }
-        let payments = try paymentsByCommitment(period: period, in: context)
+## Archive
 
-        return scheduled.map { item in
-            let amount = item.amount
-            let paid = amount.map { currency in payments[item.record.id]?[currency.currencyCode] ?? 0 }
-            let paidValue = paid ?? 0
-            let first = item.dates.first
-            let state: CommitmentObligationState
-            if let amount, amount.decimalValue > 0, paidValue >= amount.decimalValue {
-                state = .paid
-            } else if paidValue > 0 {
-                state = .partiallyPaid
-            } else if let first, first <= today {
-                state = .due
-            } else {
-                state = .notYetDue
-            }
-            return CommitmentObligation(
-                commitmentID: item.record.id,
-                name: item.record.name,
-                occurrenceCount: item.dates.count,
-                firstOccurrenceISO: first?.iso8601,
-                scheduledAmount: amount,
-                paidAmount: paid,
-                state: state
-            )
-        }
-    }
+No new records and no format change: commitments, budgets and allocations were already in formats 3 and 4. Nothing in this issue needs a migration.
 
-    /// What the period's commitments consume of the plan, per currency (FIN-02 section 7, contract
-    /// C3). A commitment with no amount makes the total unavailable rather than quietly smaller:
-    /// the figure is either right or it is stated as unknown.
-    static func committedTotals(
-        period: AccountingPeriod,
-        in context: ModelContext
-    ) throws -> CommittedObligationTotals {
-        let scheduled = try scheduledObligations(period: period, in: context)
-        guard !scheduled.isEmpty else { return .none }
+## Tests
 
-        var totals: [String: Decimal] = [:]
-        var missingAmount: [String] = []
-        for item in scheduled {
-            guard let amount = item.amount else {
-                missingAmount.append(item.record.name)
-                continue
-            }
-            totals[amount.currencyCode, default: 0] += amount.decimalValue * Decimal(item.dates.count)
-        }
-        guard missingAmount.isEmpty else {
-            let names = missingAmount.sorted().joined(separator: ", ")
-            return .unavailable(
-                reason: "These commitments have no amount, so the committed total cannot be worked out: \(names)."
-            )
-        }
-        return .amounts(totals)
-    }
+`Tests/AccountTests/CommitmentCapacityTests.swift` maps the six acceptance criteria: obligations appear without re-entry; weekly and fortnightly occurrences count (E3's 5 and 4 Fridays); a pause removes only the occurrences it covers, an ended commitment stops at its end date, and a commitment due in a later period does not count yet, including the not-yet-due state; an unpaid obligation uses capacity without becoming spending; a linked payment leaves the capacity and the unallocated figure alone while marking the obligation paid, with a partial payment stated as partly paid; and the count matches the existing eligibility engine with the monthly account still offered. `BudgetTests` was updated where it asserted the FIN-05 seam: the committed figure now appears automatically, and the no-amount case keeps unallocated unavailable.
 
-    // MARK: Internals
-
-    private struct ScheduledObligation {
-        let record: CommitmentRecord
-        let dates: [CivilDate]
-        let amount: DecimalAmount?
-    }
-
-    /// The commitments with occurrences in the period, taken from the Phase 1 eligibility engine so
-    /// the count can never drift from what the monthly account itself considers eligible.
-    private static func scheduledObligations(
-        period: AccountingPeriod,
-        in context: ModelContext
-    ) throws -> [ScheduledObligation] {
-        let eligible = try MonthlyAccountStore.eligibleSet(in: period, in: context)
-        guard !eligible.isEmpty else { return [] }
-        let commitments = try context.fetch(FetchDescriptor<CommitmentRecord>())
-        var byID: [UUID: CommitmentRecord] = [:]
-        for record in commitments { byID[record.id] = record }
-
-        var result: [ScheduledObligation] = []
-        for (id, dates) in eligible {
-            guard let record = byID[id] else { continue }
-            result.append(ScheduledObligation(
-                record: record,
-                dates: dates.sorted(),
-                amount: amount(of: record)
-            ))
-        }
-        return result.sorted {
-            $0.record.name.localizedStandardCompare($1.record.name) == .orderedAscending
-        }
-    }
-
-    private static func amount(of record: CommitmentRecord) -> DecimalAmount? {
-        guard let canonical = record.amountCanonical, let currencyCode = record.currencyCode else {
-            return nil
-        }
-        return try? DecimalAmount(value: canonical, currencyCode: currencyCode)
-    }
-
-    /// Money recorded against a commitment inside the period, per commitment and currency. A payment
-    /// is an expense with the commitment linked, which is the linkage FIN-07 builds on; it is read
-    /// here so an obligation can say what is paid, and it is never subtracted from the capacity the
-    /// plan reserves (rule 4.8: the obligation is counted once, the payment is actual spending).
-    private static func paymentsByCommitment(
-        period: AccountingPeriod,
-        in context: ModelContext
-    ) throws -> [UUID: [String: Decimal]] {
-        let start = period.startDate.iso8601
-        let transactions = try context.fetch(FetchDescriptor<TransactionRecord>(
-            predicate: #Predicate { $0.periodStartISO == start }
-        ))
-        var totals: [UUID: [String: Decimal]] = [:]
-        for transaction in transactions {
-            guard transaction.kindRawValue == TransactionKind.expense.rawValue,
-                  let commitmentID = transaction.linkedCommitmentID,
-                  let amount = transaction.amount else { continue }
-            totals[commitmentID, default: [:]][amount.currencyCode, default: 0] += amount.decimalValue
-        }
-        return totals
-    }
-}
+All of it is automated passes, awaiting owner acceptance. Nothing is device-verified.

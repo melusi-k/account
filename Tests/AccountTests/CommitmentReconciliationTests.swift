@@ -39,6 +39,14 @@ struct CommitmentReconciliationTests {
         return try #require(try FinancialCategoryManagement.category(matchingImportedLabel: label, in: context))
     }
 
+    /// The Phase 1 starter category a commitment is created against. A commitment draft takes a
+    /// `CategoryRecord`, which is a different record from the financial category a transaction takes
+    /// (FIN-02 section 5.3), and this is the helper the FIN-06 capacity tests use.
+    private func starterCategory(_ context: ModelContext) throws -> CategoryRecord {
+        try CommitmentManagement.seedStarterCategoriesIfNeeded(in: context)
+        return try #require(context.fetch(FetchDescriptor<CategoryRecord>()).first)
+    }
+
     /// A commitment created the way the app creates one, so eligibility comes from the real schedule.
     @discardableResult
     private func commitment(
@@ -52,11 +60,10 @@ struct CommitmentReconciliationTests {
         currencyCode: String? = "ZAR",
         accountingDay: Int = 1
     ) throws -> CommitmentRecord {
-        let housing = try category(context, "Housing")
-        _ = try CommitmentManagement.seedStarterCategoriesIfNeeded(in: context)
+        let starter = try starterCategory(context)
         var draft = CommitmentDraft()
         draft.name = name
-        draft.categoryID = housing.id
+        draft.categoryID = starter.id
         draft.kind = kind
         if kind == .onceOff {
             draft.onceOffDueDate = try date(firstDue)

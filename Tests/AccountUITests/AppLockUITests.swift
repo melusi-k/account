@@ -112,14 +112,49 @@ final class AppLockUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "0")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Lock after")).firstMatch.exists)
 
-        // Tap the switch itself (right edge of the row), and retry once if a slow runner
-        // swallowed the tap.
+        // The element above is the row, not the control: its centre sits over the label, so tapping
+        // it taps the label. The control that flips is the nested switch, and that is what is tapped.
+        let control = toggle.switches.firstMatch
+
+        // The swipe loop stops the moment the row is hittable, which can be mid-deceleration. Wait
+        // for the control being tapped to stop moving before tapping it.
+        var lastFrame = control.exists ? control.frame : toggle.frame
+        var stillFrames = 0
+        for _ in 0..<20 where stillFrames < 2 {
+            Thread.sleep(forTimeInterval: 0.25)
+            let frame = control.exists ? control.frame : toggle.frame
+            stillFrames = frame == lastFrame ? stillFrames + 1 : 0
+            lastFrame = frame
+        }
+
+        // Retry once if a slow runner swallowed the tap.
         for _ in 0..<2 where (toggle.value as? String) != "1" {
-            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+            if control.exists {
+                control.tap()
+            } else {
+                print("APP LOCK DIAGNOSTIC [no nested switch in the row: tapping the row element]")
+                toggle.tap()
+            }
             let turnedOn = NSPredicate(format: "value == %@", "1")
             let pending = XCTNSPredicateExpectation(predicate: turnedOn, object: toggle)
             _ = XCTWaiter().wait(for: [pending], timeout: 6)
         }
+        // A failure here has two possible shapes and the assertion below cannot tell them apart, so
+        // keep what is actually on screen: the switch's own state, any alert over it, and what sits
+        // under the row. The attachment is kept only when the switch did not reach "1".
+        if (toggle.value as? String) != "1" {
+            let failureState = XCTAttachment(screenshot: app.screenshot())
+            failureState.name = "App lock switch did not turn on: screen state at failure"
+            failureState.lifetime = .keepAlways
+            add(failureState)
+        }
+        print("""
+        APP LOCK DIAGNOSTIC [before the assertion]
+          row: \(toggle.debugDescription)
+          control.exists: \(control.exists)  control.frame: \(control.frame)  control.value: \(String(describing: control.value))
+          row.value: \(String(describing: toggle.value))  alerts.count: \(app.alerts.count)
+        \(app.debugDescription)
+        """)
         XCTAssertEqual(toggle.value as? String, "1")
         XCTAssertTrue(
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Lock after")).firstMatch

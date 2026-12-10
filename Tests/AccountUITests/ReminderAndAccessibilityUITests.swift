@@ -38,6 +38,34 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         }
     }
 
+    /// Waits for a presented sheet to finish dismissing. A tap issued while a sheet is still
+    /// dismissing is swallowed: the sheet eats it and nothing happens, which reads afterwards as an
+    /// element that never appeared. The sheet count is used rather than a label, so a rename cannot
+    /// hide the transition.
+    @MainActor
+    private func waitForTransitionsToSettle(_ app: XCUIApplication, timeout: TimeInterval = 10) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while app.sheets.count > 0 && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+    }
+
+    /// Readiness for a tap that follows a transition: scroll the control into view, then require it
+    /// to be tappable before tapping it. `exists` is not readiness, and neither is one `isHittable`
+    /// read taken while the list is still moving.
+    @MainActor
+    private func tapWhenReady(
+        _ element: XCUIElement,
+        in app: XCUIApplication,
+        maxSwipes: Int = 8,
+        timeout: TimeInterval = 10
+    ) {
+        scrollUntilHittable(element, in: app, maxSwipes: maxSwipes)
+        XCTAssertTrue(element.waitForExistence(timeout: timeout), "The control is not in the tree. \(app.debugDescription)")
+        XCTAssertTrue(element.isHittable, "The control exists but cannot be tapped. \(app.debugDescription)")
+        element.tap()
+    }
+
     /// Opens a labelled picker row and taps the menu option it should offer. A tap on a picker row
     /// can be swallowed while the keyboard is dismissing on a slow runner, which is the same class
     /// of failure the Settings tab tap above compensates for: if the menu did not open, the row is
@@ -49,9 +77,7 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         afterOpening picker: XCUIElement,
         in app: XCUIApplication
     ) {
-        scrollUntilHittable(picker, in: app)
-        XCTAssertTrue(picker.waitForExistence(timeout: 10))
-        picker.tap()
+        tapWhenReady(picker, in: app)
         let choice = app.buttons[option].firstMatch
         if !choice.waitForExistence(timeout: 10), picker.isHittable {
             picker.tap()
@@ -76,7 +102,10 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         // costs nothing at default text sizes.
         scrollUntilHittable(save, in: app, maxSwipes: 24)
         XCTAssertTrue(save.waitForExistence(timeout: 15), "Save and start not reached after scrolling. \(app.debugDescription)")
-        save.tap()
+        tapWhenReady(save, in: app, maxSwipes: 24, timeout: 15)
+        // The tab bar appears behind the dismissing setup sheet, so waiting for it is not waiting for
+        // the transition to be over. A tap issued before the sheet is gone is swallowed.
+        waitForTransitionsToSettle(app)
         XCTAssertTrue(app.tabBars.buttons["Commitments"].waitForExistence(timeout: 15))
     }
 
@@ -86,7 +115,8 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         // runner, so tap again once if the Settings screen has not appeared.
         let tab = app.tabBars.buttons["Settings"]
         XCTAssertTrue(tab.waitForExistence(timeout: 10))
-        tab.tap()
+        waitForTransitionsToSettle(app)
+        tapWhenReady(tab, in: app)
         if !app.navigationBars["Settings"].waitForExistence(timeout: 8) {
             tab.tap()
         }
@@ -95,9 +125,11 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
 
     @MainActor
     private func addCommitment(named name: String, in app: XCUIApplication) {
-        let add = app.buttons["Add commitment"].firstMatch
-        XCTAssertTrue(add.waitForExistence(timeout: 15))
-        add.tap()
+        // The toolbar button and the empty-state button share the "Add commitment" label, so the
+        // query names the toolbar one by its identifier rather than taking whichever matched first.
+        let add = app.buttons["AddCommitmentToolbar"]
+        waitForTransitionsToSettle(app)
+        tapWhenReady(add, in: app, timeout: 15)
         let nameField = app.textFields["Name, required"]
         XCTAssertTrue(nameField.waitForExistence(timeout: 15))
         nameField.tap()

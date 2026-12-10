@@ -126,6 +126,7 @@ struct CommitmentsHomeView: View {
                     Image(systemName: "plus")
                 }
                 .accessibilityLabel("Add commitment")
+                .accessibilityIdentifier("AddCommitmentToolbar")
             }
             ToolbarItem(placement: .topBarLeading) {
                 Menu {

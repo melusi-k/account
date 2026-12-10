@@ -216,18 +216,15 @@ enum BudgetManagement {
         return totals
     }
 
-    /// What the period's commitments consume of the plan. FIN-06 owns counting them; until it
-    /// lands this reports a real zero when nothing is due, and otherwise says the figure is not
-    /// integrated rather than guessing from a commitment's stored amount.
+    /// What the period's commitments consume of the plan (rule 4.8, contract C3). FIN-06 counts
+    /// them from the commitments that already exist, under the Phase 1 eligibility rules, so the
+    /// user never re-enters one as a budget line. A commitment with no amount makes the figure
+    /// unavailable rather than quietly smaller.
     static func committedObligations(
         period: AccountingPeriod,
         in context: ModelContext
     ) throws -> CommittedObligationTotals {
-        let eligible = try MonthlyAccountStore.eligibleSet(in: period, in: context)
-        guard !eligible.isEmpty else { return .none }
-        return .unavailable(
-            reason: "Commitments are not counted in the plan yet, so what is unallocated cannot be worked out for this period."
-        )
+        try CommitmentCapacity.committedTotals(period: period, in: context)
     }
 
     /// The plan's figures: expected income, committed obligations, allocations and the unallocated

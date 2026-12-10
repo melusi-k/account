@@ -120,7 +120,6 @@ extension ContentView {
                 TransactionRecord.self,
                 BudgetRecord.self,
                 BudgetAllocationRecord.self,
-                FinancialAccountRecord.self,
                 TransactionAmendmentRecord.self
             ],
             inMemory: true

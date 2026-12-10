@@ -113,6 +113,9 @@ struct ArchiveTransaction: Codable, Hashable, Sendable {
     var linkedSavingsGoalID: UUID?
     var linkedTransactionID: UUID?
     var conversionEvidenceJSON: String?
+    /// Added in format 6 (FIN-19): which end of a transfer this record is. Absent on every other
+    /// kind and in older archives.
+    var transferDirectionRawValue: String?
     /// Added in format 5 (FIN-07). Absent in an older archive, which stays readable.
     var descriptionText: String?
     var note: String?
@@ -134,6 +137,7 @@ struct ArchiveTransaction: Codable, Hashable, Sendable {
         linkedSavingsGoalID = record.linkedSavingsGoalID
         linkedTransactionID = record.linkedTransactionID
         conversionEvidenceJSON = record.conversionEvidenceJSON
+        transferDirectionRawValue = record.transferDirectionRawValue
         descriptionText = record.descriptionText.isEmpty ? nil : record.descriptionText
         note = record.note
         createdAt = record.createdAt
@@ -167,6 +171,30 @@ struct ArchiveTransactionAmendment: Codable, Hashable, Sendable {
         beforeJSON = record.beforeJSON
         afterJSON = record.afterJSON
         changedFieldsJSON = record.changedFieldsJSON
+    }
+}
+
+struct ArchiveFinancialAccount: Codable, Hashable, Sendable {
+    var id: UUID
+    var name: String
+    var kindRawValue: String
+    var currencyCode: String
+    var openingBalanceCanonical: String?
+    var openingBalanceDateISO: String?
+    var isArchived: Bool
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(_ record: FinancialAccountRecord) {
+        id = record.id
+        name = record.name
+        kindRawValue = record.kindRawValue
+        currencyCode = record.currencyCode
+        openingBalanceCanonical = record.openingBalanceCanonical
+        openingBalanceDateISO = record.openingBalanceDateISO
+        isArchived = record.isArchived
+        createdAt = record.createdAt
+        updatedAt = record.updatedAt
     }
 }
 
@@ -486,6 +514,8 @@ struct ArchivePayload: Codable, Hashable, Sendable {
     /// Added in format 4 (FIN-05). Absent in an older archive, which stays readable.
     var budgets: [ArchiveBudget]? = nil
     var budgetAllocations: [ArchiveBudgetAllocation]? = nil
+    /// Added in format 6 (FIN-19). Absent in an older archive, which stays readable.
+    var financialAccounts: [ArchiveFinancialAccount]? = nil
     /// Added in format 6 (FIN-07's amendment path). Absent in an older archive, which stays readable.
     var transactionAmendments: [ArchiveTransactionAmendment]? = nil
 
@@ -505,6 +535,7 @@ struct ArchivePayload: Codable, Hashable, Sendable {
             transactions: (transactions ?? []).count,
             budgets: (budgets ?? []).count,
             budgetAllocations: (budgetAllocations ?? []).count,
+            financialAccounts: (financialAccounts ?? []).count,
             transactionAmendments: (transactionAmendments ?? []).count
         )
     }
@@ -525,5 +556,6 @@ struct ArchiveCounts: Hashable, Sendable {
     var transactions: Int = 0
     var budgets: Int = 0
     var budgetAllocations: Int = 0
+    var financialAccounts: Int = 0
     var transactionAmendments: Int = 0
 }

@@ -72,6 +72,31 @@ struct TransferTests {
         return draft
     }
 
+    /// Completes a period's monthly account, which is what makes that period history. A period with
+    /// nothing eligible in it has no monthly account to complete, so the fixture records a commitment
+    /// due inside the period first: `MonthlyAccountStore.begin` answers nil for an empty period.
+    private func completeAccount(for period: AccountingPeriod, in context: ModelContext) throws {
+        try CommitmentManagement.seedStarterCategoriesIfNeeded(in: context)
+        let starter = try #require(context.fetch(FetchDescriptor<CategoryRecord>()).first)
+        var commitment = CommitmentDraft()
+        commitment.name = "Annual insurance"
+        commitment.categoryID = starter.id
+        commitment.kind = .onceOff
+        commitment.onceOffDueDate = period.startDate
+        commitment.amountText = ""
+        let validated = try #require(CommitmentDraftValidation.validated(commitment))
+        _ = try CommitmentManagement.createCommitment(validated, accountingDay: 1, in: context)
+
+        let account = try #require(try MonthlyAccountStore.begin(period: period, in: context))
+        let entries = try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context)
+        #expect(!entries.isEmpty, "the period must have an entry, or completion proves nothing")
+        for entry in entries {
+            try MonthlyAccountStore.recordAnswer(entryID: entry.id, answer: .kept, note: nil, in: context)
+        }
+        _ = try AccountHistoryStore.complete(accountID: account.id, in: context, now: t0)
+        #expect(try IncomeManagement.isCompleted(period, in: context))
+    }
+
     // MARK: AC-3: linked, and never income or expense
 
     @Test func aTransferIsRecordedAsALinkedPair() throws {
@@ -227,7 +252,9 @@ struct TransferTests {
         #expect(evidence.toAmountCanonical == "1800")
         #expect(evidence.impliedRate == "18")
         #expect(evidence.origin == "userEntered")
-        #expect(evidence.recordedAt == t0)
+        // The evidence travels as an ISO 8601 timestamp, which carries whole seconds, so what comes
+        // back is the instant without the fixture's fractional part.
+        #expect(evidence.recordedAt == Date(timeIntervalSinceReferenceDate: 800_000_000))
         // Both ends carry the same evidence, so neither side is the only place it exists.
         #expect(TransactionManagement.transferEvidence(of: credit) == evidence)
 
@@ -384,11 +411,7 @@ struct TransferTests {
         let wallet = try account(context, name: "Wallet")
         let savings = try account(context, name: "Savings")
         let january = try period(containing: "2026-01-15")
-        let monthly = try #require(try MonthlyAccountStore.begin(period: january, in: context))
-        for entry in try MonthlyAccountStore.walkthroughEntries(for: monthly.id, sort: .alphabetical, in: context) {
-            try MonthlyAccountStore.recordAnswer(entryID: entry.id, answer: .kept, note: nil, in: context)
-        }
-        try AccountHistoryStore.complete(accountID: monthly.id, in: context, now: t0)
+        try completeAccount(for: january, in: context)
 
         #expect(throws: TransactionError.completedPeriodRequiresAmendment) {
             try TransactionManagement.recordTransfer(
@@ -411,11 +434,7 @@ struct TransferTests {
             now: t0
         )
         let january = try period(containing: "2026-01-15")
-        let monthly = try #require(try MonthlyAccountStore.begin(period: january, in: context))
-        for entry in try MonthlyAccountStore.walkthroughEntries(for: monthly.id, sort: .alphabetical, in: context) {
-            try MonthlyAccountStore.recordAnswer(entryID: entry.id, answer: .kept, note: nil, in: context)
-        }
-        try AccountHistoryStore.complete(accountID: monthly.id, in: context, now: t0)
+        try completeAccount(for: january, in: context)
 
         #expect(throws: TransactionError.completedPeriodRequiresAmendment) {
             try TransactionManagement.delete(id: debit.id, in: context)
@@ -452,7 +471,7 @@ struct TransferTests {
         groceriesDraft.accountID = wallet.id
         try TransactionManagement.create(groceriesDraft, accountingDay: 1, in: context)
 
-        try TransactionManagement.recordTransfer(
+        let (saved, received) = try TransactionManagement.recordTransfer(
             try draft(from: wallet.id, to: savings.id, amount: "1500", description: "Save"),
             accountingDay: 1,
             in: context,
@@ -503,9 +522,11 @@ struct TransferTests {
             #expect(balances[account.id]?.calculated == opening + movementSum)
         }
 
-        // Every transfer pair nets to nothing in the currency it stays inside.
+        // Every transfer pair nets to nothing in the currency it stays inside. The pair is named by
+        // its own two ends: the cross-currency pair above has a ZAR end dated the same day, so a
+        // filter on currency and date would pick up three movements and prove nothing about a pair.
         let rand = try TransactionManagement.transactions(in: context)
-            .filter { $0.kind == .transfer && $0.currencyCode == "ZAR" && $0.dateISO == "2026-01-15" }
+            .filter { $0.id == saved.id || $0.id == received.id }
         #expect(rand.count == 2)
         #expect(rand.reduce(Decimal(0)) { $0 + ($1.amount?.decimalValue ?? 0) } == 3000)
     }

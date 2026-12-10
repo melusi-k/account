@@ -625,18 +625,22 @@ enum AccountSchemaV6: VersionedSchema {
 
 /// The schema every container opens, and the only name call sites use. A later Stage 6 record set
 /// moves this alias forward instead of renaming call sites again.
-typealias AccountCurrentSchema = AccountSchemaV5
+///
+/// This stays at the newest version, which is six: the frozen copies exist so an older store can
+/// climb to the version the app builds today, never so the app can open at an older one. Rolling it
+/// back would leave a store written by today's build unable to open at all.
+typealias AccountCurrentSchema = AccountSchemaV6
 
 enum AccountMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
         [
             AccountSchemaV1.self, AccountSchemaV2.self, AccountSchemaV3.self,
-            AccountSchemaV4.self, AccountSchemaV5.self
+            AccountSchemaV4.self, AccountSchemaV5.self, AccountSchemaV6.self
         ]
     }
 
     static var stages: [MigrationStage] {
-        [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5]
+        [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6]
     }
 
     /// Lightweight for the same reason as V1 to V2: V3 only adds record types.
@@ -656,6 +660,14 @@ enum AccountMigrationPlan: SchemaMigrationPlan {
     static let migrateV4toV5 = MigrationStage.lightweight(
         fromVersion: AccountSchemaV4.self,
         toVersion: AccountSchemaV5.self
+    )
+
+    /// Lightweight again: V6 adds the financial account record and one defaulted field on
+    /// `TransactionRecord`. This is the stage that carries a store written at the version v0.2.594
+    /// shipped all the way to the schema the app builds today.
+    static let migrateV5toV6 = MigrationStage.lightweight(
+        fromVersion: AccountSchemaV5.self,
+        toVersion: AccountSchemaV6.self
     )
 
     /// Lightweight because V2 only adds a record type. A store written at 1.0.0 opens at 2.0.0 with

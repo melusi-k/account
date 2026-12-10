@@ -896,12 +896,12 @@ struct TransactionTests {
         let january = try period(containing: "2026-01-15")
         let february = try period(containing: "2026-02-15")
         let januaryMovement = try TransactionManagement.create(
-            try draft(amount: "120.00", date: "2026-01-15", categoryID: groceries.id, description: "January shop"),
+            try draft(amount: "120.00", date: "2026-01-15", description: "January shop", categoryID: groceries.id),
             accountingDay: 1,
             in: context
         )
         let februaryMovement = try TransactionManagement.create(
-            try draft(amount: "80.00", date: "2026-02-15", categoryID: groceries.id, description: "February shop"),
+            try draft(amount: "80.00", date: "2026-02-15", description: "February shop", categoryID: groceries.id),
             accountingDay: 1,
             in: context
         )
@@ -916,7 +916,7 @@ struct TransactionTests {
         let groceries = try category(context, "Groceries")
         let january = try period(containing: "2026-01-15")
         let movement = try TransactionManagement.create(
-            try draft(amount: "120.00", date: "2026-01-15", categoryID: groceries.id, description: "January shop"),
+            try draft(amount: "120.00", date: "2026-01-15", description: "January shop", categoryID: groceries.id),
             accountingDay: 1,
             in: context
         )

@@ -112,6 +112,7 @@ extension ArchiveTransaction {
         record.linkedSavingsGoalID = linkedSavingsGoalID
         record.linkedTransactionID = linkedTransactionID
         record.conversionEvidenceJSON = conversionEvidenceJSON
+        record.descriptionText = descriptionText ?? ""
         record.note = note
         record.createdAt = createdAt
         record.updatedAt = updatedAt

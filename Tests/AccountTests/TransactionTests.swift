@@ -294,7 +294,7 @@ struct TransactionTests {
 
         try TransactionManagement.update(
             id: expense.id,
-            with: try draft(amount: "4500.00", categoryID: groceries.id, description: "January groceries"),
+            with: try draft(amount: "4500.00", description: "January groceries", categoryID: groceries.id),
             accountingDay: 1,
             in: context
         )
@@ -473,7 +473,7 @@ struct TransactionTests {
 
         // February is still open, so the register keeps working.
         _ = try TransactionManagement.create(
-            try draft(date: "2026-02-03", amount: "12.00", description: "Coffee", categoryID: groceries.id),
+            try draft(amount: "12.00", date: "2026-02-03", description: "Coffee", categoryID: groceries.id),
             accountingDay: 1,
             in: context
         )
@@ -698,7 +698,7 @@ struct TransactionTests {
             in: context
         )
         _ = try TransactionManagement.create(
-            try draft(date: "2026-02-10", amount: "900.00", description: "February groceries", categoryID: groceries.id),
+            try draft(amount: "900.00", date: "2026-02-10", description: "February groceries", categoryID: groceries.id),
             accountingDay: 1,
             in: context
         )

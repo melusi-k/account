@@ -64,7 +64,12 @@ struct BudgetTests {
 
     /// A commitment due inside a period, which makes the period carry a committed obligation.
     @discardableResult
-    private func onceOffCommitment(_ context: ModelContext, name: String, due: String) throws -> CommitmentRecord {
+    private func onceOffCommitment(
+        _ context: ModelContext,
+        name: String,
+        due: String,
+        amountText: String? = nil
+    ) throws -> CommitmentRecord {
         try CommitmentManagement.seedStarterCategoriesIfNeeded(in: context)
         let starter = try #require(context.fetch(FetchDescriptor<CategoryRecord>()).first)
         var draft = CommitmentDraft()
@@ -72,8 +77,12 @@ struct BudgetTests {
         draft.categoryID = starter.id
         draft.kind = .onceOff
         draft.onceOffDueDate = try date(due)
+        draft.amountText = amountText ?? ""
+        draft.currencyCode = amountText == nil ? nil : "ZAR"
         let validated = try #require(CommitmentDraftValidation.validated(draft))
-        return try CommitmentManagement.createCommitment(validated, accountingDay: 1, in: context)
+        let record = try CommitmentManagement.createCommitment(validated, accountingDay: 1, in: context)
+        try context.save()
+        return record
     }
 
     // MARK: AC-1: budget periods follow the accounting calendar
@@ -221,7 +230,31 @@ struct BudgetTests {
         #expect(!summary.isShortfall)
     }
 
-    @Test func committedObligationsAreStatedAsUnavailableUntilTheyAreCounted() throws {
+    @Test func committedObligationsAppearInThePlanAutomatically() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        try seededCategories(context)
+        _ = try expectedIncome(context, amount: "32000.00")
+        _ = try onceOffCommitment(context, name: "Annual insurance", due: "2026-01-10", amountText: "1000.00")
+        let january = try period(containing: "2026-01-15")
+        let budget = try BudgetManagement.openBudget(period: january, in: context)
+        let groceries = try category(context, "Groceries")
+        _ = try BudgetManagement.setAllocation(
+            budgetID: budget.id,
+            categoryID: groceries.id,
+            amount: try amount("4000.00"),
+            in: context
+        )
+
+        // FIN-06 counts the commitment the user already has: nothing is re-entered as a budget line.
+        let summary = try BudgetManagement.summary(budgetID: budget.id, in: context)
+        #expect(summary.committedObligations == ["ZAR": Decimal(1000)])
+        #expect(summary.committedObligationsUnavailableReason == nil)
+        #expect(summary.allocated == ["ZAR": Decimal(4000)])
+        #expect(summary.unallocated == ["ZAR": Decimal(27000)], "32,000 - 1,000 - 4,000")
+    }
+
+    @Test func aCommitmentWithNoAmountLeavesUnallocatedUnavailable() throws {
         let container = try makeContainer()
         let context = container.mainContext
         try seededCategories(context)
@@ -232,7 +265,7 @@ struct BudgetTests {
 
         let summary = try BudgetManagement.summary(budgetID: budget.id, in: context)
         #expect(summary.committedObligations == nil)
-        #expect(summary.committedObligationsUnavailableReason != nil)
+        #expect(summary.committedObligationsUnavailableReason?.contains("Annual insurance") == true)
         #expect(summary.unallocated == nil, "unallocated cannot be worked out without the committed figure")
         #expect(summary.unallocatedUnavailableReason != nil)
     }

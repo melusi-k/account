@@ -26,6 +26,7 @@ struct BudgetView: View {
                 periodSection(period)
                 if let budget = currentBudget {
                     summarySection(budget)
+                    obligationsSection(budget)
                     allocationsSection(budget)
                 } else {
                     startSection(period)
@@ -142,6 +143,38 @@ struct BudgetView: View {
         }
     }
 
+    /// The obligations the plan carries automatically. Nothing here is editable: they come from the
+    /// commitments the user already has, counted once for the occurrences that fall in the period.
+    @ViewBuilder
+    private func obligationsSection(_ budget: BudgetRecord) -> some View {
+        let obligations = obligationsForCurrentPeriod()
+        if !obligations.isEmpty {
+            Section {
+                ForEach(obligations) { obligation in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Text(obligation.name)
+                            Spacer()
+                            if let total = obligation.totalScheduledAmount,
+                               let currencyCode = obligation.scheduledAmount?.currencyCode {
+                                Text(money(total, currencyCode))
+                            } else {
+                                Text("No amount")
+                            }
+                        }
+                        Text(obligationDetail(obligation))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } header: {
+                Text("Committed obligations")
+            } footer: {
+                Text("These come from commitments you already have, counted once for the occurrences that fall in this period. You never re-enter them as budget lines, and an obligation that is not paid yet still uses planned capacity without counting as spending.")
+            }
+        }
+    }
+
     private func allocationsSection(_ budget: BudgetRecord) -> some View {
         Section {
             let rows = allocationsFor(budget)
@@ -215,6 +248,25 @@ struct BudgetView: View {
 
     private func allocationsFor(_ budget: BudgetRecord) -> [BudgetAllocationRecord] {
         allocations.filter { $0.budgetID == budget.id }
+    }
+
+    private func obligationsForCurrentPeriod() -> [CommitmentObligation] {
+        guard let period = currentPeriod, let today = IncomeDates.civil(from: .now) else { return [] }
+        return (try? CommitmentCapacity.obligations(period: period, today: today, in: modelContext)) ?? []
+    }
+
+    private func obligationDetail(_ obligation: CommitmentObligation) -> String {
+        let occurrences = obligation.occurrenceCount == 1
+            ? "1 occurrence"
+            : "\(obligation.occurrenceCount) occurrences"
+        let state: String
+        switch obligation.state {
+        case .notYetDue: state = "not due yet"
+        case .due: state = "due, unpaid"
+        case .partiallyPaid: state = "partly paid"
+        case .paid: state = "paid"
+        }
+        return "\(occurrences), \(state)"
     }
 
     private func categoryLabel(_ categoryID: UUID) -> String {

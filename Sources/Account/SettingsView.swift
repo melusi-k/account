@@ -159,10 +159,13 @@ struct SettingsView: View {
                 NavigationLink("Budget") {
                     BudgetView()
                 }
+                NavigationLink("Transactions") {
+                    TransactionsView()
+                }
             } header: {
                 Text("Money")
             } footer: {
-                Text("Categories label spending, income and savings for budgets and transactions. Archiving keeps a category's past labels and reporting; a category that has been used can be archived but not deleted.")
+                Text("Categories label spending, income and savings for budgets and transactions. Transactions is the register of money that actually moved: income, expenses, refunds and transfers, recorded by hand with no bank connection. Archiving keeps a category's past labels and reporting; a category that has been used can be archived but not deleted.")
             }
             Section {
                 NavigationLink("Backup and restore") {

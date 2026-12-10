@@ -18,8 +18,10 @@ struct TransactionsView: View {
 
     @State private var kindFilter: TransactionKind?
     @State private var categoryFilter: UUID?
+    @State private var accountFilter: UUID?
     @State private var searchText = ""
     @State private var showingForm = false
+    @State private var showingTransfer = false
     @State private var editing: TransactionRecord?
     @State private var errorMessage: String?
     /// Which period the register is showing. The register reads history, so it is anchored to a date
@@ -55,6 +57,11 @@ struct TransactionsView: View {
                         } label: {
                             Label("Record a movement", systemImage: "plus")
                         }
+                        Button {
+                            showingTransfer = true
+                        } label: {
+                            Label("Record a transfer", systemImage: "arrow.left.arrow.right")
+                        }
                     }
                 } label: {
                     Image(systemName: "plus")
@@ -68,6 +75,11 @@ struct TransactionsView: View {
                 accountingDay: accountingDay,
                 defaultCurrencyCode: preferredCurrency
             ) { message in
+                errorMessage = message
+            }
+        }
+        .sheet(isPresented: $showingTransfer) {
+            TransferForm(accountingDay: accountingDay) { message in
                 errorMessage = message
             }
         }
@@ -178,6 +190,14 @@ struct TransactionsView: View {
                     Text(category.name).tag(UUID?.some(category.id))
                 }
             }
+            if !accounts.isEmpty {
+                Picker("Account", selection: $accountFilter) {
+                    Text("All accounts").tag(UUID?.none)
+                    ForEach(accounts) { account in
+                        Text(account.name).tag(UUID?.some(account.id))
+                    }
+                }
+            }
         } header: {
             Text("Filter")
         }
@@ -253,6 +273,9 @@ struct TransactionsView: View {
                 }
                 if let categoryID = row.categoryID {
                     Text(categoryLabel(categoryID))
+                }
+                if let accountID = row.accountID {
+                    Text(accountText(for: row, accountID: accountID))
                 }
             }
             .font(.caption)
@@ -330,12 +353,17 @@ struct TransactionsView: View {
         (try? FinancialCategoryManagement.all(in: modelContext)) ?? []
     }
 
+    private var accounts: [FinancialAccountRecord] {
+        (try? FinancialAccountManagement.active(in: modelContext)) ?? []
+    }
+
     private var filteredRows: [TransactionRecord] {
         guard let period = currentPeriod else { return [] }
         return (try? TransactionManagement.transactions(
             in: period,
             kind: kindFilter,
             categoryID: categoryFilter,
+            accountID: accountFilter,
             searchText: searchText,
             in: modelContext
         )) ?? []
@@ -383,6 +411,26 @@ struct TransactionsView: View {
         }
     }
 
+    /// An account's name, or both ends of a transfer: "Wallet to Bank".
+    private func accountText(for row: TransactionRecord, accountID: UUID) -> String {
+        let own = accountLabel(accountID)
+        guard row.kind == .transfer else { return own }
+        guard let counterpart = try? TransactionManagement.transferCounterpart(of: row, in: modelContext),
+              let counterpartAccount = counterpart.accountID else {
+            return own
+        }
+        return row.transferDirection == .debit
+            ? "\(own) to \(accountLabel(counterpartAccount))"
+            : "\(accountLabel(counterpartAccount)) to \(own)"
+    }
+
+    private func accountLabel(_ accountID: UUID) -> String {
+        guard let account = try? FinancialAccountManagement.account(id: accountID, in: modelContext) else {
+            return "Deleted account"
+        }
+        return account.name
+    }
+
     private func categoryLabel(_ categoryID: UUID) -> String {
         let name = (try? FinancialCategoryManagement.label(for: categoryID, in: modelContext)) ?? nil
         return name ?? "Unknown category"
@@ -407,6 +455,7 @@ private struct TransactionForm: View {
     @State private var descriptionText = ""
     @State private var note = ""
     @State private var categoryID: UUID?
+    @State private var accountID: UUID?
     @State private var linkedExpectedEventID: UUID?
     @State private var linkedCommitmentID: UUID?
     @State private var refundedTransactionID: UUID?
@@ -447,6 +496,17 @@ private struct TransactionForm: View {
                     } footer: {
                         Text("An expense and a refund both carry a category, so budget-versus-actual can say which plan the movement belongs to.")
                     }
+                }
+
+                Section {
+                    Picker("Account", selection: $accountID) {
+                        Text("No account").tag(UUID?.none)
+                        ForEach(accountsForCurrency) { account in
+                            Text(account.name).tag(UUID?.some(account.id))
+                        }
+                    }
+                } footer: {
+                    Text("Which account the money moved in or out of. Optional: a movement can be recorded before you set accounts up. An account holds one currency, so only accounts in \(currencyCode) are offered.")
                 }
 
                 if kind == .expense {
@@ -516,6 +576,11 @@ private struct TransactionForm: View {
         ((try? FinancialCategoryManagement.selectable(in: modelContext, for: .expenseTransaction)) ?? [])
     }
 
+    private var accountsForCurrency: [FinancialAccountRecord] {
+        let all = (try? FinancialAccountManagement.active(in: modelContext)) ?? []
+        return all.filter { $0.currencyCode == currencyCode }
+    }
+
     private var commitments: [CommitmentRecord] {
         ((try? context().fetch(FetchDescriptor<CommitmentRecord>())) ?? [])
     }
@@ -542,6 +607,7 @@ private struct TransactionForm: View {
         descriptionText = existing.descriptionText
         note = existing.note ?? ""
         categoryID = existing.categoryID
+        accountID = existing.accountID
         linkedExpectedEventID = existing.linkedExpectedEventID
         linkedCommitmentID = existing.linkedCommitmentID
         refundedTransactionID = existing.kindRawValue == TransactionKind.refund.rawValue
@@ -563,6 +629,7 @@ private struct TransactionForm: View {
             draft.descriptionText = descriptionText
             draft.note = note
             draft.categoryID = (kind == .expense || kind == .refund) ? categoryID : nil
+            draft.accountID = accountID
             draft.linkedCommitmentID = kind == .expense ? linkedCommitmentID : nil
             draft.linkedExpectedEventID = kind == .income ? linkedExpectedEventID : nil
             draft.refundedTransactionID = kind == .refund ? refundedTransactionID : nil
@@ -674,14 +741,156 @@ enum TransactionCopy {
             return "That expectation no longer exists."
         case .linkedCommitmentNotFound:
             return "That commitment no longer exists."
-        case .transfersNeedFinancialAccounts:
-            return "A transfer is two sides of one movement, and it needs financial accounts. Accounts arrive with a later capability, so nothing was recorded."
+        case .accountNotFound:
+            return "That account no longer exists."
+        case .accountArchived:
+            return "That account is archived, so it cannot take a new movement. Restore it first."
+        case .accountCurrencyMismatch:
+            return "An account holds one currency, and this movement is in another. Choose an account in the same currency, or record the movement with no account."
+        case .transferMustBeRecordedAsAPair:
+            return "A transfer moves money between two accounts, so it is recorded as a pair. Use Record a transfer."
+        case .transferSideCannotBeEdited:
+            return "A transfer is one movement with two ends, so it cannot be edited on one side. Delete it and record it again."
+        case .transferNeedsTwoAccounts:
+            return "Choose the account the money left and the account it arrived in."
+        case .transferAccountsMustDiffer:
+            return "The two ends of a transfer must be different accounts."
+        case .transferNeedsTheReceivedAmount:
+            return "These accounts hold different currencies, so enter the amount that arrived."
+        case .transferAmountsMustMatch:
+            return "For one currency, the amount that left and the amount that arrived must be the same."
         case .completedPeriodRequiresAmendment:
             return "That period already has a completed account, so it can only change through an amendment."
         case .possibleDuplicate:
             return "A movement with the same type, amount, currency and date is already recorded."
         case .invalidAccountingDay:
             return "The accounting day in Settings is not valid, so the period cannot be worked out."
+        }
+    }
+}
+
+/// Records a transfer: one movement between two accounts, stored as a linked debit and credit.
+/// Each side sits in its own account's currency, so a cross-currency transfer also records what
+/// actually arrived and the implied rate as user-entered evidence. A transfer is never income or
+/// expense, so it carries no category and does not touch budget-versus-actual.
+private struct TransferForm: View {
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+
+    let accountingDay: Int
+    let onError: (String) -> Void
+
+    @State private var fromAccountID: UUID?
+    @State private var toAccountID: UUID?
+    @State private var amountText = ""
+    @State private var receivedText = ""
+    @State private var date = Date()
+    @State private var descriptionText = ""
+    @State private var note = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if accounts.count < 2 {
+                    Section {
+                        Text("A transfer moves money between two accounts, so it needs two of them. Add them in Settings, then Accounts.")
+                    }
+                } else {
+                    Section {
+                        Picker("From", selection: $fromAccountID) {
+                            Text("Choose an account").tag(UUID?.none)
+                            ForEach(accounts) { account in
+                                Text(account.name).tag(UUID?.some(account.id))
+                            }
+                        }
+                        Picker("To", selection: $toAccountID) {
+                            Text("Choose an account").tag(UUID?.none)
+                            ForEach(accounts) { account in
+                                Text(account.name).tag(UUID?.some(account.id))
+                            }
+                        }
+                        TextField("Amount sent", text: $amountText)
+                            .keyboardType(.decimalPad)
+                        if needsReceivedAmount {
+                            TextField("Amount received", text: $receivedText)
+                                .keyboardType(.decimalPad)
+                        }
+                        DatePicker("Date", selection: $date, displayedComponents: .date)
+                        TextField("Description", text: $descriptionText)
+                    } footer: {
+                        Text("The amount sent is in the currency of the account it leaves\(sentCurrencyNote). A transfer is not income or expense, so it does not touch a budget.")
+                    }
+
+                    Section {
+                        TextField("Note", text: $note)
+                    }
+                }
+            }
+            .navigationTitle("Transfer")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }
+                        .disabled(accounts.count < 2)
+                }
+            }
+        }
+    }
+
+    private var accounts: [FinancialAccountRecord] {
+        (try? FinancialAccountManagement.active(in: modelContext)) ?? []
+    }
+
+    private var fromAccount: FinancialAccountRecord? {
+        guard let fromAccountID else { return nil }
+        return try? FinancialAccountManagement.account(id: fromAccountID, in: modelContext)
+    }
+
+    private var toAccount: FinancialAccountRecord? {
+        guard let toAccountID else { return nil }
+        return try? FinancialAccountManagement.account(id: toAccountID, in: modelContext)
+    }
+
+    private var needsReceivedAmount: Bool {
+        guard let fromAccount, let toAccount else { return false }
+        return fromAccount.currencyCode != toAccount.currencyCode
+    }
+
+    private var sentCurrencyNote: String {
+        guard let fromAccount else { return "" }
+        return ", \(fromAccount.currencyCode)"
+    }
+
+    private func save() {
+        do {
+            guard let civil = IncomeDates.civil(from: date) else {
+                onError("That date could not be read.")
+                dismiss()
+                return
+            }
+            let fromCurrency = fromAccount?.currencyCode ?? ""
+            let toCurrency = toAccount?.currencyCode ?? ""
+            var draft = TransferDraft()
+            draft.fromAccountID = fromAccountID
+            draft.toAccountID = toAccountID
+            draft.amount = try TransactionCopy.amount(from: amountText, currencyCode: fromCurrency)
+            draft.receivedAmount = needsReceivedAmount
+                ? try TransactionCopy.amount(from: receivedText, currencyCode: toCurrency)
+                : nil
+            draft.date = civil
+            draft.descriptionText = descriptionText
+            draft.note = note
+            try TransactionManagement.recordTransfer(
+                draft,
+                accountingDay: accountingDay,
+                in: modelContext
+            )
+            dismiss()
+        } catch {
+            onError(TransactionCopy.message(for: error))
+            dismiss()
         }
     }
 }
@@ -705,6 +914,7 @@ private struct TransactionAmendmentSheet: View {
     @State private var descriptionText = ""
     @State private var note = ""
     @State private var categoryID: UUID?
+    @State private var accountID: UUID?
     @State private var reason = ""
     @State private var confirmingRemoval = false
     @State private var loaded = false
@@ -759,6 +969,15 @@ private struct TransactionAmendmentSheet: View {
                 }
 
                 Section {
+                    Picker("Account", selection: $accountID) {
+                        Text("No account").tag(UUID?.none)
+                        ForEach(accountsForCurrency) { account in
+                            Text(account.name).tag(UUID?.some(account.id))
+                        }
+                    }
+                }
+
+                Section {
                     TextField("Why is this period being corrected?", text: $reason, axis: .vertical)
                 } header: {
                     Text("Reason")
@@ -808,6 +1027,11 @@ private struct TransactionAmendmentSheet: View {
         ((try? FinancialCategoryManagement.selectable(in: modelContext, for: .expenseTransaction)) ?? [])
     }
 
+    private var accountsForCurrency: [FinancialAccountRecord] {
+        let all = (try? FinancialAccountManagement.active(in: modelContext)) ?? []
+        return all.filter { $0.currencyCode == currencyCode }
+    }
+
     private var refundsOnTheMovement: [TransactionRecord] {
         guard let existing else { return [] }
         return (try? TransactionManagement.refundsAgainst(id: existing.id, in: modelContext)) ?? []
@@ -824,6 +1048,7 @@ private struct TransactionAmendmentSheet: View {
         descriptionText = existing.descriptionText
         note = existing.note ?? ""
         categoryID = existing.categoryID
+        accountID = existing.accountID
     }
 
     private func save() {
@@ -840,6 +1065,7 @@ private struct TransactionAmendmentSheet: View {
             draft.descriptionText = descriptionText
             draft.note = note
             draft.categoryID = (kind == .expense || kind == .refund) ? categoryID : nil
+            draft.accountID = accountID
             if let existing {
                 // The links a movement already carries are kept: an amendment corrects the movement,
                 // it does not quietly detach it from the commitment or expectation it answers.

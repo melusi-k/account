@@ -298,21 +298,22 @@ struct BudgetVersusActualTests {
         let context = try makeContainer().mainContext
         let january = try completePeriod(context)
 
-        let report = try report(context, in: january, today: "2026-01-15")
+        let open = try report(context, in: january, today: "2026-01-15")
 
-        #expect(report.gaps.isEmpty, "nothing in this period is missing")
-        #expect(report.isComplete)
-        #expect(report.plannedIncomeIsComplete)
-        #expect(report.paidAgainstCommitmentsIsComplete)
-        #expect(report.outstandingCommitmentsIsComplete)
-        #expect(report.paidAgainstCommitments == ["ZAR": Decimal(9500)])
-        #expect(report.outstandingCommitments == ["ZAR": Decimal(0)])
-        #expect(report.isBudgetCompleted == false, "an open budget is not a completed one")
+        #expect(open.gaps.isEmpty, "nothing in this period is missing")
+        #expect(open.isComplete)
+        #expect(open.plannedIncomeIsComplete)
+        #expect(open.paidAgainstCommitmentsIsComplete)
+        #expect(open.outstandingCommitmentsIsComplete)
+        #expect(open.paidAgainstCommitments == ["ZAR": Decimal(9500)])
+        #expect(open.outstandingCommitments == ["ZAR": Decimal(0)])
+        #expect(open.isBudgetCompleted == false, "an open budget is not a completed one")
 
         let budget = try #require(try BudgetManagement.budget(for: january, in: context))
         try BudgetManagement.markCompleted(id: budget.id, in: context)
 
-        #expect(try report(context, in: january, today: "2026-01-15").isBudgetCompleted)
+        let completed = try report(context, in: january, today: "2026-01-15")
+        #expect(completed.isBudgetCompleted, "a completed budget reports itself completed")
     }
 
     // MARK: AC-5: a payment that could not be counted is a stated gap, not a silent omission

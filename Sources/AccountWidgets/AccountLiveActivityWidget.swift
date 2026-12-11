@@ -39,14 +39,28 @@ struct AccountLiveActivityWidget: Widget {
                         .foregroundStyle(.secondary)
                 }
             } compactLeading: {
-                Image(systemName: context.state.statusRawValue == "Completed" ? "checkmark.circle.fill" : "circle")
+                // Progress, not status: five of five answered is finished work even while the
+                // account itself is still open, and an empty circle beside it read as not started.
+                compactProgress(context.state)
             } compactTrailing: {
                 Text("\(context.state.answered)/\(context.state.total)")
                     .font(.caption2.monospacedDigit())
             } minimal: {
-                Image(systemName: context.state.statusRawValue == "Completed" ? "checkmark.circle.fill" : "circle")
+                compactProgress(context.state)
             }
         }
+    }
+}
+
+/// The compact glyph: a filled check when every entry is answered, otherwise a ring showing how
+/// far through the session is.
+@ViewBuilder
+private func compactProgress(_ state: AccountActivityAttributes.ContentState) -> some View {
+    if state.isComplete {
+        Image(systemName: "checkmark.circle.fill")
+    } else {
+        ProgressView(value: state.total > 0 ? min(1, max(0, Double(state.answered) / Double(state.total))) : 0)
+            .progressViewStyle(.circular)
     }
 }
 

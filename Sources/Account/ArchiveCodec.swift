@@ -117,6 +117,9 @@ enum ArchiveCodec {
         duplicates((payload.budgetAllocations ?? []).map(\.id), "budget allocation")
         duplicates((payload.financialAccounts ?? []).map(\.id), "financial account")
         duplicates((payload.transactionAmendments ?? []).map(\.id), "transaction amendment")
+        duplicates((payload.savingsGoals ?? []).map(\.id), "savings goal")
+        duplicates((payload.reviewExplanations ?? []).map(\.id), "review explanation")
+        duplicates((payload.completedReviews ?? []).map(\.id), "completed review")
 
         for item in payload.financialCategories ?? [] where FinancialCategoryKind(rawValue: item.kindRawValue) == nil {
             problems.append("financial category \(item.id) has an unknown kind")
@@ -362,7 +365,13 @@ enum ArchiveExporter {
             financialAccounts: try context.fetch(FetchDescriptor<FinancialAccountRecord>())
                 .map(ArchiveFinancialAccount.init).sorted { $0.id.uuidString < $1.id.uuidString },
             transactionAmendments: try context.fetch(FetchDescriptor<TransactionAmendmentRecord>())
-                .map(ArchiveTransactionAmendment.init).sorted { $0.id.uuidString < $1.id.uuidString }
+                .map(ArchiveTransactionAmendment.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            savingsGoals: try context.fetch(FetchDescriptor<SavingsGoalRecord>())
+                .map(ArchiveSavingsGoal.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            reviewExplanations: try context.fetch(FetchDescriptor<ReviewExplanationRecord>())
+                .map(ArchiveReviewExplanation.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            completedReviews: try context.fetch(FetchDescriptor<CompletedReviewRecord>())
+                .map(ArchiveCompletedReview.init).sorted { $0.id.uuidString < $1.id.uuidString }
         )
     }
 }

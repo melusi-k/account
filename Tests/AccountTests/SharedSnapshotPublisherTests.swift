@@ -80,20 +80,63 @@ struct SharedSnapshotPublisherTests {
         defer { cleanup() }
         let snapshotStore = SharedSnapshotStore(directory: directory)
 
-        // 15 January 2027, inside the period the fixture's rows belong to (January).
+        // The fixture's own rows are three expenses dated 10, 12 and 20 January 2026, with a period
+        // of 2026-01-01 to 2026-01-31. The date published for must fall inside that period; a date in
+        // another year reads a period holding none of those rows and passes whatever the publisher
+        // does with them.
+        let january = Date(timeIntervalSince1970: 1_768_478_400) // 15 January 2026, 12:00 UTC
         SharedSnapshotPublisher.publish(
             in: container.mainContext,
             accountingDay: 1,
             store: snapshotStore,
-            now: Date(timeIntervalSince1970: 1_800_000_000)
+            now: january
         )
 
         let written = try #require(snapshotStore.read(), "the publisher wrote no snapshot from the shipped store")
         #expect(written.periodLabel == "1 Jan – 31 Jan", "the label is the period the store's rows fall in")
+        #expect(written.generatedAt == january, "the snapshot is written for the date it was published for")
         #expect(written.isInProgress == false)
         #expect(written.isCompleted == false)
         #expect(written.entries.isEmpty, "the fixture carries transactions and no commitments")
         #expect(written.progressText == "0 of 0")
+
+        // The same store published for a date in the next period names that period, so the label
+        // comes from the date the app publishes for and not from a constant.
+        let (februaryDirectory, februaryCleanup) = try makeDirectory("shipped-february")
+        defer { februaryCleanup() }
+        let februaryStore = SharedSnapshotStore(directory: februaryDirectory)
+        SharedSnapshotPublisher.publish(
+            in: container.mainContext,
+            accountingDay: 1,
+            store: februaryStore,
+            now: Date(timeIntervalSince1970: 1_770_724_800) // 10 February 2026, 12:00 UTC
+        )
+
+        let february = try #require(februaryStore.read())
+        #expect(february.periodLabel == "1 Feb – 28 Feb", "the period follows the date published for")
+        #expect(february.entries.isEmpty, "the fixture has no commitment to show in either period")
+    }
+
+    // MARK: The wiring that publishes on launch and on returning to the foreground
+
+    /// The fault the owner hit was the wiring: the publisher worked and nothing called it. These two
+    /// tests fail if either trigger stops publishing.
+    @Test func appearingPublishesTheSnapshot() {
+        var publishes = 0
+        let refresher = SharedSnapshotRefresher { publishes += 1 }
+
+        refresher.onAppear()
+
+        #expect(publishes == 1, "launching the app publishes the snapshot once")
+    }
+
+    @Test func becomingActivePublishesTheSnapshot() {
+        var publishes = 0
+        let refresher = SharedSnapshotRefresher { publishes += 1 }
+
+        refresher.onActive()
+
+        #expect(publishes == 1, "coming back to the foreground publishes the snapshot")
     }
 
     @Test func publishingAnInProgressPeriodCarriesNamesAndAnswers() throws {

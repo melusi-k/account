@@ -472,6 +472,7 @@ struct BudgetVersusActualTests {
         #expect(CategoryComparisonState.plannedAndRecorded.rawValue == "plannedAndRecorded")
         #expect(CategoryComparisonState.plannedWithoutRecord.rawValue == "plannedWithoutRecord")
         #expect(CategoryComparisonState.recordedWithoutPlan.rawValue == "recordedWithoutPlan")
+        #expect(CategoryComparisonState.savedWithoutPlan.rawValue == "savedWithoutPlan")
     }
 
     // MARK: A receipt the reader cannot read leaves received income incomplete
@@ -539,5 +540,61 @@ struct BudgetVersusActualTests {
                 reason: "Received income leaves out 1 row whose kind could not be read, so the total counts only the rows that could be read."
             )
         ])
+    }
+
+    // MARK: FIN-11
+
+    /// FIN-11's rule: a contribution in a savings category the budget never planned is a saving, not
+    /// a plan missed. The row stays in the comparison, so the rows still add up to the register, and
+    /// its state is what says which kind of row it is. Without that state this fails: the row would
+    /// read as `recordedWithoutPlan`, the same as overspending in a category nobody planned.
+    @Test func aSavingsContributionIsARowThatSaysItIsASaving() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let january = try period(containing: "2026-01-15")
+        let budget = try BudgetManagement.openBudget(period: january, in: context)
+        try allocate(context, budgetID: budget.id, label: "Housing", value: "12000")
+        try expectedIncome(context)
+        let today = try date("2026-01-20")
+
+        let before = try BudgetVersusActualEngine.report(period: january, today: today, in: context)
+
+        let goal = try SavingsGoalManagement.createGoal(
+            SavingsGoalDraft(name: "Emergency fund", targetAmountText: "20000", currencyCode: "ZAR"),
+            in: context
+        )
+        let savingsCategory = try category(context, "Emergency fund")
+        let contribution = SavingsGoalManagement.contributionDraft(
+            goalID: goal.id,
+            amount: try amount("5000"),
+            date: try date("2026-01-10"),
+            categoryID: savingsCategory.id
+        )
+        try TransactionManagement.create(contribution, accountingDay: 1, in: context)
+
+        let after = try BudgetVersusActualEngine.report(period: january, today: today, in: context)
+
+        // Every row the period already had is untouched, row for row, and the saving adds no gap.
+        #expect(after.categories.filter { $0.categoryID != savingsCategory.id } == before.categories)
+        #expect(after.gaps == before.gaps)
+
+        // The contribution is a row of its own, and it says it is a saving.
+        let row = try #require(after.categories.first { $0.categoryID == savingsCategory.id })
+        #expect(row.state == .savedWithoutPlan)
+        #expect(row.actual == 5000)
+        #expect(row.planned == nil)
+        #expect(row.remaining == nil)
+        #expect(row.overPlan == nil)
+
+        // The rows still add up to the register's own total: keeping the row is what keeps that true.
+        let actuals = try TransactionManagement.actuals(in: january, in: context)
+        let rowTotal = after.categories.reduce(Decimal(0)) { $0 + $1.actual }
+        #expect(rowTotal == actuals.expenses["ZAR"])
+
+        // And the review's savings section reports the contribution, read from the register.
+        let review = try MonthlyReviewEngine.review(period: january, today: today, in: context)
+        let savings = try #require(review.sections.first { $0.kind == .savings })
+        #expect(savings.state == .stated)
+        #expect(savings.lines.contains { $0.title == "Emergency fund" && $0.actual == 5000 })
     }
 }

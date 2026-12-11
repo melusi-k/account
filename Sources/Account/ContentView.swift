@@ -40,6 +40,11 @@ struct ContentView: View {
             }
         }
         .environment(appLock)
+        .background {
+            // The Live Activity's copy of the progress follows the store, not the walkthrough that
+            // happened to build it last.
+            LiveActivityProgressSync()
+        }
         .accessibilityHidden(appLock.isLocked)
         .overlay {
             if appLock.isLocked || appLock.isObscured {

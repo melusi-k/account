@@ -83,6 +83,35 @@ struct LiveActivityControllerTests {
         #expect(state.activeSessionID == sessionA)
     }
 
+    // MARK: Progress
+
+    /// Five answered of five is finished work, whatever the account's own status says. The compact
+    /// presentation keyed its glyph off the status, so a session with every entry answered still
+    /// drew an empty circle beside "5/5".
+    @Test func everyEntryAnsweredCountsAsCompleteWhateverTheStatus() {
+        let full = AccountActivityAttributes.ContentState(
+            periodLabel: "December account",
+            statusRawValue: LiveActivityContent.LiveActivityAccountStatus.inProgress.rawValue,
+            answered: 5,
+            total: 5
+        )
+        #expect(full.isComplete)
+        let partial = AccountActivityAttributes.ContentState(
+            periodLabel: "December account",
+            statusRawValue: LiveActivityContent.LiveActivityAccountStatus.inProgress.rawValue,
+            answered: 4,
+            total: 5
+        )
+        #expect(partial.isComplete == false)
+        let empty = AccountActivityAttributes.ContentState(
+            periodLabel: "Monthly account",
+            statusRawValue: LiveActivityContent.LiveActivityAccountStatus.inProgress.rawValue,
+            answered: 0,
+            total: 0
+        )
+        #expect(empty.isComplete == false)
+    }
+
     // MARK: Progress updates
 
     @Test func progressOnlyUpdatesTheActiveSession() {

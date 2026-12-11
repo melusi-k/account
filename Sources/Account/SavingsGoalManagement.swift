@@ -84,6 +84,16 @@ enum SavingsGoalManagement {
         }
     }
 
+    /// Brings an archived goal back. The record was never deleted, so this is a flag and nothing
+    /// else: a goal that was put away by mistake is reachable again with its history intact.
+    static func unarchiveGoal(id: UUID, in context: ModelContext, now: Date = .now) throws {
+        guard let record = try goal(id: id, in: context) else { throw SavingsGoalError.goalNotFound }
+        try context.transaction {
+            record.isArchived = false
+            record.updatedAt = now
+        }
+    }
+
     /// Puts a goal away without touching a single contribution. Its records stay where they are, so a
     /// completed goal and everything that went into it stay inspectable.
     static func archiveGoal(id: UUID, in context: ModelContext, now: Date = .now) throws {

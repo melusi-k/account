@@ -21,7 +21,21 @@ struct AccountApp: App {
         WatchSnapshotSender.shared.activate()
     }
 
+    /// UI tests get a store of their own. The same shape as the AppLock reset flag: a launch
+    /// argument, read only here, that deletes the store before it is opened so every test starts
+    /// from nothing. Without it a suite is order-dependent and an assertion that a row appeared
+    /// passes on a leftover from the previous test, which is a test that proves nothing.
+    private static func resetStoreIfUITestAsked() {
+        guard UserDefaults.standard.bool(forKey: "uiTestResetStore") else { return }
+        let storePath = URL.applicationSupportDirectory.appending(path: "default.store").path()
+        let manager = FileManager.default
+        for suffix in ["", "-shm", "-wal"] {
+            try? manager.removeItem(at: URL(fileURLWithPath: storePath + suffix))
+        }
+    }
+
     private static func makeContainer() -> Result<ModelContainer, Error> {
+        resetStoreIfUITestAsked()
         do {
             return .success(try ModelContainer(
                 for: Schema(versionedSchema: AccountCurrentSchema.self),

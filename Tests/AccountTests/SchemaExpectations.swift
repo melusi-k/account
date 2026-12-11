@@ -26,11 +26,12 @@ enum SchemaExpectations {
         AccountSchemaV4.self,
         AccountSchemaV5.self,
         AccountSchemaV6.self,
-        AccountSchemaV7.self
+        AccountSchemaV7.self,
+        AccountSchemaV8.self
     ]
 
     /// The version every container opens.
-    static let currentVersionIdentifier = Schema.Version(7, 0, 0)
+    static let currentVersionIdentifier = Schema.Version(8, 0, 0)
 
     static var schemaCount: Int { recordSets.count }
     static var stageCount: Int { recordSets.count - 1 }

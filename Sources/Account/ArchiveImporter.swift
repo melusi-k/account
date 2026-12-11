@@ -11,6 +11,9 @@ enum ArchiveItemKind: String, Hashable, Sendable {
     case budgetAllocation
     case financialAccount
     case transactionAmendment
+    case savingsGoal
+    case reviewExplanation
+    case completedReview
     case commitment
     case pauseInterval
     case workingAccount
@@ -107,8 +110,20 @@ enum ArchiveImporter {
             if let financialAccounts = payload.financialAccounts {
                 try reconcile(financialAccounts, in: context, id: \.id, localID: \FinancialAccountRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
             }
+            // FIN-11's goals come before the transactions that link to them, so a restored
+            // contribution never points at a goal the archive did not carry.
+            if let savingsGoals = payload.savingsGoals {
+                try reconcile(savingsGoals, in: context, id: \.id, localID: \SavingsGoalRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
+            }
             if let transactions = payload.transactions {
                 try reconcile(transactions, in: context, id: \.id, localID: \TransactionRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
+            }
+            // FIN-10's review records, which an older archive does not carry.
+            if let reviewExplanations = payload.reviewExplanations {
+                try reconcile(reviewExplanations, in: context, id: \.id, localID: \ReviewExplanationRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
+            }
+            if let completedReviews = payload.completedReviews {
+                try reconcile(completedReviews, in: context, id: \.id, localID: \CompletedReviewRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
             }
             // The amendment audit comes after the movements it describes, and a backup written before
             // the amendment path existed carries no opinion about it.
@@ -340,6 +355,17 @@ enum ArchiveImporter {
             make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
         )
         let accountsSkipped = tally.skipped
+        // Goals come before the contributions that name them, so a contribution whose goal was left
+        // out can be left out with it rather than restored pointing at nothing (FIN-11).
+        try mergeKind(
+            payload.savingsGoals ?? [], kind: .savingsGoal, context: context, choices: choices, dryRun: dryRun, tally: &tally,
+            id: \.id, label: { $0.name }, localID: \SavingsGoalRecord.id,
+            localDTO: { ArchiveSavingsGoal($0) }, secondaryKey: nil, localSecondary: nil,
+            similarKey: { Self.normalized($0.name) }, localSimilar: { Self.normalized($0.name) },
+            parentSkipped: nil,
+            make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
+        )
+        let goalsSkipped = tally.skipped
         try mergeKind(
             payload.transactions ?? [], kind: .transaction, context: context, choices: choices, dryRun: dryRun, tally: &tally,
             id: \.id, label: { $0.dateISO }, localID: \TransactionRecord.id,
@@ -350,6 +376,11 @@ enum ArchiveImporter {
                     return true
                 }
                 if let account = receipt.accountID, accountsSkipped.contains(account) {
+                    return true
+                }
+                // A contribution whose goal was left out has nothing to point at, so it is left out
+                // with it rather than restored pointing at a goal that is not there (FIN-11).
+                if let goal = receipt.linkedSavingsGoalID, goalsSkipped.contains(goal) {
                     return true
                 }
                 return false
@@ -366,6 +397,20 @@ enum ArchiveImporter {
                 amendment.kindRawValue != TransactionAmendmentKind.deleted.rawValue
                     && transactionsSkipped.contains(amendment.transactionID)
             },
+            make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
+        )
+        try mergeKind(
+            payload.reviewExplanations ?? [], kind: .reviewExplanation, context: context, choices: choices, dryRun: dryRun, tally: &tally,
+            id: \.id, label: { $0.lineKey }, localID: \ReviewExplanationRecord.id,
+            localDTO: { ArchiveReviewExplanation($0) }, secondaryKey: nil, localSecondary: nil,
+            similarKey: nil, localSimilar: nil, parentSkipped: nil,
+            make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
+        )
+        try mergeKind(
+            payload.completedReviews ?? [], kind: .completedReview, context: context, choices: choices, dryRun: dryRun, tally: &tally,
+            id: \.id, label: { $0.periodStartISO }, localID: \CompletedReviewRecord.id,
+            localDTO: { ArchiveCompletedReview($0) }, secondaryKey: nil, localSecondary: nil,
+            similarKey: nil, localSimilar: nil, parentSkipped: nil,
             make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
         )
         try mergeKind(

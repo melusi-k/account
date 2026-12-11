@@ -25,7 +25,7 @@ enum MonthlyReviewEngine {
                 try commitmentSection(period: period, today: today, explanations: explanations, in: context)
                     .section(report: report),
                 categorySection(report: report, explanations: explanations).section(report: report),
-                savingsSection().section(report: report)
+                savingsSection(period: period, explanations: explanations, in: context).section(report: report)
             ]
         )
     }
@@ -165,15 +165,96 @@ enum MonthlyReviewEngine {
 
     // MARK: Savings
 
-    /// FIN-11 owns savings goals. Until it lands there is nothing to review, and the section says so
-    /// rather than showing a zero the user could read as "nothing saved".
-    private static func savingsSection() -> SectionDraft {
-        SectionDraft(
+    /// FIN-11's savings goals, and what the period contributed toward each. A contribution is an
+    /// expense in a savings category, so the figure here is the register's own: nothing is copied,
+    /// stored or estimated. A goal with nothing contributed this period still gets a line, because
+    /// "nothing went in this month" is a fact about the goal, not an absence of one.
+    private static func savingsSection(
+        period: AccountingPeriod,
+        explanations: [String: String],
+        in context: ModelContext
+    ) -> SectionDraft {
+        let goals = (try? SavingsGoalManagement.goals(in: context, includeArchived: true)) ?? []
+        guard !goals.isEmpty else {
+            return SectionDraft(
+                kind: .savings,
+                state: .notConfigured,
+                lines: [],
+                note: "No savings goals are configured, so there are no contributions to review.",
+                // Still the owner of this subject: an unreadable savings row in a store with no
+                // goals is a gap nobody would otherwise see (FIN-11).
+                subjects: [.unreadableSavingsContributions]
+            )
+        }
+
+        // The period's own rows, so a savings line is a per-period figure and not a running balance:
+        // a January contribution refunded in February leaves January reading 1000 beside January's
+        // category row of 1000, and February carrying the -400 in its own row. The goal's progress is
+        // the running balance and nets by link instead (FIN-11). Two figures for one period, side by
+        // side and disagreeing, is the thing this avoids.
+        let periodRows = (try? TransactionManagement.transactions(in: period, in: context)) ?? []
+
+        var lines: [ReviewLine] = []
+        for goal in goals {
+            let contributions = (try? SavingsGoalManagement.contributions(forGoalID: goal.id, in: context)) ?? []
+            let contributionIDs = Set(contributions.map(\.id))
+            var contributed: [String: Decimal] = [:]
+            var thisPeriod: [TransactionRecord] = []
+            for row in periodRows {
+                guard let kind = row.kind, let amount = row.amount else { continue }
+                switch kind {
+                case .expense where row.linkedSavingsGoalID == goal.id:
+                    thisPeriod.append(row)
+                    contributed[amount.currencyCode, default: 0] += amount.decimalValue
+                case .refund where row.linkedTransactionID.map({ contributionIDs.contains($0) }) == true:
+                    thisPeriod.append(row)
+                    contributed[amount.currencyCode, default: 0] -= amount.decimalValue
+                default:
+                    break
+                }
+            }
+            // The goal's target names its currency, so a goal with a target always gets a line in it,
+            // even in a month where nothing was contributed.
+            var codes = Set(contributed.keys)
+            if let targetCode = goal.currencyCode {
+                codes.insert(targetCode)
+            }
+            if codes.isEmpty {
+                let key = "savings|\(goal.id.uuidString)"
+                lines.append(ReviewLine(
+                    key: key,
+                    title: goal.name,
+                    currencyCode: nil,
+                    planned: nil,
+                    actual: 0,
+                    state: thisPeriod.isEmpty ? "noContribution" : "contributed",
+                    sourceIDs: [goal.id] + thisPeriod.map(\.id),
+                    explanation: explanations[key]
+                ))
+                continue
+            }
+            for code in codes.sorted() {
+                let key = "savings|\(goal.id.uuidString)|\(code)"
+                let actual = contributed[code] ?? 0
+                lines.append(ReviewLine(
+                    key: key,
+                    title: goal.name,
+                    currencyCode: code,
+                    planned: nil,
+                    actual: actual,
+                    state: actual == 0 ? "noContribution" : "contributed",
+                    sourceIDs: [goal.id] + thisPeriod.filter { $0.amount?.currencyCode == code }.map(\.id),
+                    explanation: explanations[key]
+                ))
+            }
+        }
+
+        return SectionDraft(
             kind: .savings,
-            state: .notConfigured,
-            lines: [],
-            note: "No savings goals are configured, so there are no contributions to review.",
-            subjects: []
+            state: .stated,
+            lines: lines,
+            note: nil,
+            subjects: [.unreadableSavingsContributions]
         )
     }
 }

@@ -1407,11 +1407,112 @@ enum AccountSchemaV6: VersionedSchema {
 
 
 /// Version 7 adds the FIN-10 review records: the explanations the user writes about a period's lines
-/// while it is open, and the review frozen into a completed period. Additive again, so the stage is
-/// lightweight, and it is the only version that lists live classes: version 6 is frozen above, and
-/// version 7 will be frozen the moment version 8 exists.
+/// while it is open, and the review frozen into a completed period.
+///
+/// Version 7 is **frozen**: it stopped being current the moment version 8 existed. The sixteen
+/// entities version 6 froze are named from there, because their shape has not changed since, and the
+/// two records version 7 introduced are copied below. Do not add fields to these copies and do not
+/// point them back at the live classes: a change belongs to the current version and to a new stage.
 enum AccountSchemaV7: VersionedSchema {
     static let versionIdentifier = Schema.Version(7, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        [
+            AccountSchemaV6.CategoryRecord.self,
+            AccountSchemaV6.CommitmentRecord.self,
+            AccountSchemaV6.CommitmentPauseIntervalRecord.self,
+            AccountSchemaV6.WorkingAccountRecord.self,
+            AccountSchemaV6.WorkingAccountEntryRecord.self,
+            AccountSchemaV6.CompletedAccountSnapshotRecord.self,
+            AccountSchemaV6.CompletedAccountEntrySnapshotRecord.self,
+            AccountSchemaV6.AmendmentEventRecord.self,
+            AccountSchemaV6.FinancialCategoryRecord.self,
+            AccountSchemaV6.IncomeSourceRecord.self,
+            AccountSchemaV6.ExpectedIncomeEventRecord.self,
+            AccountSchemaV6.TransactionRecord.self,
+            AccountSchemaV6.BudgetRecord.self,
+            AccountSchemaV6.BudgetAllocationRecord.self,
+            AccountSchemaV6.TransactionAmendmentRecord.self,
+            AccountSchemaV6.FinancialAccountRecord.self,
+            ReviewExplanationRecord.self,
+            CompletedReviewRecord.self
+        ]
+    }
+
+        // MARK: ReviewExplanationRecord (from Sources/Account/MonthlyReviewModels.swift)
+    @Model
+    final class ReviewExplanationRecord {
+        @Attribute(.unique) var id: UUID
+        @Attribute(.unique) var explanationKey: String
+        var periodLineageKey: String
+        var periodStartISO: String
+        var periodEndISO: String
+        var lineKey: String
+        var explanationText: String
+        var createdAt: Date
+        var updatedAt: Date
+
+        init(
+            id: UUID = UUID(),
+            periodLineageKey: String,
+            periodStartISO: String,
+            periodEndISO: String,
+            lineKey: String,
+            explanationText: String,
+            createdAt: Date = .now,
+            updatedAt: Date = .now
+        ) {
+            self.id = id
+            self.periodLineageKey = periodLineageKey
+            self.periodStartISO = periodStartISO
+            self.periodEndISO = periodEndISO
+            self.lineKey = lineKey
+            self.explanationKey = "\(periodLineageKey)|\(lineKey)"
+            self.explanationText = explanationText
+            self.createdAt = createdAt
+            self.updatedAt = updatedAt
+        }
+    }
+
+        // MARK: CompletedReviewRecord (from Sources/Account/MonthlyReviewModels.swift)
+    @Model
+    final class CompletedReviewRecord {
+        @Attribute(.unique) var id: UUID
+        @Attribute(.unique) var snapshotID: UUID
+        var periodLineageKey: String
+        var periodStartISO: String
+        var periodEndISO: String
+        var completedAt: Date
+        var reviewFormatVersion: Int
+        var payloadJSON: String
+
+        init(
+            id: UUID = UUID(),
+            snapshotID: UUID,
+            periodLineageKey: String,
+            periodStartISO: String,
+            periodEndISO: String,
+            completedAt: Date,
+            reviewFormatVersion: Int = 1,
+            payloadJSON: String
+        ) {
+            self.id = id
+            self.snapshotID = snapshotID
+            self.periodLineageKey = periodLineageKey
+            self.periodStartISO = periodStartISO
+            self.periodEndISO = periodEndISO
+            self.completedAt = completedAt
+            self.reviewFormatVersion = reviewFormatVersion
+            self.payloadJSON = payloadJSON
+        }
+    }
+}
+
+/// Version 8 adds the FIN-11 savings goal record: an optional intended saving target that
+/// contributions in a savings category are linked to. Additive again, so the stage is lightweight,
+/// and it is the only version that lists live classes: version 7 is frozen above.
+enum AccountSchemaV8: VersionedSchema {
+    static let versionIdentifier = Schema.Version(8, 0, 0)
 
     static var models: [any PersistentModel.Type] {
         [
@@ -1432,7 +1533,8 @@ enum AccountSchemaV7: VersionedSchema {
             TransactionAmendmentRecord.self,
             FinancialAccountRecord.self,
             ReviewExplanationRecord.self,
-            CompletedReviewRecord.self
+            CompletedReviewRecord.self,
+            SavingsGoalRecord.self
         ]
     }
 }
@@ -1440,21 +1542,22 @@ enum AccountSchemaV7: VersionedSchema {
 /// The schema every container opens, and the only name call sites use. A later Stage 6 record set
 /// moves this alias forward instead of renaming call sites again.
 ///
-/// This stays at the newest version, which is seven: the frozen copies exist so an older store can
+/// This stays at the newest version, which is eight: the frozen copies exist so an older store can
 /// climb to the version the app builds today, never so the app can open at an older one. Rolling it
 /// back would leave a store written by today's build unable to open at all.
-typealias AccountCurrentSchema = AccountSchemaV7
+typealias AccountCurrentSchema = AccountSchemaV8
 
 enum AccountMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
         [
             AccountSchemaV1.self, AccountSchemaV2.self, AccountSchemaV3.self,
-            AccountSchemaV4.self, AccountSchemaV5.self, AccountSchemaV6.self, AccountSchemaV7.self
+            AccountSchemaV4.self, AccountSchemaV5.self, AccountSchemaV6.self, AccountSchemaV7.self,
+            AccountSchemaV8.self
         ]
     }
 
     static var stages: [MigrationStage] {
-        [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7]
+        [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7, migrateV7toV8]
     }
 
     /// Lightweight for the same reason as V1 to V2: V3 only adds record types.
@@ -1489,6 +1592,14 @@ enum AccountMigrationPlan: SchemaMigrationPlan {
     static let migrateV6toV7 = MigrationStage.lightweight(
         fromVersion: AccountSchemaV6.self,
         toVersion: AccountSchemaV7.self
+    )
+
+    /// Lightweight again: V8 adds the savings goal record and changes nothing that exists. A store
+    /// written by the v0.2.709 build climbs from the frozen V7 to V8 with every existing record
+    /// intact.
+    static let migrateV7toV8 = MigrationStage.lightweight(
+        fromVersion: AccountSchemaV7.self,
+        toVersion: AccountSchemaV8.self
     )
 
     /// Lightweight because V2 only adds a record type. A store written at 1.0.0 opens at 2.0.0 with

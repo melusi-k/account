@@ -25,6 +25,10 @@ struct TransactionDraft: Equatable {
     var linkedExpectedEventID: UUID?
     /// Expense only: the commitment this payment is toward (FIN-06 reads the state from it).
     var linkedCommitmentID: UUID?
+    /// Expense only: the savings goal this contribution is toward (FIN-11 reads progress from it).
+    /// A contribution is spending in a savings category, never a transfer: it leaves an account and
+    /// is counted once, in the category's actual.
+    var linkedSavingsGoalID: UUID?
     /// Refund only: the expense being offset.
     var refundedTransactionID: UUID?
     /// The account the money moved in or out of (FIN-19). Optional: a movement can be recorded
@@ -112,6 +116,10 @@ enum TransactionError: Error, Equatable {
     case expenseIsFixedByItsRefunds
     case linkedExpectationNotFound
     case linkedCommitmentNotFound
+    // FIN-11: savings goals.
+    case savingsLinkOnlyOnAnExpense
+    case linkedSavingsGoalNotFound
+    case savingsGoalNeedsASavingsCategory
     // FIN-19: accounts and transfers.
     case accountNotFound
     case accountArchived
@@ -260,6 +268,7 @@ enum TransactionManagement {
             categoryID: validated.categoryID,
             linkedExpectedEventID: validated.linkedExpectedEventID,
             linkedCommitmentID: validated.linkedCommitmentID,
+            linkedSavingsGoalID: validated.linkedSavingsGoalID,
             linkedTransactionID: validated.refundedTransactionID,
             descriptionText: validated.descriptionText,
             note: validated.note,
@@ -328,6 +337,11 @@ enum TransactionManagement {
         record.accountID = validated.accountID
         record.linkedExpectedEventID = validated.linkedExpectedEventID
         record.linkedCommitmentID = validated.linkedCommitmentID
+        // The savings link is assigned like every other link, so an edit can add it, move it, or
+        // clear it. Leaving it out let a screen turn an expense into a contribution and store
+        // nothing, and let a contribution move out of its savings category while keeping the link,
+        // which reported ordinary spending as a saving (FIN-11).
+        record.linkedSavingsGoalID = validated.linkedSavingsGoalID
         record.linkedTransactionID = validated.refundedTransactionID
         record.descriptionText = validated.descriptionText
         record.note = validated.note
@@ -641,6 +655,7 @@ enum TransactionManagement {
         let note: String?
         let linkedExpectedEventID: UUID?
         let linkedCommitmentID: UUID?
+        let linkedSavingsGoalID: UUID?
         let refundedTransactionID: UUID?
     }
 
@@ -674,8 +689,12 @@ enum TransactionManagement {
             guard let category = try FinancialCategoryManagement.record(id: categoryID, in: context) else {
                 throw TransactionError.categoryNotFound
             }
-            // The category must exist, must not be archived, and must permit an expense or refund.
-            try FinancialCategoryRules.validate(category, for: .expenseTransaction)
+            // The category must exist, must not be archived, and must permit the use this movement
+            // makes of it. A savings category carries contributions rather than ordinary spending,
+            // and its own permitted uses say so (FIN-04): validating a contribution as an ordinary
+            // expense refuses the one thing a savings category exists for (FIN-11).
+            let use: FinancialCategoryUse = category.kind == .savings ? .savingsContribution : .expenseTransaction
+            try FinancialCategoryRules.validate(category, for: use)
         }
 
         // An account, when one is named, must exist, must not be archived, and must hold the
@@ -687,6 +706,9 @@ enum TransactionManagement {
         case .income:
             guard draft.linkedCommitmentID == nil else {
                 throw TransactionError.commitmentLinkOnlyOnAnExpense
+            }
+            guard draft.linkedSavingsGoalID == nil else {
+                throw TransactionError.savingsLinkOnlyOnAnExpense
             }
             if let eventID = draft.linkedExpectedEventID {
                 guard try IncomeManagement.event(id: eventID, in: context) != nil else {
@@ -707,12 +729,29 @@ enum TransactionManagement {
                 ))
                 guard !matches.isEmpty else { throw TransactionError.linkedCommitmentNotFound }
             }
+            // A contribution is a savings movement, so it names a goal that exists and sits in a
+            // savings-kind category. Both are checked here rather than at the screen, so no path can
+            // record a contribution the review cannot read back (FIN-11).
+            if let goalID = draft.linkedSavingsGoalID {
+                let goalIDValue = goalID
+                let goals = try context.fetch(FetchDescriptor<SavingsGoalRecord>(
+                    predicate: #Predicate { $0.id == goalIDValue }
+                ))
+                guard !goals.isEmpty else { throw TransactionError.linkedSavingsGoalNotFound }
+                guard let categoryID = draft.categoryID,
+                      let category = try FinancialCategoryManagement.record(id: categoryID, in: context),
+                      category.kind == .savings
+                else { throw TransactionError.savingsGoalNeedsASavingsCategory }
+            }
         case .refund:
             guard draft.linkedExpectedEventID == nil else {
                 throw TransactionError.incomeLinkOnlyOnIncome
             }
             guard draft.linkedCommitmentID == nil else {
                 throw TransactionError.commitmentLinkOnlyOnAnExpense
+            }
+            guard draft.linkedSavingsGoalID == nil else {
+                throw TransactionError.savingsLinkOnlyOnAnExpense
             }
             guard let refundedID = draft.refundedTransactionID else {
                 throw TransactionError.refundNeedsTheExpenseItOffsets
@@ -756,6 +795,7 @@ enum TransactionManagement {
             note: trimmedNote.isEmpty ? nil : trimmedNote,
             linkedExpectedEventID: kind == .income ? draft.linkedExpectedEventID : nil,
             linkedCommitmentID: kind == .expense ? draft.linkedCommitmentID : nil,
+            linkedSavingsGoalID: kind == .expense ? draft.linkedSavingsGoalID : nil,
             refundedTransactionID: kind == .refund ? draft.refundedTransactionID : nil
         )
     }

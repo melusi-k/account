@@ -421,3 +421,75 @@ extension ArchiveAmendmentEvent {
         return record
     }
 }
+
+
+// MARK: - FIN-11 savings goals and FIN-10's review records
+
+extension ArchiveSavingsGoal {
+    func apply(to record: SavingsGoalRecord) {
+        record.name = name
+        record.targetAmountCanonical = targetAmountCanonical
+        record.currencyCode = currencyCode
+        record.targetDateISO = targetDateISO
+        record.isArchived = isArchived
+        record.createdAt = createdAt
+        record.updatedAt = updatedAt
+    }
+
+    func makeRecord() -> SavingsGoalRecord {
+        let record = SavingsGoalRecord(id: id, name: name)
+        apply(to: record)
+        return record
+    }
+}
+
+extension ArchiveReviewExplanation {
+    func apply(to record: ReviewExplanationRecord) {
+        record.periodLineageKey = periodLineageKey
+        record.periodStartISO = periodStartISO
+        record.periodEndISO = periodEndISO
+        record.lineKey = lineKey
+        record.explanationText = explanationText
+        record.createdAt = createdAt
+        record.updatedAt = updatedAt
+    }
+
+    func makeRecord() -> ReviewExplanationRecord {
+        let record = ReviewExplanationRecord(
+            id: id,
+            periodLineageKey: periodLineageKey,
+            periodStartISO: periodStartISO,
+            periodEndISO: periodEndISO,
+            lineKey: lineKey,
+            explanationText: explanationText
+        )
+        apply(to: record)
+        return record
+    }
+}
+
+extension ArchiveCompletedReview {
+    func apply(to record: CompletedReviewRecord) {
+        record.snapshotID = snapshotID
+        record.periodLineageKey = periodLineageKey
+        record.periodStartISO = periodStartISO
+        record.periodEndISO = periodEndISO
+        record.completedAt = completedAt
+        record.reviewFormatVersion = reviewFormatVersion
+        record.payloadJSON = payloadJSON
+    }
+
+    func makeRecord() -> CompletedReviewRecord {
+        let record = CompletedReviewRecord(
+            id: id,
+            snapshotID: snapshotID,
+            periodLineageKey: periodLineageKey,
+            periodStartISO: periodStartISO,
+            periodEndISO: periodEndISO,
+            completedAt: completedAt,
+            reviewFormatVersion: reviewFormatVersion,
+            payloadJSON: payloadJSON
+        )
+        return record
+    }
+}

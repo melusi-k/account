@@ -274,9 +274,10 @@ enum IncomeManagement {
             else { continue }
             for date in IncomeSchedule.occurrences(of: next, frequency: source.frequency, in: period) {
                 // A date is covered when an expectation for it already exists from this source, or
-                // when someone typed one in for that date and currency without naming a source - the
-                // form defaults to "One-off", so a hand-entered expectation usually has no source.
-                // Either way the schedule adds nothing, so the period's expected total stays single.
+                // when someone typed one in for that date and currency for the same amount without
+                // naming a source - the form defaults to "One-off", so a hand-entered expectation
+                // usually has no source. Either way the schedule adds nothing, so the period's
+                // expected total stays single.
                 let alreadyStored = stored.contains {
                     $0.expectedDateISO == date.iso8601 && covers($0, source: source)
                 } || created.contains {

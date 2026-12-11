@@ -518,6 +518,11 @@ struct ArchivePayload: Codable, Hashable, Sendable {
     var financialAccounts: [ArchiveFinancialAccount]? = nil
     /// Added in format 6 (FIN-07's amendment path). Absent in an older archive, which stays readable.
     var transactionAmendments: [ArchiveTransactionAmendment]? = nil
+    /// Added in format 7 (FIN-11). Absent in an older archive, which stays readable.
+    var savingsGoals: [ArchiveSavingsGoal]? = nil
+    /// Added in format 7 (FIN-10's review records). Absent in an older archive, which stays readable.
+    var reviewExplanations: [ArchiveReviewExplanation]? = nil
+    var completedReviews: [ArchiveCompletedReview]? = nil
 
     var counts: ArchiveCounts {
         ArchiveCounts(
@@ -536,7 +541,10 @@ struct ArchivePayload: Codable, Hashable, Sendable {
             budgets: (budgets ?? []).count,
             budgetAllocations: (budgetAllocations ?? []).count,
             financialAccounts: (financialAccounts ?? []).count,
-            transactionAmendments: (transactionAmendments ?? []).count
+            transactionAmendments: (transactionAmendments ?? []).count,
+            savingsGoals: (savingsGoals ?? []).count,
+            reviewExplanations: (reviewExplanations ?? []).count,
+            completedReviews: (completedReviews ?? []).count
         )
     }
 }
@@ -558,4 +566,80 @@ struct ArchiveCounts: Hashable, Sendable {
     var budgetAllocations: Int = 0
     var financialAccounts: Int = 0
     var transactionAmendments: Int = 0
+    var savingsGoals: Int = 0
+    var reviewExplanations: Int = 0
+    var completedReviews: Int = 0
+}
+
+
+// MARK: - FIN-11 savings goals and FIN-10's review records
+
+/// A savings goal, carried so a restore does not leave contributions pointing at a goal that is not
+/// there (FIN-11).
+struct ArchiveSavingsGoal: Codable, Hashable, Sendable {
+    var id: UUID
+    var name: String
+    var targetAmountCanonical: String?
+    var currencyCode: String?
+    var targetDateISO: String?
+    var isArchived: Bool
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(_ record: SavingsGoalRecord) {
+        id = record.id
+        name = record.name
+        targetAmountCanonical = record.targetAmountCanonical
+        currencyCode = record.currencyCode
+        targetDateISO = record.targetDateISO
+        isArchived = record.isArchived
+        createdAt = record.createdAt
+        updatedAt = record.updatedAt
+    }
+}
+
+/// What the user wrote about a period's line while it was open (FIN-10).
+struct ArchiveReviewExplanation: Codable, Hashable, Sendable {
+    var id: UUID
+    var periodLineageKey: String
+    var periodStartISO: String
+    var periodEndISO: String
+    var lineKey: String
+    var explanationText: String
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(_ record: ReviewExplanationRecord) {
+        id = record.id
+        periodLineageKey = record.periodLineageKey
+        periodStartISO = record.periodStartISO
+        periodEndISO = record.periodEndISO
+        lineKey = record.lineKey
+        explanationText = record.explanationText
+        createdAt = record.createdAt
+        updatedAt = record.updatedAt
+    }
+}
+
+/// The review frozen into a completed period (FIN-10).
+struct ArchiveCompletedReview: Codable, Hashable, Sendable {
+    var id: UUID
+    var snapshotID: UUID
+    var periodLineageKey: String
+    var periodStartISO: String
+    var periodEndISO: String
+    var completedAt: Date
+    var reviewFormatVersion: Int
+    var payloadJSON: String
+
+    init(_ record: CompletedReviewRecord) {
+        id = record.id
+        snapshotID = record.snapshotID
+        periodLineageKey = record.periodLineageKey
+        periodStartISO = record.periodStartISO
+        periodEndISO = record.periodEndISO
+        completedAt = record.completedAt
+        reviewFormatVersion = record.reviewFormatVersion
+        payloadJSON = record.payloadJSON
+    }
 }

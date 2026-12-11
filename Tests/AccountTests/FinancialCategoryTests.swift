@@ -395,6 +395,7 @@ struct FinancialCategoryTests {
         #expect(AccountSchemaV5.models.count == AccountSchemaV4.models.count + 1)
         #expect(AccountSchemaV6.models.count == AccountSchemaV5.models.count + 1)
         #expect(AccountSchemaV7.models.count == AccountSchemaV6.models.count + 2)
+        #expect(AccountSchemaV8.models.count == AccountSchemaV7.models.count + 1)
 
         // The current version, the schema list and the stage list are asserted in one place, so the
         // next stage's bump edits `SchemaExpectations` and not every test that mentions a version.

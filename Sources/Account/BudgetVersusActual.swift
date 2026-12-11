@@ -19,6 +19,11 @@ enum CategoryComparisonState: String, Equatable, Sendable {
     case plannedWithoutRecord
     /// Recorded movements with no planned amount.
     case recordedWithoutPlan
+    /// A savings category with recorded contributions and no planned amount (FIN-11). The money is
+    /// real and the row is kept, so the rows still add up to the register, but it is a saving rather
+    /// than a plan missed: no screen may read it as overspending, and it cannot make a kept month
+    /// look missed.
+    case savedWithoutPlan
 }
 
 /// One category's plan and record for one period, in one currency. `planned` is nil when nothing is
@@ -57,6 +62,8 @@ struct BudgetVersusActualGap: Equatable, Identifiable, Sendable {
         case paidAndOutstandingCommitments
         case unreconciledPayments
         case paymentsWithoutCommitmentLine
+        /// A savings contribution whose amount cannot be read (FIN-11).
+        case unreadableSavingsContributions
     }
 
     var subject: Subject
@@ -260,6 +267,26 @@ enum BudgetVersusActualEngine {
             ))
         }
 
+        // A contribution the reader cannot price is money the savings section would otherwise leave
+        // out while still presenting itself as complete. Counted and named, the way an unreadable
+        // receipt is (FIN-11).
+        var unreadableSavingsContributions = 0
+        for row in try TransactionManagement.transactions(in: period, in: context) {
+            guard row.kindRawValue == TransactionKind.expense.rawValue,
+                  row.amount == nil,
+                  let categoryID = row.categoryID,
+                  try FinancialCategoryManagement.record(id: categoryID, in: context)?.kind == .savings
+            else { continue }
+            unreadableSavingsContributions += 1
+        }
+        if unreadableSavingsContributions > 0 {
+            let rows = unreadableSavingsContributions == 1 ? "contribution" : "contributions"
+            gaps.append(BudgetVersusActualGap(
+                subject: .unreadableSavingsContributions,
+                reason: "The savings figures leave out \(unreadableSavingsContributions) \(rows) whose amount could not be read, so they count only what could be read."
+            ))
+        }
+
         // Categories: the union of what is planned and what is recorded.
         var plannedByCategory: [UUID: [String: Decimal]] = [:]
         if let budget {
@@ -287,7 +314,11 @@ enum BudgetVersusActualEngine {
                 let actual = recorded ?? 0
                 let state: CategoryComparisonState
                 if planned == nil {
-                    state = .recordedWithoutPlan
+                    // A savings category is a saving, not a plan missed. The row stays in the
+                    // comparison so the rows keep adding up to the register; only the state changes,
+                    // which is what stops a contribution marking the month as overspent (FIN-11).
+                    let kind = try FinancialCategoryManagement.record(id: categoryID, in: context)?.kind
+                    state = kind == .savings ? .savedWithoutPlan : .recordedWithoutPlan
                 } else if recorded == nil {
                     state = .plannedWithoutRecord
                 } else {

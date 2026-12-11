@@ -94,6 +94,7 @@ struct TransactionSnapshot: Codable, Equatable, Sendable {
     var categoryID: UUID?
     var linkedExpectedEventID: UUID?
     var linkedCommitmentID: UUID?
+    var linkedSavingsGoalID: UUID?
     var linkedTransactionID: UUID?
     var descriptionText: String
     var note: String?
@@ -110,6 +111,7 @@ struct TransactionSnapshot: Codable, Equatable, Sendable {
         categoryID = record.categoryID
         linkedExpectedEventID = record.linkedExpectedEventID
         linkedCommitmentID = record.linkedCommitmentID
+        linkedSavingsGoalID = record.linkedSavingsGoalID
         linkedTransactionID = record.linkedTransactionID
         descriptionText = record.descriptionText
         note = record.note
@@ -127,6 +129,7 @@ struct TransactionSnapshot: Codable, Equatable, Sendable {
         categoryID = validated.categoryID
         linkedExpectedEventID = validated.linkedExpectedEventID
         linkedCommitmentID = validated.linkedCommitmentID
+        linkedSavingsGoalID = validated.linkedSavingsGoalID
         linkedTransactionID = validated.refundedTransactionID
         descriptionText = validated.descriptionText
         note = validated.note
@@ -144,6 +147,7 @@ struct TransactionSnapshot: Codable, Equatable, Sendable {
         if before.categoryID != after.categoryID { changed.append("categoryID") }
         if before.linkedExpectedEventID != after.linkedExpectedEventID { changed.append("linkedExpectedEventID") }
         if before.linkedCommitmentID != after.linkedCommitmentID { changed.append("linkedCommitmentID") }
+        if before.linkedSavingsGoalID != after.linkedSavingsGoalID { changed.append("linkedSavingsGoalID") }
         if before.linkedTransactionID != after.linkedTransactionID { changed.append("linkedTransactionID") }
         if before.descriptionText != after.descriptionText { changed.append("descriptionText") }
         if before.note != after.note { changed.append("note") }

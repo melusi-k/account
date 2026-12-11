@@ -464,4 +464,71 @@ struct BudgetVersusActualTests {
         #expect(CategoryComparisonState.plannedWithoutRecord.rawValue == "plannedWithoutRecord")
         #expect(CategoryComparisonState.recordedWithoutPlan.rawValue == "recordedWithoutPlan")
     }
+
+    // MARK: A receipt the reader cannot read leaves received income incomplete
+
+    /// A row whose amount string does not parse is skipped by the income reader. Without a flag the
+    /// report then shows a finished income total that quietly leaves the receipt out, which is the
+    /// same fault as an unreadable stored commitment row: the figure looks complete and is not.
+    @Test func aReceiptTheReaderCannotReadLeavesReceivedIncomeIncomplete() throws {
+        let context = try makeContainer().mainContext
+        let january = try completePeriod(context)
+        // One receipt that reads, and one that does not, in an otherwise complete period.
+        var draft = TransactionDraft()
+        draft.kind = .income
+        draft.amount = try amount("32000")
+        draft.date = try date("2026-01-05")
+        draft.descriptionText = "Salary"
+        try TransactionManagement.create(draft, accountingDay: 1, in: context)
+        let unreadable = TransactionRecord(
+            kindRawValue: "income",
+            amountCanonical: "not a number",
+            currencyCode: "ZAR",
+            dateISO: "2026-01-06",
+            periodStartISO: "2026-01-01",
+            periodEndISO: "2026-01-31",
+            note: "written with an amount the reader cannot parse"
+        )
+        context.insert(unreadable)
+        try context.save()
+
+        let report = try report(context, in: january, today: "2026-01-15")
+
+        #expect(report.receivedIncome == ["ZAR": Decimal(32000)], "the total counts only what parsed")
+        #expect(report.receivedIncomeIsComplete == false)
+        #expect(report.isComplete == false)
+        #expect(report.gaps == [
+            BudgetVersusActualGap(
+                subject: .unreadableReceivedIncome,
+                reason: "Received income leaves out 1 income row whose amount could not be read, so the total counts only the rows that could be read."
+            )
+        ], "the gap names the count and nothing else is reported missing")
+    }
+
+    /// A row whose kind does not parse cannot be known to be a receipt or an expense, so it is named
+    /// as its own count rather than folded into the income rows or dropped in silence.
+    @Test func aRowWhoseKindCannotBeReadIsNamedSeparately() throws {
+        let context = try makeContainer().mainContext
+        let january = try completePeriod(context)
+        context.insert(TransactionRecord(
+            kindRawValue: "somethingNewer",
+            amountCanonical: "10.00",
+            currencyCode: "ZAR",
+            dateISO: "2026-01-06",
+            periodStartISO: "2026-01-01",
+            periodEndISO: "2026-01-31",
+            note: "a kind this build does not know"
+        ))
+        try context.save()
+
+        let report = try report(context, in: january, today: "2026-01-15")
+
+        #expect(report.receivedIncomeIsComplete == false)
+        #expect(report.gaps == [
+            BudgetVersusActualGap(
+                subject: .unreadableReceivedIncome,
+                reason: "Received income leaves out 1 row whose kind could not be read, so the total counts only the rows that could be read."
+            )
+        ])
+    }
 }

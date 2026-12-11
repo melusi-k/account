@@ -1,0 +1,212 @@
+import Foundation
+import SwiftData
+
+// FIN-10 (issue #85): the review itself. It computes; it never writes. Every figure comes from the
+// layer that owns it (FIN-03's expectations, FIN-07's register, FIN-08's reconciliation, FIN-09's
+// budget-versus-actual) and every line keeps the ids of the records it read, so a screen can trace a
+// line back instead of asking the user to trust a number.
+
+@MainActor
+enum MonthlyReviewEngine {
+    static func review(
+        period: AccountingPeriod,
+        today: CivilDate,
+        in context: ModelContext
+    ) throws -> MonthlyReview {
+        let report = try BudgetVersusActualEngine.report(period: period, today: today, in: context)
+        let explanations = try MonthlyReviewManagement.explanations(period: period, in: context)
+
+        return MonthlyReview(
+            periodStartISO: report.periodStartISO,
+            periodEndISO: report.periodEndISO,
+            sections: [
+                incomeSection(period: period, report: report, explanations: explanations, in: context)
+                    .section(report: report),
+                try commitmentSection(period: period, today: today, explanations: explanations, in: context)
+                    .section(report: report),
+                categorySection(report: report, explanations: explanations).section(report: report),
+                savingsSection().section(report: report)
+            ]
+        )
+    }
+
+    /// A section and the FIN-09 subjects whose gaps belong to it.
+    private struct SectionDraft {
+        let kind: ReviewSectionKind
+        let state: ReviewSectionState
+        let lines: [ReviewLine]
+        let note: String?
+        let subjects: [BudgetVersusActualGap.Subject]
+
+        func section(report: BudgetVersusActual) -> ReviewSection {
+            ReviewSection(
+                kind: kind,
+                state: state,
+                lines: lines,
+                note: note,
+                gaps: report.gaps.filter { subjects.contains($0.subject) }.map(\.reason)
+            )
+        }
+    }
+
+    // MARK: Income
+
+    private static func incomeSection(
+        period: AccountingPeriod,
+        report: BudgetVersusActual,
+        explanations: [String: String],
+        in context: ModelContext
+    ) -> SectionDraft {
+        // The expectation events and the receipts behind each currency, so the line names its sources.
+        let events = (try? IncomeManagement.events(in: context, period: period)) ?? []
+        let receipts = (try? IncomeManagement.receipts(in: context, period: period)) ?? []
+
+        let codes = Set(report.plannedIncome.keys).union(report.receivedIncome.keys).sorted()
+        let lines = codes.map { code -> ReviewLine in
+            let planned = report.plannedIncome[code]
+            let actual = report.receivedIncome[code] ?? 0
+            let sources = events.filter { $0.expectedAmount?.currencyCode == code }.map(\.id)
+                + receipts.filter { $0.amount?.currencyCode == code }.map(\.id)
+            let state: String
+            if planned == nil {
+                state = "receivedWithoutExpectation"
+            } else if actual == 0 {
+                state = "plannedWithoutReceipt"
+            } else {
+                state = "plannedAndReceived"
+            }
+            let key = "income|\(code)"
+            return ReviewLine(
+                key: key,
+                title: "Income in \(code)",
+                currencyCode: code,
+                planned: planned,
+                actual: actual,
+                state: state,
+                sourceIDs: sources,
+                explanation: explanations[key]
+            )
+        }
+
+        return SectionDraft(
+            kind: .income,
+            state: .stated,
+            lines: lines,
+            note: nil,
+            subjects: [.plannedIncome, .receivedIncomeWithoutExpectation, .expectedIncomeWithoutAmount, .unreadableReceivedIncome]
+        )
+    }
+
+    // MARK: Commitments
+
+    private static func commitmentSection(
+        period: AccountingPeriod,
+        today: CivilDate,
+        explanations: [String: String],
+        in context: ModelContext
+    ) throws -> SectionDraft {
+        let reconciliations = try CommitmentReconciliationEngine.reconciliations(
+            period: period,
+            today: today,
+            in: context
+        )
+        let lines = reconciliations.map { line -> ReviewLine in
+            let key = "commitment|\(line.commitmentID.uuidString)"
+            return ReviewLine(
+                key: key,
+                title: line.name,
+                currencyCode: line.currencyCode,
+                planned: line.scheduledTotal,
+                actual: line.paidTotal,
+                state: line.state.rawValue,
+                sourceIDs: [line.commitmentID] + line.payments.map(\.id),
+                explanation: explanations[key]
+            )
+        }
+        return SectionDraft(
+            kind: .commitments,
+            state: .stated,
+            lines: lines,
+            note: nil,
+            subjects: [
+                .committedObligations, .paidAndOutstandingCommitments,
+                .unreconciledPayments, .paymentsWithoutCommitmentLine
+            ]
+        )
+    }
+
+    // MARK: Categories
+
+    private static func categorySection(
+        report: BudgetVersusActual,
+        explanations: [String: String]
+    ) -> SectionDraft {
+        let lines = report.categories.map { row -> ReviewLine in
+            let key = "category|\(row.categoryID.uuidString)|\(row.currencyCode)"
+            return ReviewLine(
+                key: key,
+                title: row.name,
+                currencyCode: row.currencyCode,
+                planned: row.planned,
+                actual: row.actual,
+                state: row.state.rawValue,
+                sourceIDs: [row.categoryID],
+                explanation: explanations[key]
+            )
+        }
+        return SectionDraft(
+            kind: .categories,
+            state: .stated,
+            lines: lines,
+            note: nil,
+            subjects: [.budget]
+        )
+    }
+
+    // MARK: Savings
+
+    /// FIN-11 owns savings goals. Until it lands there is nothing to review, and the section says so
+    /// rather than showing a zero the user could read as "nothing saved".
+    private static func savingsSection() -> SectionDraft {
+        SectionDraft(
+            kind: .savings,
+            state: .notConfigured,
+            lines: [],
+            note: "No savings goals are configured, so there are no contributions to review.",
+            subjects: []
+        )
+    }
+}
+
+// MARK: - Frozen payload
+
+extension MonthlyReviewPayloadV1 {
+    static let currentFormatVersion = 1
+
+    init(review: MonthlyReview) {
+        self.formatVersion = Self.currentFormatVersion
+        self.periodStartISO = review.periodStartISO
+        self.periodEndISO = review.periodEndISO
+        self.sections = review.sections.map { section in
+            Section(
+                kind: section.kind.rawValue,
+                title: section.title,
+                state: section.state.rawValue,
+                note: section.note,
+                gaps: section.gaps,
+                lines: section.lines.map { line in
+                    Line(
+                        key: line.key,
+                        title: line.title,
+                        currencyCode: line.currencyCode,
+                        planned: line.planned?.description,
+                        actual: line.actual?.description,
+                        state: line.state,
+                        sourceIDs: line.sourceIDs.map(\.uuidString),
+                        explanation: line.explanation
+                    )
+                }
+            )
+        }
+    }
+}

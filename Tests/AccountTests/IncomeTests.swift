@@ -553,13 +553,15 @@ struct IncomeTests {
             amount: "49500.00",
             nextExpected: "2026-12-25"
         )
-        let december = try period(containing: "2026-12-15", accountingDay: 30)
+        // His accounting day is the 31st, which clamps to 30 November and 31 December, so the
+        // period he was looking at runs from 30 November to 30 December.
+        let december = try period(containing: "2026-12-15", accountingDay: 31)
         #expect(december.startDate.iso8601 == "2026-11-30")
         #expect(december.endDate.iso8601 == "2026-12-30")
 
         let created = try IncomeManagement.materialiseExpectations(
             for: december,
-            accountingDay: 30,
+            accountingDay: 31,
             in: context
         )
 
@@ -752,7 +754,7 @@ struct IncomeTests {
         let container = try makeContainer()
         let context = container.mainContext
         let salary = try monthlySource(context, name: "Ack Salary", amount: "49500.00", nextExpected: "2026-12-25")
-        let entered = try event(context, sourceID: salary.id, expected: "2026-12-25", amount: "50000.00")
+        let entered = try event(context, sourceID: salary.id, expected: "2026-12-25", amount: "50000.00", accountingDay: 30)
         let december = try period(containing: "2026-12-15", accountingDay: 30)
 
         #expect(try IncomeManagement.materialiseExpectations(for: december, accountingDay: 30, in: context).isEmpty)

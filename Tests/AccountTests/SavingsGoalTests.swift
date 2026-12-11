@@ -338,4 +338,52 @@ struct SavingsGoalTests {
         let savings = try #require(review.sections.first { $0.kind == .savings })
         #expect(savings.lines.contains { $0.title == "Emergency fund" && $0.actual == 600 })
     }
+
+    /// A refund that lands in a later period than the contribution. The goal is a running balance and
+    /// nets by link, so it reads 600 throughout. The review's savings line is a per-period figure, so
+    /// January must read the same 1000 its category row does, and February must carry the -400 itself.
+    @Test func aRefundInALaterPeriodLeavesEachPeriodsLineMatchingItsRow() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let goal = try SavingsGoalManagement.createGoal(
+            SavingsGoalDraft(name: "Emergency fund", targetAmountText: "20000", currencyCode: "ZAR"),
+            in: context
+        )
+        let contribution = try contribute(context, goal: goal, value: "1000", day: "2026-01-10")
+
+        var refund = TransactionDraft()
+        refund.kind = .refund
+        refund.amount = try amount("400")
+        refund.date = try date("2026-02-12")
+        refund.descriptionText = "Refund of contribution"
+        refund.categoryID = contribution.categoryID
+        refund.refundedTransactionID = contribution.id
+        try TransactionManagement.create(refund, accountingDay: 1, in: context)
+
+        // The goal is a running balance: the link decides, not the date.
+        #expect(try SavingsGoalManagement.progress(forGoalID: goal.id, in: context)["ZAR"] == 600)
+
+        let january = try period(containing: "2026-01-15")
+        let february = try period(containing: "2026-02-15")
+        let categoryID = try #require(contribution.categoryID)
+
+        // January: the line and the row are the same figure, whatever happened later.
+        let januaryReport = try BudgetVersusActualEngine.report(period: january, today: try date("2026-03-01"), in: context)
+        let januaryRow = try #require(januaryReport.categories.first { $0.categoryID == categoryID })
+        #expect(januaryRow.actual == 1000)
+        let januaryReview = try MonthlyReviewEngine.review(period: january, today: try date("2026-03-01"), in: context)
+        let januarySavings = try #require(januaryReview.sections.first { $0.kind == .savings })
+        #expect(januarySavings.lines.contains { $0.title == "Emergency fund" && $0.actual == 1000 })
+
+        // February: the refund is its own row and its own line.
+        let februaryReport = try BudgetVersusActualEngine.report(period: february, today: try date("2026-03-01"), in: context)
+        let februaryRow = try #require(februaryReport.categories.first { $0.categoryID == categoryID })
+        #expect(februaryRow.actual == -400)
+        let februaryReview = try MonthlyReviewEngine.review(period: february, today: try date("2026-03-01"), in: context)
+        let februarySavings = try #require(februaryReview.sections.first { $0.kind == .savings })
+        #expect(februarySavings.lines.contains { $0.title == "Emergency fund" && $0.actual == -400 })
+
+        // The goal has not moved: it was 600 before February's review and it is 600 after.
+        #expect(try SavingsGoalManagement.progress(forGoalID: goal.id, in: context)["ZAR"] == 600)
+    }
 }

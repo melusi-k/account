@@ -62,6 +62,8 @@ struct BudgetVersusActualGap: Equatable, Identifiable, Sendable {
         case paidAndOutstandingCommitments
         case unreconciledPayments
         case paymentsWithoutCommitmentLine
+        /// A savings contribution whose amount cannot be read (FIN-11).
+        case unreadableSavingsContributions
     }
 
     var subject: Subject
@@ -262,6 +264,26 @@ enum BudgetVersusActualEngine {
             gaps.append(BudgetVersusActualGap(
                 subject: .unreconciledPayments,
                 reason: "These recorded payments could not be counted against a commitment, so the paid and outstanding totals leave them out: \(unreconciledPayments.sorted().joined(separator: "; "))."
+            ))
+        }
+
+        // A contribution the reader cannot price is money the savings section would otherwise leave
+        // out while still presenting itself as complete. Counted and named, the way an unreadable
+        // receipt is (FIN-11).
+        var unreadableSavingsContributions = 0
+        for row in try TransactionManagement.transactions(in: period, in: context) {
+            guard row.kindRawValue == TransactionKind.expense.rawValue,
+                  row.amount == nil,
+                  let categoryID = row.categoryID,
+                  try FinancialCategoryManagement.record(id: categoryID, in: context)?.kind == .savings
+            else { continue }
+            unreadableSavingsContributions += 1
+        }
+        if unreadableSavingsContributions > 0 {
+            let rows = unreadableSavingsContributions == 1 ? "contribution" : "contributions"
+            gaps.append(BudgetVersusActualGap(
+                subject: .unreadableSavingsContributions,
+                reason: "The savings figures leave out \(unreadableSavingsContributions) \(rows) whose amount could not be read, so they count only what could be read."
             ))
         }
 

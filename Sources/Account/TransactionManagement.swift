@@ -689,8 +689,12 @@ enum TransactionManagement {
             guard let category = try FinancialCategoryManagement.record(id: categoryID, in: context) else {
                 throw TransactionError.categoryNotFound
             }
-            // The category must exist, must not be archived, and must permit an expense or refund.
-            try FinancialCategoryRules.validate(category, for: .expenseTransaction)
+            // The category must exist, must not be archived, and must permit the use this movement
+            // makes of it. A savings category carries contributions rather than ordinary spending,
+            // and its own permitted uses say so (FIN-04): validating a contribution as an ordinary
+            // expense refuses the one thing a savings category exists for (FIN-11).
+            let use: FinancialCategoryUse = category.kind == .savings ? .savingsContribution : .expenseTransaction
+            try FinancialCategoryRules.validate(category, for: use)
         }
 
         // An account, when one is named, must exist, must not be archived, and must hold the

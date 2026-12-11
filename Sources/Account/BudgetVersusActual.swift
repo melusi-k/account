@@ -51,9 +51,11 @@ struct BudgetVersusActualGap: Equatable, Identifiable, Sendable {
         case budget
         case plannedIncome
         case receivedIncomeWithoutExpectation
+        case expectedIncomeWithoutAmount
         case committedObligations
         case paidAndOutstandingCommitments
         case unreconciledPayments
+        case paymentsWithoutCommitmentLine
     }
 
     var subject: Subject
@@ -77,6 +79,9 @@ struct BudgetVersusActual: Equatable, Sendable {
     var isBudgetCompleted: Bool
     /// Expected income for the period (FIN-03), per currency.
     var plannedIncome: [String: Decimal]
+    /// Whether every expectation was counted. False when an expected income event carries no amount,
+    /// because then the planned total leaves out something the period expects.
+    var plannedIncomeIsComplete: Bool
     /// Income the register recorded in the period, per currency.
     var receivedIncome: [String: Decimal]
     /// Received less planned, per currency. Present only where an expectation exists, because a
@@ -145,6 +150,24 @@ enum BudgetVersusActualEngine {
             ))
         }
 
+        // An expectation with no amount is skipped by the income reader, so a currency can carry an
+        // expectation and no figure. That is stated rather than presented as a complete picture.
+        var expectationsWithoutAmount: [String] = []
+        for event in try IncomeManagement.events(in: context, period: period) where event.expectedAmount == nil {
+            if let sourceID = event.sourceID,
+               let source = try IncomeManagement.source(id: sourceID, in: context) {
+                expectationsWithoutAmount.append(source.name)
+            } else {
+                expectationsWithoutAmount.append("the expectation dated \(event.expectedDateISO)")
+            }
+        }
+        if !expectationsWithoutAmount.isEmpty {
+            gaps.append(BudgetVersusActualGap(
+                subject: .expectedIncomeWithoutAmount,
+                reason: "An expected income event with no amount cannot be counted, so the planned income total leaves it out: \(expectationsWithoutAmount.sorted().joined(separator: ", "))."
+            ))
+        }
+
         // Commitments: what the plan counts, what the register paid, what is left.
         let committedTotals = try BudgetManagement.committedObligations(period: period, in: context)
         if let reason = committedTotals.unavailableReason {
@@ -155,7 +178,8 @@ enum BudgetVersusActualEngine {
         var outstandingCommitments: [String: Decimal] = [:]
         var uncountedCommitments: [String] = []
         var unreconciledPayments: [String] = []
-        for line in try CommitmentReconciliationEngine.reconciliations(period: period, today: today, in: context) {
+        let reconciliations = try CommitmentReconciliationEngine.reconciliations(period: period, today: today, in: context)
+        for line in reconciliations {
             for payment in line.unreconciled {
                 unreconciledPayments.append("\(line.name): \(payment.reason.reason)")
             }
@@ -172,6 +196,23 @@ enum BudgetVersusActualEngine {
             gaps.append(BudgetVersusActualGap(
                 subject: .paidAndOutstandingCommitments,
                 reason: "These commitments have no amount, so what is paid and what is outstanding cannot be totalled: \(uncountedCommitments.sorted().joined(separator: ", "))."
+            ))
+        }
+        // A payment that names a commitment with no line in this period is money the report would
+        // otherwise leave out in silence: paid early, paid on a paused commitment, or naming a
+        // commitment that no longer exists. FIN-08's reconciliation returns nothing for a commitment
+        // outside the period, so this reads the period's payments itself. Detection only: no total is
+        // recomputed here.
+        let reconciledCommitmentIDs = Set(reconciliations.map(\.commitmentID))
+        var paymentsWithoutLine: [String] = []
+        let periodLinkedPayments = try CommitmentPayments.linkedPayments(in: period, in: context)
+        for (commitmentID, _) in periodLinkedPayments where !reconciledCommitmentIDs.contains(commitmentID) {
+            paymentsWithoutLine.append(try commitmentName(commitmentID, in: context))
+        }
+        if !paymentsWithoutLine.isEmpty {
+            gaps.append(BudgetVersusActualGap(
+                subject: .paymentsWithoutCommitmentLine,
+                reason: "These recorded payments name a commitment with no line in this period, so the paid and outstanding totals leave them out: \(paymentsWithoutLine.sorted().joined(separator: ", "))."
             ))
         }
         if !unreconciledPayments.isEmpty {
@@ -235,15 +276,31 @@ enum BudgetVersusActualEngine {
             hasBudget: budget != nil,
             isBudgetCompleted: budget?.isCompleted ?? false,
             plannedIncome: plannedIncome,
+            plannedIncomeIsComplete: expectationsWithoutAmount.isEmpty,
             receivedIncome: actuals.income,
             incomeDifference: incomeDifference,
             committedObligations: committedTotals.amountsByCurrency,
             paidAgainstCommitments: paidAgainstCommitments,
-            paidAgainstCommitmentsIsComplete: unreconciledPayments.isEmpty,
+            paidAgainstCommitmentsIsComplete: unreconciledPayments.isEmpty && paymentsWithoutLine.isEmpty,
             outstandingCommitments: uncountedCommitments.isEmpty ? outstandingCommitments : nil,
-            outstandingCommitmentsIsComplete: unreconciledPayments.isEmpty && uncountedCommitments.isEmpty,
+            outstandingCommitmentsIsComplete: unreconciledPayments.isEmpty
+                && paymentsWithoutLine.isEmpty
+                && uncountedCommitments.isEmpty,
             categories: rows,
             gaps: gaps
         )
+    }
+
+    /// The name a payment's commitment is known by, or a phrase that says it is gone. Reading the
+    /// name is all this does: the commitment's own state is FIN-06's and FIN-08's to report.
+    private static func commitmentName(_ id: UUID, in context: ModelContext) throws -> String {
+        let target = id
+        let descriptor = FetchDescriptor<CommitmentRecord>(
+            predicate: #Predicate { $0.id == target }
+        )
+        guard let record = try context.fetch(descriptor).first else {
+            return "a commitment that no longer exists"
+        }
+        return record.name
     }
 }

@@ -259,6 +259,56 @@ struct BudgetVersusActualTests {
         #expect(unavailable.gaps.contains { $0.subject == .committedObligations })
     }
 
+    // MARK: AC-5: a payment that could not be counted is a stated gap, not a silent omission
+
+    @Test func anUnreconciledPaymentMakesThePaidTotalIncomplete() throws {
+        let context = try makeContainer().mainContext
+        let january = try period(containing: "2026-01-15")
+        let rent = try commitment(context, name: "Rent", firstDue: "2026-01-01", amountText: "9500.00")
+
+        var draft = TransactionDraft()
+        draft.kind = .expense
+        draft.amount = try amount("600", "USD")
+        draft.date = try date("2026-01-06")
+        draft.descriptionText = "Payment in dollars"
+        draft.categoryID = try category(context, "Housing").id
+        draft.linkedCommitmentID = rent.id
+        try TransactionManagement.create(draft, accountingDay: 1, in: context)
+
+        let report = try report(context, in: january, today: "2026-01-15")
+
+        #expect(report.paidAgainstCommitments.isEmpty, "a payment in another currency is not counted")
+        #expect(report.paidAgainstCommitmentsIsComplete == false, "the paid total leaves out money the user recorded")
+        #expect(report.outstandingCommitmentsIsComplete == false, "what is outstanding cannot be stated as complete")
+        let gap = try #require(report.gaps.first { $0.subject == .unreconciledPayments })
+        #expect(gap.reason.contains("Rent"), "the gap names the commitment the payment went toward")
+        #expect(gap.reason.contains("another currency"), "the gap carries FIN-08's reason")
+        #expect(report.isComplete == false)
+    }
+
+    // MARK: AC-5: income with no expectation is stated for the currency it was received in
+
+    @Test func receiptsWithoutAnExpectationAreStatedForTheirCurrency() throws {
+        let context = try makeContainer().mainContext
+        let january = try period(containing: "2026-01-15")
+
+        var draft = TransactionDraft()
+        draft.kind = .income
+        draft.amount = try amount("32000")
+        draft.date = try date("2026-01-03")
+        draft.descriptionText = "Salary"
+        draft.categoryID = try category(context, "Salary").id
+        try TransactionManagement.create(draft, accountingDay: 1, in: context)
+
+        let report = try report(context, in: january)
+
+        #expect(report.receivedIncome == ["ZAR": Decimal(32000)])
+        #expect(report.incomeDifference.isEmpty, "a difference against no expectation is not a number")
+        let gap = try #require(report.gaps.first { $0.subject == .receivedIncomeWithoutExpectation })
+        #expect(gap.reason.contains("ZAR"), "the gap names the currency the income was received in")
+        #expect(report.isComplete == false)
+    }
+
     // MARK: AC-6: copy is factual and non-judgemental
 
     @Test func theCopyIsFactualAndNonJudgemental() throws {

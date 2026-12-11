@@ -654,6 +654,73 @@ struct IncomeTests {
         #expect(try IncomeManagement.expectedTotals(in: context, period: december) == ["USD": Decimal(20)])
     }
 
+    /// A typed expectation usually has no source, because the form's "From" picker defaults to
+    /// "One-off". The schedule must treat that as covering the date, or the period would show both
+    /// the typed amount and the source's own and the expected total would double.
+    @Test func aHandTypedOnceOffOnTheSameDateCoversIt() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        _ = try monthlySource(context, name: "Ack Salary", amount: "49500.00", nextExpected: "2026-12-25")
+        let typed = try event(context, expected: "2026-12-25", amount: "50000.00", accountingDay: 30)
+        let december = try period(containing: "2026-12-15", accountingDay: 30)
+
+        #expect(typed.sourceID == nil, "the form defaults to One-off, so this is the usual shape")
+        #expect(try IncomeManagement.materialiseExpectations(for: december, accountingDay: 30, in: context).isEmpty)
+        #expect(try IncomeManagement.events(in: context, period: december).count == 1)
+        #expect(try IncomeManagement.expectedTotals(in: context, period: december) == ["ZAR": Decimal(50000)])
+    }
+
+    @Test func aFortnightlySourceIsExpectedEveryTwoWeeks() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        _ = try IncomeManagement.createSource(
+            name: "Fortnightly share",
+            expectedAmount: try amount("500.00"),
+            frequency: .fortnightly,
+            nextExpectedDate: try date("2026-12-03"),
+            in: context
+        )
+        let december = try period(containing: "2026-12-15")
+
+        let created = try IncomeManagement.materialiseExpectations(for: december, accountingDay: 1, in: context)
+
+        #expect(created.map(\.expectedDateISO).sorted() == ["2026-12-03", "2026-12-17", "2026-12-31"])
+    }
+
+    /// A monthly source on the 31st is expected on the last day of a short month and then back on the
+    /// 31st, not on the 28th for the rest of the year.
+    @Test func aMonthlySourceOnTheThirtyFirstClampsIntoShortMonthsWithoutDrifting() throws {
+        let quarter = try AccountingPeriod(
+            startDate: try date("2026-01-31"),
+            endDate: try date("2026-03-31")
+        )
+
+        let dates = IncomeSchedule.occurrences(of: try date("2026-01-31"), frequency: .monthly, in: quarter)
+
+        #expect(dates.map(\.iso8601) == ["2026-01-31", "2026-02-28", "2026-03-31"])
+    }
+
+    @Test func aYearlySourceIsExpectedOnceAndOnlyInsideItsPeriod() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        _ = try IncomeManagement.createSource(
+            name: "Annual bonus",
+            expectedAmount: try amount("12000.00"),
+            frequency: .yearly,
+            nextExpectedDate: try date("2026-12-25"),
+            in: context
+        )
+        let december = try period(containing: "2026-12-15", accountingDay: 30)
+
+        #expect(
+            try IncomeManagement.materialiseExpectations(for: december, accountingDay: 30, in: context)
+                .map(\.expectedDateISO) == ["2026-12-25"]
+        )
+
+        let january = try period(containing: "2027-01-15", accountingDay: 30)
+        #expect(try IncomeManagement.materialiseExpectations(for: january, accountingDay: 30, in: context).isEmpty)
+    }
+
     @Test func aHandEnteredExpectationIsNeverRewritten() throws {
         let container = try makeContainer()
         let context = container.mainContext

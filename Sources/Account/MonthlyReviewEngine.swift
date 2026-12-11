@@ -196,7 +196,10 @@ enum MonthlyReviewEngine {
             var contributed: [String: Decimal] = [:]
             for row in thisPeriod {
                 guard let amount = row.amount else { continue }
-                contributed[amount.currencyCode, default: 0] += amount.decimalValue
+                // Net of refunds, so the section and the register agree (FIN-08's rule applied to
+                // savings: a refund reduces what the contribution actually left behind).
+                let refunded = (try? TransactionManagement.refundedTotal(of: row.id, in: context)) ?? 0
+                contributed[amount.currencyCode, default: 0] += amount.decimalValue - refunded
             }
             // The goal's target names its currency, so a goal with a target always gets a line in it,
             // even in a month where nothing was contributed.

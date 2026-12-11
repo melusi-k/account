@@ -297,11 +297,20 @@ struct BudgetVersusActualTests {
     @Test func aCompletePeriodReportsCompleteTotals() throws {
         let context = try makeContainer().mainContext
         let january = try completePeriod(context)
+        // A receipt the reader can read, so the period's income is counted rather than merely absent.
+        var salary = TransactionDraft()
+        salary.kind = .income
+        salary.amount = try amount("32000")
+        salary.date = try date("2026-01-05")
+        salary.descriptionText = "Salary"
+        try TransactionManagement.create(salary, accountingDay: 1, in: context)
 
         let open = try report(context, in: january, today: "2026-01-15")
 
-        #expect(open.gaps.isEmpty, "nothing in this period is missing")
+        #expect(open.gaps.map(\.subject) == [], "nothing in this period is missing, income or otherwise")
         #expect(open.isComplete)
+        #expect(open.receivedIncome == ["ZAR": Decimal(32000)], "the receipt that reads is counted")
+        #expect(open.receivedIncomeIsComplete, "every income row in this period could be read")
         #expect(open.plannedIncomeIsComplete)
         #expect(open.paidAgainstCommitmentsIsComplete)
         #expect(open.outstandingCommitmentsIsComplete)

@@ -187,19 +187,31 @@ enum MonthlyReviewEngine {
             )
         }
 
+        // The period's own rows, so a savings line is a per-period figure and not a running balance:
+        // a January contribution refunded in February leaves January reading 1000 beside January's
+        // category row of 1000, and February carrying the -400 in its own row. The goal's progress is
+        // the running balance and nets by link instead (FIN-11). Two figures for one period, side by
+        // side and disagreeing, is the thing this avoids.
+        let periodRows = (try? TransactionManagement.transactions(in: period, in: context)) ?? []
+
         var lines: [ReviewLine] = []
         for goal in goals {
             let contributions = (try? SavingsGoalManagement.contributions(forGoalID: goal.id, in: context)) ?? []
-            let thisPeriod = contributions.filter {
-                $0.periodStartISO == period.startDate.iso8601 && $0.periodEndISO == period.endDate.iso8601
-            }
+            let contributionIDs = Set(contributions.map(\.id))
             var contributed: [String: Decimal] = [:]
-            for row in thisPeriod {
-                guard let amount = row.amount else { continue }
-                // Net of refunds, so the section and the register agree (FIN-08's rule applied to
-                // savings: a refund reduces what the contribution actually left behind).
-                let refunded = (try? TransactionManagement.refundedTotal(of: row.id, in: context)) ?? 0
-                contributed[amount.currencyCode, default: 0] += amount.decimalValue - refunded
+            var thisPeriod: [TransactionRecord] = []
+            for row in periodRows {
+                guard let kind = row.kind, let amount = row.amount else { continue }
+                switch kind {
+                case .expense where row.linkedSavingsGoalID == goal.id:
+                    thisPeriod.append(row)
+                    contributed[amount.currencyCode, default: 0] += amount.decimalValue
+                case .refund where row.linkedTransactionID.map({ contributionIDs.contains($0) }) == true:
+                    thisPeriod.append(row)
+                    contributed[amount.currencyCode, default: 0] -= amount.decimalValue
+                default:
+                    break
+                }
             }
             // The goal's target names its currency, so a goal with a target always gets a line in it,
             // even in a month where nothing was contributed.

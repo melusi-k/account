@@ -269,8 +269,17 @@ enum BudgetVersusActualEngine {
             }
         }
 
+        // A savings category is not spending. It joins the comparison only when the period planned
+        // it: an unplanned contribution is a real movement in the register and in the goal's
+        // progress, but it is not a category the budget failed to plan, and it must not turn a kept
+        // month into a missed one (FIN-11).
         var categoryIDs = Set(plannedByCategory.keys)
-        categoryIDs.formUnion(actuals.byCategory.keys)
+        for categoryID in actuals.byCategory.keys where !categoryIDs.contains(categoryID) {
+            let kind = try FinancialCategoryManagement.record(id: categoryID, in: context)?.kind
+            if kind != .savings {
+                categoryIDs.insert(categoryID)
+            }
+        }
 
         var rows: [CategoryPlanVersusActual] = []
         for categoryID in categoryIDs {

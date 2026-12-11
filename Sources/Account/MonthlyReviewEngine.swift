@@ -181,7 +181,9 @@ enum MonthlyReviewEngine {
                 state: .notConfigured,
                 lines: [],
                 note: "No savings goals are configured, so there are no contributions to review.",
-                subjects: []
+                // Still the owner of this subject: an unreadable savings row in a store with no
+                // goals is a gap nobody would otherwise see (FIN-11).
+                subjects: [.unreadableSavingsContributions]
             )
         }
 

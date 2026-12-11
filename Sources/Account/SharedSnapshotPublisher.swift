@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import WidgetKit
 
 /// Builds the shared snapshot from the live store and writes it for the extensions. Called
 /// wherever the app already knows something relevant changed; every write failure is swallowed
@@ -12,15 +13,19 @@ enum SharedSnapshotPublisher {
         store: SharedSnapshotStore = SharedSnapshotStore(),
         now: Date = .now
     ) {
+        // The period is the one containing `now`, not the wall clock, so a snapshot can be written
+        // for a known date and the widget's period label matches the store it read.
         guard store.isAvailable,
               let overview = try? MonthlyAccountStore.currentPeriodOverview(
                   accountingDay: accountingDay,
-                  in: context
+                  in: context,
+                  today: CivilDate(localDate: now)
               )
         else { return }
 
         var entries: [SharedSnapshotEntry] = []
         var isInProgress = false
+        var isCompleted = false
         if let workingID = overview.workingAccountID,
            let walkthrough = try? MonthlyAccountStore.walkthroughEntries(for: workingID, sort: .alphabetical, in: context) {
             // Quick actions (AC-052): each entry carries its commitment identity, whether
@@ -46,17 +51,45 @@ enum SharedSnapshotPublisher {
                 )
             }
             isInProgress = true
+        } else if let snapshotID = overview.latestCompletedSnapshotID,
+                  let frozen = try? AccountHistoryStore.snapshotEntries(snapshotID: snapshotID, in: context) {
+            // A completed period is not "not started". Its own frozen rows are what the widget shows,
+            // with every row answered by definition and no quick actions: a completed account is
+            // history, and pausing a commitment from the widget would edit the source, not history.
+            isCompleted = true
+            entries = frozen.map { row in
+                SharedSnapshotEntry(
+                    id: row.id,
+                    name: row.commitmentName,
+                    isAnswered: row.answerRawValue != nil,
+                    commitmentID: nil,
+                    isRecurring: false,
+                    isPaused: false
+                )
+            }
         }
 
+        let answeredCount = isInProgress ? overview.answeredCount : entries.count(where: { $0.isAnswered })
+        let totalCount = isInProgress ? overview.entryCount : entries.count
         let snapshot = SharedAccountSnapshot(
             periodLabel: overview.label,
             isInProgress: isInProgress,
-            answeredCount: overview.answeredCount,
-            totalCount: overview.entryCount,
+            isCompleted: isCompleted,
+            answeredCount: answeredCount,
+            totalCount: totalCount,
             entries: entries,
             generatedAt: now
         )
-        try? store.write(snapshot)
+        do {
+            try store.write(snapshot)
+        } catch {
+            // A widget that cannot be told is not a reason the app fails, but it is also not a
+            // reason to reload a timeline that would read the old file.
+            return
+        }
+        // The widget's own timeline only refreshes every thirty minutes, so without this a change
+        // the user just made in the app stayed invisible on the home screen until then.
+        WidgetCenter.shared.reloadTimelines(ofKind: "AccountStatusWidget")
         WatchSnapshotSender.shared.send(snapshot)
     }
 }

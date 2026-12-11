@@ -9,6 +9,7 @@ struct SavingsGoalsView: View {
     @Environment(\.modelContext) private var modelContext
 
     @State private var goals: [SavingsGoalRecord] = []
+    @State private var archivedGoals: [SavingsGoalRecord] = []
     @State private var progress: [UUID: [String: Decimal]] = [:]
     @State private var errorMessage: String?
     @State private var editing: SavingsGoalRecord?
@@ -30,6 +31,28 @@ struct SavingsGoalsView: View {
                     }
                 } footer: {
                     Text("Progress is the total of the contributions recorded against each goal, not a figure typed in here.")
+                }
+            }
+            if !archivedGoals.isEmpty {
+                Section {
+                    ForEach(archivedGoals) { goal in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(goal.name)
+                                Text("Put away. Its contributions are still recorded.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("Restore") { restore(goal) }
+                                .buttonStyle(.bordered)
+                                .accessibilityIdentifier("savings-restore-\(goal.name)")
+                        }
+                    }
+                } header: {
+                    Text("Put away")
+                } footer: {
+                    Text("A goal you put away keeps every contribution it had. Restoring it brings it back to the list above.")
                 }
             }
             if let errorMessage {
@@ -106,6 +129,15 @@ struct SavingsGoalsView: View {
         value.formatted(.currency(code: code))
     }
 
+    private func restore(_ goal: SavingsGoalRecord) {
+        do {
+            try SavingsGoalManagement.unarchiveGoal(id: goal.id, in: modelContext)
+            reload()
+        } catch {
+            errorMessage = "That goal could not be restored. Nothing was changed."
+        }
+    }
+
     private func archive(_ goal: SavingsGoalRecord) {
         do {
             try SavingsGoalManagement.archiveGoal(id: goal.id, in: modelContext)
@@ -118,6 +150,8 @@ struct SavingsGoalsView: View {
     private func reload() {
         do {
             goals = try SavingsGoalManagement.goals(in: modelContext)
+            archivedGoals = try SavingsGoalManagement.goals(in: modelContext, includeArchived: true)
+                .filter(\.isArchived)
             var totals: [UUID: [String: Decimal]] = [:]
             for goal in goals {
                 totals[goal.id] = try SavingsGoalManagement.progress(forGoalID: goal.id, in: modelContext)
@@ -242,7 +276,9 @@ struct SavingsContributionFormView: View {
     let goal: SavingsGoalRecord
     let onSaved: () -> Void
 
+    @AppStorage("primaryCurrencyCode") private var primaryCurrencyCode = ""
     @State private var amountText = ""
+    @State private var currencyCode = ""
     @State private var date = Date()
     @State private var categories: [FinancialCategoryRecord] = []
     @State private var categoryID: UUID?
@@ -255,6 +291,9 @@ struct SavingsContributionFormView: View {
                     TextField("Amount", text: $amountText)
                         .keyboardType(.decimalPad)
                         .accessibilityIdentifier("savings-contribution-amount")
+                    TextField("Currency", text: $currencyCode)
+                        .textInputAutocapitalization(.characters)
+                        .accessibilityIdentifier("savings-contribution-currency")
                     DatePicker("Date", selection: $date, displayedComponents: .date)
                     Picker("Savings category", selection: Binding(
                         get: { categoryID ?? categories.first?.id },
@@ -266,7 +305,7 @@ struct SavingsContributionFormView: View {
                     }
                     .accessibilityIdentifier("savings-contribution-category")
                 } footer: {
-                    Text("A contribution is recorded as spending in a savings category, so it shows in the register and in the budget the same way any other movement does.")
+                    Text("A contribution is recorded as spending in a savings category, so it shows in the register and in the budget the same way any other movement does. The currency defaults to the goal's target currency, or to your primary display currency when the goal has no target.")
                 }
                 if let errorMessage {
                     Section { Text(errorMessage).foregroundStyle(.secondary) }
@@ -287,6 +326,9 @@ struct SavingsContributionFormView: View {
     }
 
     private func loadCategories() {
+        if currencyCode.isEmpty {
+            currencyCode = goal.currencyCode ?? (primaryCurrencyCode.isEmpty ? "ZAR" : primaryCurrencyCode)
+        }
         guard categories.isEmpty else { return }
         do {
             try FinancialCategoryManagement.seedDefaultsIfNeeded(in: modelContext)
@@ -304,7 +346,11 @@ struct SavingsContributionFormView: View {
             errorMessage = "Choose the savings category this contribution sits in."
             return
         }
-        let code = goal.currencyCode ?? "ZAR"
+        let code = currencyCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !code.isEmpty else {
+            errorMessage = "Enter the currency this contribution is in, for example ZAR."
+            return
+        }
         guard let amount = try? DecimalAmount(value: amountText, currencyCode: code) else {
             errorMessage = "Enter an amount like 500.00, with no currency symbol."
             return
@@ -321,7 +367,9 @@ struct SavingsContributionFormView: View {
             onSaved()
             dismiss()
         } catch {
-            errorMessage = "That contribution could not be recorded. Nothing was changed."
+            // The register's own copy: a closed period says the month is closed, and a possible
+            // duplicate says which movement it looks like rather than a generic failure (FIN-11).
+            errorMessage = TransactionCopy.message(for: error)
         }
     }
 }

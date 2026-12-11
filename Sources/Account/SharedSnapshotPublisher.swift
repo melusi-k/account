@@ -10,10 +10,10 @@ enum SharedSnapshotPublisher {
         in context: ModelContext,
         accountingDay: Int,
         store: SharedSnapshotStore = SharedSnapshotStore(),
-        now: Date = .now
+        now: Date = .now,
+        sendToWatch: (@MainActor (SharedAccountSnapshot) -> Void)? = nil
     ) {
-        guard store.isAvailable,
-              let overview = try? MonthlyAccountStore.currentPeriodOverview(
+        guard let overview = try? MonthlyAccountStore.currentPeriodOverview(
                   accountingDay: accountingDay,
                   in: context
               )
@@ -56,7 +56,14 @@ enum SharedSnapshotPublisher {
             entries: entries,
             generatedAt: now
         )
+        // The Watch is handed the snapshot over WCSession and keeps it in its own memory; it never
+        // reads the App Group container. So it is sent whether or not a container exists: a signing
+        // profile that cannot grant App Groups loses the widget, not the Watch.
+        let deliver = sendToWatch ?? { snapshot in WatchSnapshotSender.shared.send(snapshot) }
+        deliver(snapshot)
+
+        // The file, and the widget that reads it, are the parts that need the container.
+        guard store.isAvailable else { return }
         try? store.write(snapshot)
-        WatchSnapshotSender.shared.send(snapshot)
     }
 }

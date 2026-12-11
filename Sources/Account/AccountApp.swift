@@ -7,6 +7,7 @@ struct AccountApp: App {
     @State private var opener: DataStoreOpener
 
     init() {
+        Self.resetStoreIfUITestAsked()
         _opener = State(initialValue: DataStoreOpener(open: Self.makeContainer))
         // Watch companion: answer refresh requests by republishing the shared snapshot.
         WatchSnapshotSender.shared.refreshHandler = {
@@ -25,6 +26,10 @@ struct AccountApp: App {
     /// argument, read only here, that deletes the store before it is opened so every test starts
     /// from nothing. Without it a suite is order-dependent and an assertion that a row appeared
     /// passes on a leftover from the previous test, which is a test that proves nothing.
+    ///
+    /// Called once from `init`, before the opener exists, and not from `makeContainer`: the opener
+    /// calls its open closure again on the recovery screen's retry, and a second reset on that path
+    /// would delete the store underneath a run that is already going.
     private static func resetStoreIfUITestAsked() {
         guard UserDefaults.standard.bool(forKey: "uiTestResetStore") else { return }
         let storePath = URL.applicationSupportDirectory.appending(path: "default.store").path()
@@ -35,7 +40,6 @@ struct AccountApp: App {
     }
 
     private static func makeContainer() -> Result<ModelContainer, Error> {
-        resetStoreIfUITestAsked()
         do {
             return .success(try ModelContainer(
                 for: Schema(versionedSchema: AccountCurrentSchema.self),

@@ -35,6 +35,18 @@ struct IncomeView: View {
         }
         .navigationTitle("Income")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            // An active source's own schedule is what the period expects, so the rows are brought
+            // up to date when the screen opens. Nothing here is money and nothing is guessed: the
+            // expectations carry the source's own amount, and a paused or ended source has no
+            // next date to schedule from.
+            guard let period = currentPeriod else { return }
+            try? IncomeManagement.materialiseExpectations(
+                for: period,
+                accountingDay: accountingDay,
+                in: modelContext
+            )
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {

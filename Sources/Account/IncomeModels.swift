@@ -323,3 +323,59 @@ enum IncomeRules {
         return .onTime
     }
 }
+
+/// The dates a source's own schedule produces inside a period.
+///
+/// A source carries one next expected date and a frequency. The occurrences are that date and every
+/// step of the frequency after it that still falls inside the period, so a weekly source is expected
+/// once for each week it is due rather than only the first. An irregular source has no schedule
+/// beyond the one date it names. Nothing here reads the store: this is the schedule, not what
+/// happened, which is why an expectation built from it is never money.
+enum IncomeSchedule {
+    static func occurrences(
+        of next: CivilDate,
+        frequency: IncomeFrequency?,
+        in period: AccountingPeriod
+    ) -> [CivilDate] {
+        guard next >= period.startDate, next <= period.endDate else { return [] }
+        var result: [CivilDate] = []
+        var current: CivilDate? = next
+        // A period holds a few hundred days at most, so this bound cannot cut a real schedule short.
+        while let date = current, date <= period.endDate, result.count < 400 {
+            result.append(date)
+            current = step(date, frequency: frequency)
+        }
+        return result
+    }
+
+    private static func step(_ date: CivilDate, frequency: IncomeFrequency?) -> CivilDate? {
+        switch frequency {
+        case .weekly?: return date.addingDays(7)
+        case .fortnightly?: return date.addingDays(14)
+        case .monthly?: return shifted(date, months: 1)
+        case .yearly?: return shifted(date, months: 12)
+        case .irregular?, nil: return nil
+        }
+    }
+
+    /// Whole months, keeping the day where the month is long enough and clamping it where it is not,
+    /// so the 31st of a month becomes the 30th or the 28th rather than throwing.
+    private static func shifted(_ date: CivilDate, months: Int) -> CivilDate? {
+        let monthIndex = date.year * 12 + (date.month - 1) + months
+        let year = monthIndex / 12
+        let month = monthIndex % 12 + 1
+        let day = min(date.day, daysInMonth(month: month, year: year))
+        return try? CivilDate(year: year, month: month, day: day)
+    }
+
+    private static func daysInMonth(month: Int, year: Int) -> Int {
+        switch month {
+        case 2:
+            return (year.isMultiple(of: 400) || (year.isMultiple(of: 4) && !year.isMultiple(of: 100))) ? 29 : 28
+        case 4, 6, 9, 11:
+            return 30
+        default:
+            return 31
+        }
+    }
+}

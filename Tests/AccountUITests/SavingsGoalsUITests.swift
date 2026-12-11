@@ -3,9 +3,13 @@ import XCTest
 /// FIN-11's screen: a goal can be created, contributed to, put away and brought back.
 ///
 /// A unit test can prove `SavingsGoalManagement` works; it cannot prove the screen calls it. These
-/// tests tap the controls the identifiers name and read the result back off the screen, which is
-/// the only evidence that the wiring exists. They are labelled owner-accepted, never
-/// device-verified.
+/// tests tap the controls the identifiers name and read the result back off the row itself, which is
+/// the only evidence that the wiring exists.
+///
+/// Every test launches with `-uiTestResetStore`, so each one starts from an empty store. Without it
+/// the suite is order-dependent and an assertion that a goal appeared would pass on a leftover from
+/// the previous test, which is a test that proves nothing. Each test also names its own goal, so a
+/// stale row from any other source cannot satisfy an assertion either.
 final class SavingsGoalsUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -16,6 +20,7 @@ final class SavingsGoalsUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = [
             "-hasCompletedFirstLaunchSetup", "YES",
+            "-uiTestResetStore", "YES",
             "-accountingDay", "1",
             "-primaryCurrencyCode", "ZAR"
         ]
@@ -55,22 +60,26 @@ final class SavingsGoalsUITests: XCTestCase {
         }
 
         app.buttons["savings-goal-save"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 15), "The goal is not in the list after saving. \(app.debugDescription)")
+        XCTAssertTrue(
+            app.staticTexts[name].waitForExistence(timeout: 15),
+            "The goal is not in the list after saving, so the save did not reach the store. \(app.debugDescription)"
+        )
     }
 
     @MainActor
     func testCreatingAGoalShowsItInTheList() throws {
         let app = launchSavingsScreen()
-        createGoal(app, name: "Emergency fund", target: "20000")
+        createGoal(app, name: "Goal \(UUID().uuidString.prefix(8))", target: "20000")
         XCTAssertTrue(app.staticTexts["Nothing contributed yet"].waitForExistence(timeout: 10))
     }
 
     @MainActor
     func testRecordingAContributionChangesTheProgress() throws {
         let app = launchSavingsScreen()
-        createGoal(app, name: "Emergency fund", target: "20000")
+        let name = "Goal \(UUID().uuidString.prefix(8))"
+        createGoal(app, name: name, target: "20000")
 
-        app.buttons["savings-contribute-Emergency fund"].firstMatch.tap()
+        app.buttons["savings-contribute-\(name)"].firstMatch.tap()
 
         let amount = app.textFields["savings-contribution-amount"]
         XCTAssertTrue(amount.waitForExistence(timeout: 15), "The contribution form did not open. \(app.debugDescription)")
@@ -78,25 +87,31 @@ final class SavingsGoalsUITests: XCTestCase {
         amount.typeText("500")
         app.buttons["savings-contribution-save"].firstMatch.tap()
 
-        // The row reads the new figure, which only happens if the contribution reached the register.
+        // The row's own progress text, named for this goal, rather than any text that contains 500.
+        let progress = app.staticTexts["savings-progress-\(name)-ZAR"]
         XCTAssertTrue(
-            app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "500")).firstMatch.waitForExistence(timeout: 15),
-            "Progress did not change after the contribution. \(app.debugDescription)"
+            progress.waitForExistence(timeout: 15),
+            "The contribution did not reach the register: the row still shows no contributed figure. \(app.debugDescription)"
         )
+        XCTAssertTrue(progress.label.contains("500"), "The row reads \(progress.label) rather than the contributed amount.")
     }
 
     @MainActor
     func testPuttingAGoalAwayKeepsItReachableAndRestorable() throws {
         let app = launchSavingsScreen()
-        createGoal(app, name: "Holiday", target: "9000")
+        let name = "Goal \(UUID().uuidString.prefix(8))"
+        createGoal(app, name: name, target: "9000")
 
-        app.buttons["Put away"].firstMatch.tap()
+        // The row's own button, not the first one in the list.
+        app.buttons["savings-putaway-\(name)"].firstMatch.tap()
 
-        // The goal leaves the active list but stays reachable in the Put away section.
-        let restore = app.buttons["savings-restore-Holiday"].firstMatch
+        let restore = app.buttons["savings-restore-\(name)"].firstMatch
         XCTAssertTrue(restore.waitForExistence(timeout: 15), "A put-away goal is not reachable. \(app.debugDescription)")
 
         restore.tap()
-        XCTAssertTrue(app.staticTexts["Holiday"].waitForExistence(timeout: 15), "Restoring did not bring the goal back.")
+        XCTAssertTrue(
+            app.buttons["savings-contribute-\(name)"].waitForExistence(timeout: 15),
+            "Restoring did not bring the goal back into the active list. \(app.debugDescription)"
+        )
     }
 }

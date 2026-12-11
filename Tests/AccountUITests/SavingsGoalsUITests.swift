@@ -89,11 +89,27 @@ final class SavingsGoalsUITests: XCTestCase {
 
         // The row's own progress text, named for this goal, rather than any text that contains 500.
         let progress = app.staticTexts["savings-progress-\(name)-ZAR"]
-        XCTAssertTrue(
-            progress.waitForExistence(timeout: 15),
-            "The contribution did not reach the register: the row still shows no contributed figure. \(app.debugDescription)"
-        )
+        if !progress.waitForExistence(timeout: 15) {
+            // The form refuses a contribution by staying on screen and saying why, so read that
+            // rather than inferring the reason from a row that did not change. Without this the
+            // failure says only that nothing appeared, which is the symptom and not the cause.
+            let said = formMessages(app)
+            XCTFail(
+                "The contribution did not reach the register: the row still shows no contributed figure. "
+                    + "The form said: \(said.isEmpty ? "nothing at all, and it is still open" : said)"
+            )
+            return
+        }
         XCTAssertTrue(progress.label.contains("500"), "The row reads \(progress.label) rather than the contributed amount.")
+    }
+
+    /// Every line of text the contribution form is currently showing, so a refusal names itself in
+    /// the failure instead of leaving the reason to be guessed from the log.
+    @MainActor
+    private func formMessages(_ app: XCUIApplication) -> String {
+        let labels = app.staticTexts.allElementsBoundByIndex.map(\.label)
+            .filter { !$0.isEmpty && $0 != "Amount" && $0 != "Currency" && $0 != "Date" }
+        return labels.joined(separator: " | ")
     }
 
     @MainActor

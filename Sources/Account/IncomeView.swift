@@ -22,6 +22,8 @@ struct IncomeView: View {
     @State private var showingEventForm = false
     @State private var receiptForEvent: ExpectedIncomeEventRecord?
     @State private var showingUnlinkedReceipt = false
+    @State private var editingEvent: ExpectedIncomeEventRecord?
+    @State private var receiptToEdit: TransactionRecord?
     @State private var errorMessage: String?
 
     var body: some View {
@@ -57,17 +59,27 @@ struct IncomeView: View {
             }
         }
         .sheet(isPresented: $showingEventForm) {
-            ExpectedIncomeEventForm(defaultCurrencyCode: preferredCurrency) { message in
+            ExpectedIncomeEventForm(event: nil, defaultCurrencyCode: preferredCurrency) { message in
+                errorMessage = message
+            }
+        }
+        .sheet(item: $editingEvent) { event in
+            ExpectedIncomeEventForm(event: event, defaultCurrencyCode: preferredCurrency) { message in
                 errorMessage = message
             }
         }
         .sheet(item: $receiptForEvent) { event in
-            IncomeReceiptForm(event: event, defaultCurrencyCode: preferredCurrency) { message in
+            IncomeReceiptForm(receipt: nil, event: event, defaultCurrencyCode: preferredCurrency) { message in
                 errorMessage = message
             }
         }
         .sheet(isPresented: $showingUnlinkedReceipt) {
-            IncomeReceiptForm(event: nil, defaultCurrencyCode: preferredCurrency) { message in
+            IncomeReceiptForm(receipt: nil, event: nil, defaultCurrencyCode: preferredCurrency) { message in
+                errorMessage = message
+            }
+        }
+        .sheet(item: $receiptToEdit) { receipt in
+            IncomeReceiptForm(receipt: receipt, event: nil, defaultCurrencyCode: preferredCurrency) { message in
                 errorMessage = message
             }
         }
@@ -179,6 +191,11 @@ struct IncomeView: View {
             .font(.caption)
             .foregroundStyle(.secondary)
         }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            editingSource = source
+            showingSourceForm = true
+        }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
                 guard let today = todayDate else { return }
@@ -245,6 +262,10 @@ struct IncomeView: View {
                     .font(.caption)
             }
         }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            editingEvent = event
+        }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
                 perform { try IncomeManagement.deleteEvent(id: event.id, in: modelContext) }
@@ -278,6 +299,10 @@ struct IncomeView: View {
             }
             .font(.caption)
             .foregroundStyle(.secondary)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            receiptToEdit = receipt
         }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
@@ -527,6 +552,7 @@ private struct ExpectedIncomeEventForm: View {
     @Query(sort: [SortDescriptor(\IncomeSourceRecord.name)])
     private var sources: [IncomeSourceRecord]
 
+    let event: ExpectedIncomeEventRecord?
     let defaultCurrencyCode: String
     let onError: (String) -> Void
 
@@ -541,11 +567,15 @@ private struct ExpectedIncomeEventForm: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("From", selection: $sourceID) {
-                        Text("One-off").tag(UUID?.none)
-                        ForEach(sources.filter { !$0.isEnded }) { source in
-                            Text(source.name).tag(UUID?.some(source.id))
+                    if event == nil {
+                        Picker("From", selection: $sourceID) {
+                            Text("One-off").tag(UUID?.none)
+                            ForEach(sources.filter { !$0.isEnded }) { source in
+                                Text(source.name).tag(UUID?.some(source.id))
+                            }
                         }
+                    } else {
+                        LabeledContent("From", value: eventSourceName)
                     }
                     DatePicker("Expected date", selection: $date, displayedComponents: .date)
                     TextField("Amount", text: $amountText)
@@ -560,7 +590,7 @@ private struct ExpectedIncomeEventForm: View {
                     Text("Leave the amount blank to use the source's expected amount. The expectation is recorded, not the money: only a receipt counts as received.")
                 }
             }
-            .navigationTitle("Expected receipt")
+            .navigationTitle(event == nil ? "Expected receipt" : "Edit expected receipt")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -573,9 +603,19 @@ private struct ExpectedIncomeEventForm: View {
             .onAppear {
                 guard !loaded else { return }
                 loaded = true
-                currencyCode = defaultCurrencyCode
+                currencyCode = event?.currencyCode ?? defaultCurrencyCode
+                guard let event else { return }
+                sourceID = event.sourceID
+                if let civil = event.expectedDate { date = IncomeDates.date(from: civil) }
+                amountText = event.expectedAmountCanonical ?? ""
+                note = event.note ?? ""
             }
         }
+    }
+
+    private var eventSourceName: String {
+        guard let id = event?.sourceID else { return "One-off" }
+        return sources.first { $0.id == id }?.name ?? "One-off"
     }
 
     private func save() {
@@ -587,14 +627,25 @@ private struct ExpectedIncomeEventForm: View {
                 return
             }
             let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
-            try IncomeManagement.createEvent(
-                sourceID: sourceID,
-                expectedDate: civil,
-                amount: amount,
-                note: trimmedNote.isEmpty ? nil : trimmedNote,
-                accountingDay: accountingDay,
-                in: modelContext
-            )
+            if let event {
+                try IncomeManagement.updateEvent(
+                    id: event.id,
+                    expectedDate: civil,
+                    amount: amount,
+                    note: trimmedNote.isEmpty ? nil : trimmedNote,
+                    accountingDay: accountingDay,
+                    in: modelContext
+                )
+            } else {
+                try IncomeManagement.createEvent(
+                    sourceID: sourceID,
+                    expectedDate: civil,
+                    amount: amount,
+                    note: trimmedNote.isEmpty ? nil : trimmedNote,
+                    accountingDay: accountingDay,
+                    in: modelContext
+                )
+            }
             dismiss()
         } catch {
             onError(IncomeCopy.message(for: error))
@@ -609,6 +660,7 @@ private struct IncomeReceiptForm: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("accountingDay") private var accountingDay = 1
 
+    let receipt: TransactionRecord?
     let event: ExpectedIncomeEventRecord?
     let defaultCurrencyCode: String
     let onError: (String) -> Void
@@ -636,7 +688,11 @@ private struct IncomeReceiptForm: View {
                     Text("This is money that actually arrived, so it counts as income. Part of an expectation is recorded by entering just the amount that arrived.")
                 }
             }
-            .navigationTitle(event == nil ? "Income received" : "Record receipt")
+            .navigationTitle(
+                receipt == nil
+                    ? (event == nil ? "Income received" : "Record receipt")
+                    : "Edit income received"
+            )
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -649,6 +705,13 @@ private struct IncomeReceiptForm: View {
             .onAppear {
                 guard !loaded else { return }
                 loaded = true
+                if let receipt {
+                    amountText = receipt.amountCanonical
+                    currencyCode = receipt.currencyCode
+                    if let civil = receipt.date { date = IncomeDates.date(from: civil) }
+                    note = receipt.note ?? ""
+                    return
+                }
                 currencyCode = event?.currencyCode ?? defaultCurrencyCode
             }
         }
@@ -667,7 +730,16 @@ private struct IncomeReceiptForm: View {
                 return
             }
             let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let event {
+            if let receipt {
+                try IncomeManagement.updateReceipt(
+                    id: receipt.id,
+                    amount: amount,
+                    date: civil,
+                    note: trimmedNote.isEmpty ? nil : trimmedNote,
+                    accountingDay: accountingDay,
+                    in: modelContext
+                )
+            } else if let event {
                 try IncomeManagement.recordReceipt(
                     expectedEventID: event.id,
                     amount: amount,

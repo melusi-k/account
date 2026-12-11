@@ -19,6 +19,11 @@ enum CategoryComparisonState: String, Equatable, Sendable {
     case plannedWithoutRecord
     /// Recorded movements with no planned amount.
     case recordedWithoutPlan
+    /// A savings category with recorded contributions and no planned amount (FIN-11). The money is
+    /// real and the row is kept, so the rows still add up to the register, but it is a saving rather
+    /// than a plan missed: no screen may read it as overspending, and it cannot make a kept month
+    /// look missed.
+    case savedWithoutPlan
 }
 
 /// One category's plan and record for one period, in one currency. `planned` is nil when nothing is
@@ -269,17 +274,8 @@ enum BudgetVersusActualEngine {
             }
         }
 
-        // A savings category is not spending. It joins the comparison only when the period planned
-        // it: an unplanned contribution is a real movement in the register and in the goal's
-        // progress, but it is not a category the budget failed to plan, and it must not turn a kept
-        // month into a missed one (FIN-11).
         var categoryIDs = Set(plannedByCategory.keys)
-        for categoryID in actuals.byCategory.keys where !categoryIDs.contains(categoryID) {
-            let kind = try FinancialCategoryManagement.record(id: categoryID, in: context)?.kind
-            if kind != .savings {
-                categoryIDs.insert(categoryID)
-            }
-        }
+        categoryIDs.formUnion(actuals.byCategory.keys)
 
         var rows: [CategoryPlanVersusActual] = []
         for categoryID in categoryIDs {
@@ -296,7 +292,11 @@ enum BudgetVersusActualEngine {
                 let actual = recorded ?? 0
                 let state: CategoryComparisonState
                 if planned == nil {
-                    state = .recordedWithoutPlan
+                    // A savings category is a saving, not a plan missed. The row stays in the
+                    // comparison so the rows keep adding up to the register; only the state changes,
+                    // which is what stops a contribution marking the month as overspent (FIN-11).
+                    let kind = try FinancialCategoryManagement.record(id: categoryID, in: context)?.kind
+                    state = kind == .savings ? .savedWithoutPlan : .recordedWithoutPlan
                 } else if recorded == nil {
                     state = .plannedWithoutRecord
                 } else {

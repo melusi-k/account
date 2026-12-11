@@ -110,6 +110,34 @@ enum MonthlyAccountStore {
         return try overview(for: period, in: context)
     }
 
+    /// The Live Activity's content for one working-account session, read from the store.
+    ///
+    /// ActivityKit renders a copy of the content state and cannot read the store itself, so that
+    /// copy has to be built from the same figures the rest of the app shows. The Settings card reads
+    /// `currentPeriodOverview`, and this returns content derived from that same overview, so the two
+    /// cannot disagree. Built from anywhere else — the walkthrough's own loaded entries, say — the
+    /// copy goes stale the moment a commitment or an answer changes outside that one screen.
+    static func liveActivityContent(
+        workingAccountID: UUID,
+        in context: ModelContext
+    ) throws -> LiveActivityContent? {
+        let id = workingAccountID
+        guard let account = try context.fetch(FetchDescriptor<WorkingAccountRecord>(
+            predicate: #Predicate { $0.id == id }
+        )).first else { return nil }
+        guard let start = try? CivilDate(iso8601: account.periodStartDateISO),
+              let end = try? CivilDate(iso8601: account.periodEndDateISO),
+              let period = try? AccountingPeriod(startDate: start, endDate: end)
+        else { return nil }
+        let overview = try overview(for: period, in: context)
+        return LiveActivityContent(
+            periodLabel: overview.label,
+            status: overview.latestCompletedSnapshotID == nil ? .inProgress : .completed,
+            answered: overview.answeredCount,
+            total: overview.entryCount
+        )
+    }
+
     /// Begins or resumes the account for a period. Returns nil for an empty period and
     /// never creates a session for one (AC-020, Decision 88). Late eligibility makes
     /// accounting available here without any retroactive reminder (Decision 89).

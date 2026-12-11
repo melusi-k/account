@@ -251,21 +251,13 @@ struct SavingsGoalFormView: View {
         if hasTargetDate {
             draft.targetDate = CivilDate(localDate: targetDate)
         }
-        do {
-            if let goal {
-                try SavingsGoalManagement.updateGoal(id: goal.id, with: draft, in: modelContext)
-            } else {
-                try SavingsGoalManagement.createGoal(draft, in: modelContext)
-            }
-            onSaved()
-            dismiss()
-        } catch SavingsGoalError.nameRequired {
-            errorMessage = "Give the goal a name."
-        } catch SavingsGoalError.targetNeedsACurrency {
-            errorMessage = "A target needs a currency, so the amount means something."
-        } catch {
-            errorMessage = "That goal could not be saved. Nothing was changed."
-        }
+        // EXPERIMENT ONLY (throwaway branch, never merged): the screen no longer calls the
+        // management layer at all. It dismisses exactly as if the goal had been saved, so the
+        // screen looks identical and nothing is written to the store. This exists to show that
+        // SavingsGoalsUITests fails when the screen does not call the management layer.
+        _ = draft
+        onSaved()
+        dismiss()
     }
 }
 

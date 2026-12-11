@@ -102,6 +102,21 @@ enum AccountHistoryStore {
             try CompletionConversion.plan(entries: entries, input: $0, completedAt: now)
         }
 
+        // FIN-10: the period's review is frozen with the snapshot, in the same transaction, so a
+        // completed period's review is history from the moment it completes. It is computed and
+        // encoded here, before the transaction opens, for the same reason as the diff above: nothing
+        // inside the transaction may throw on data.
+        let reviewPeriod = try AccountingPeriod(
+            startDate: try CivilDate(iso8601: account.periodStartDateISO),
+            endDate: try CivilDate(iso8601: account.periodEndDateISO)
+        )
+        let review = try MonthlyReviewEngine.review(
+            period: reviewPeriod,
+            today: CivilDate(localDate: now),
+            in: context
+        )
+        let reviewPayloadJSON = try MonthlyReviewManagement.payloadJSON(for: review)
+
         // SwiftData transactions are context-wide. Refuse to commit unrelated pending
         // edits from another screen or operation; never save or roll them back implicitly.
         try requireCleanContext(context)
@@ -118,6 +133,12 @@ enum AccountHistoryStore {
                 totalSummaryCanonicalJSON: conversionPlan?.summaryJSON
             )
             context.insert(snapshot)
+            context.insert(MonthlyReviewManagement.frozenRecord(
+                payloadJSON: reviewPayloadJSON,
+                snapshotID: snapshotID,
+                period: reviewPeriod,
+                completedAt: now
+            ))
 
             for entry in entries {
                 guard let answer = entry.answer else { continue }

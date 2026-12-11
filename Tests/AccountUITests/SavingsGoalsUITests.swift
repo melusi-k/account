@@ -75,6 +75,18 @@ final class SavingsGoalsUITests: XCTestCase {
 
     @MainActor
     func testRecordingAContributionChangesTheProgress() throws {
+        // TEMPORARY DIAGNOSTIC, this branch only, never merged: the same journey ten times in one
+        // run, because the failure this reproduces came once in two runs of identical code and the
+        // runner queue makes waiting for it expensive. It is not a retry: the first iteration that
+        // fails fails the test, with the form's own message in the failure. The merged test is the
+        // single journey below.
+        for iteration in 1...10 {
+            try recordOneContribution(iteration: iteration)
+        }
+    }
+
+    @MainActor
+    private func recordOneContribution(iteration: Int) throws {
         let app = launchSavingsScreen()
         let name = "Goal \(UUID().uuidString.prefix(8))"
         createGoal(app, name: name, target: "20000")
@@ -95,8 +107,8 @@ final class SavingsGoalsUITests: XCTestCase {
             // failure says only that nothing appeared, which is the symptom and not the cause.
             let said = formMessages(app)
             XCTFail(
-                "The contribution did not reach the register: the row still shows no contributed figure. "
-                    + "The form said: \(said.isEmpty ? "nothing at all, and it is still open" : said)"
+                "Iteration \(iteration) of 10. The contribution did not reach the register: the row still shows no "
+                    + "contributed figure. The form said: \(said.isEmpty ? "nothing at all, and it is still open" : said)"
             )
             return
         }

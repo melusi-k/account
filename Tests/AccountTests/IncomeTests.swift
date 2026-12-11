@@ -661,12 +661,29 @@ struct IncomeTests {
         let container = try makeContainer()
         let context = container.mainContext
         _ = try monthlySource(context, name: "Ack Salary", amount: "49500.00", nextExpected: "2026-12-25")
-        let typed = try event(context, expected: "2026-12-25", amount: "50000.00", accountingDay: 30)
+        let typed = try event(context, expected: "2026-12-25", amount: "49500.00", accountingDay: 30)
         let december = try period(containing: "2026-12-15", accountingDay: 30)
 
         #expect(typed.sourceID == nil, "the form defaults to One-off, so this is the usual shape")
         #expect(try IncomeManagement.materialiseExpectations(for: december, accountingDay: 30, in: context).isEmpty)
         #expect(try IncomeManagement.events(in: context, period: december).count == 1)
+        #expect(try IncomeManagement.expectedTotals(in: context, period: december) == ["ZAR": Decimal(49500)])
+    }
+
+    /// The other direction, and the worse one: a typed row for a different amount on the same day is
+    /// a different expectation, so the salary's is still created and the period shows both. Matching
+    /// on date and currency alone would have hidden R49 500 of expected income behind a R500 gift.
+    @Test func aHandTypedOnceOffAtADifferentAmountDoesNotSuppressTheSource() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        _ = try monthlySource(context, name: "Ack Salary", amount: "49500.00", nextExpected: "2026-12-25")
+        _ = try event(context, expected: "2026-12-25", amount: "500.00", accountingDay: 30)
+        let december = try period(containing: "2026-12-15", accountingDay: 30)
+
+        let created = try IncomeManagement.materialiseExpectations(for: december, accountingDay: 30, in: context)
+
+        #expect(created.map(\.expectedAmountCanonical) == ["49500"])
+        #expect(try IncomeManagement.events(in: context, period: december).count == 2)
         #expect(try IncomeManagement.expectedTotals(in: context, period: december) == ["ZAR": Decimal(50000)])
     }
 
@@ -698,6 +715,16 @@ struct IncomeTests {
         let dates = IncomeSchedule.occurrences(of: try date("2026-01-31"), frequency: .monthly, in: quarter)
 
         #expect(dates.map(\.iso8601) == ["2026-01-31", "2026-02-28", "2026-03-31"])
+
+        // The leap path is the part a later simplification would break quietly, so it is tested too.
+        let leapQuarter = try AccountingPeriod(
+            startDate: try date("2028-01-31"),
+            endDate: try date("2028-03-31")
+        )
+        #expect(
+            IncomeSchedule.occurrences(of: try date("2028-01-31"), frequency: .monthly, in: leapQuarter)
+                .map(\.iso8601) == ["2028-01-31", "2028-02-29", "2028-03-31"]
+        )
     }
 
     @Test func aYearlySourceIsExpectedOnceAndOnlyInsideItsPeriod() throws {

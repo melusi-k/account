@@ -339,32 +339,42 @@ enum IncomeSchedule {
     ) -> [CivilDate] {
         guard next >= period.startDate, next <= period.endDate else { return [] }
         var result: [CivilDate] = []
-        var current: CivilDate? = next
+        var index = 0
         // A period holds a few hundred days at most, so this bound cannot cut a real schedule short.
-        while let date = current, date <= period.endDate, result.count < 400 {
+        while result.count < 400 {
+            guard let date = occurrence(anchor: next, frequency: frequency, index: index) else { break }
+            if date > period.endDate { break }
             result.append(date)
-            current = step(date, frequency: frequency)
+            index += 1
         }
         return result
     }
 
-    private static func step(_ date: CivilDate, frequency: IncomeFrequency?) -> CivilDate? {
+    /// The `index`th occurrence after the anchor. Every step is measured from the anchor rather than
+    /// from the previous occurrence, which is what keeps a monthly source on the 31st on the 31st:
+    /// the 31st of January is expected on 28 February and again on 31 March, rather than drifting to
+    /// the 28th for the rest of the year.
+    private static func occurrence(
+        anchor: CivilDate,
+        frequency: IncomeFrequency?,
+        index: Int
+    ) -> CivilDate? {
         switch frequency {
-        case .weekly?: return date.addingDays(7)
-        case .fortnightly?: return date.addingDays(14)
-        case .monthly?: return shifted(date, months: 1)
-        case .yearly?: return shifted(date, months: 12)
-        case .irregular?, nil: return nil
+        case .weekly?: return anchor.addingDays(index * 7)
+        case .fortnightly?: return anchor.addingDays(index * 14)
+        case .monthly?: return shifted(anchor, months: index)
+        case .yearly?: return shifted(anchor, months: index * 12)
+        case .irregular?, nil: return index == 0 ? anchor : nil
         }
     }
 
-    /// Whole months, keeping the day where the month is long enough and clamping it where it is not,
-    /// so the 31st of a month becomes the 30th or the 28th rather than throwing.
-    private static func shifted(_ date: CivilDate, months: Int) -> CivilDate? {
-        let monthIndex = date.year * 12 + (date.month - 1) + months
+    /// Whole months from the anchor, keeping the day where the month is long enough and clamping it
+    /// where it is not, so the 31st becomes the 28th or the 30th rather than throwing.
+    private static func shifted(_ anchor: CivilDate, months: Int) -> CivilDate? {
+        let monthIndex = anchor.year * 12 + (anchor.month - 1) + months
         let year = monthIndex / 12
         let month = monthIndex % 12 + 1
-        let day = min(date.day, daysInMonth(month: month, year: year))
+        let day = min(anchor.day, daysInMonth(month: month, year: year))
         return try? CivilDate(year: year, month: month, day: day)
     }
 

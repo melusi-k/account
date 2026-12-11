@@ -170,7 +170,11 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         let type = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Type")).firstMatch
         chooseMenuOption("Once-off", afterOpening: type, in: app)
 
-        app.buttons["Save"].firstMatch.tap()
+        // The only tap in this file with no readiness check. A Save issued while the Type menu is
+        // still dismissing is swallowed, the same class the tab tap and the setup save already
+        // guard against, so it takes the same shape: scroll it into view, require it to be
+        // tappable, then tap it.
+        tapWhenReady(app.buttons["Save"].firstMatch, in: app, timeout: 15)
     }
 
     // MARK: AC-001 / AC-002 / AC-003
@@ -535,7 +539,14 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         let listed = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS %@", "Quarterly municipal")
         ).firstMatch
-        XCTAssertTrue(listed.waitForExistence(timeout: 20))
+        // This assertion decides the test, and at the largest text size the row can sit below the
+        // fold, so the list is scrolled to it before it is looked for. When it is not there the
+        // failure says what was on screen.
+        scrollUntilHittable(listed, in: app)
+        XCTAssertTrue(
+            listed.waitForExistence(timeout: 20),
+            "The commitment added by the add journey is not listed. \(app.debugDescription)"
+        )
     }
 
     // MARK: AC-045

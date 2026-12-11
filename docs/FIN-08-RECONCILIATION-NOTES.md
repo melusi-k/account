@@ -41,4 +41,4 @@ No new records and no format change. FIN-08 adds no schema version, because ever
 - Duplicate warnings preserve user control: `aPossibleDuplicateIsFlaggedAndKeptWhenTheUserConfirmsIt`.
 - Reconciliation tests cover same- and multi-currency cases: `aPaymentInAnotherCurrencyIsReportedAndNeverConverted`, `aMultiCurrencyTransferTouchesNoCommitment`, `aCommitmentWithNoAmountReportsItsPaymentsAsUnreconciled`.
 
-All of it is automated passes in this pull request, awaiting merge and owner acceptance. Nothing is device-verified.
+All of it is automated passes, merged in #125 as `8d4d4f4` on 11 December 2026, awaiting owner acceptance. Nothing is device-verified.

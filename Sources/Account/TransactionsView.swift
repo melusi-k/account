@@ -741,6 +741,12 @@ enum TransactionCopy {
             return "That expectation no longer exists."
         case .linkedCommitmentNotFound:
             return "That commitment no longer exists."
+        case .savingsLinkOnlyOnAnExpense:
+            return "Only an expense can be a contribution toward a savings goal."
+        case .linkedSavingsGoalNotFound:
+            return "That savings goal no longer exists."
+        case .savingsGoalNeedsASavingsCategory:
+            return "A contribution has to sit in a savings category. Choose a savings category for this movement."
         case .accountNotFound:
             return "That account no longer exists."
         case .accountArchived:

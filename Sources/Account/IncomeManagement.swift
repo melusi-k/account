@@ -242,6 +242,62 @@ enum IncomeManagement {
         }
     }
 
+    // MARK: Expectations from a source's own schedule
+
+    /// An active source's schedule produces the period's expectations.
+    ///
+    /// Before this an expectation existed only if someone typed one in, so an active salary whose
+    /// next date fell inside the period appeared under Sources and nothing appeared under Expected,
+    /// while the screen's own footer promised that a missed expectation stays visible. This creates
+    /// one expectation per scheduled occurrence inside the period, carrying the source's own amount
+    /// and currency, and never a receipt: an expectation is not money.
+    ///
+    /// A paused source has no next expected date, so it produces nothing. An ended source produces
+    /// nothing. A source whose next date falls outside the period produces nothing. It is
+    /// idempotent, because an expectation already stored for that source and date is left alone, so
+    /// calling it every time the screen appears creates nothing twice and never rewrites what a
+    /// person entered by hand. A completed period is history and is left untouched.
+    @discardableResult
+    static func materialiseExpectations(
+        for period: AccountingPeriod,
+        accountingDay: Int,
+        in context: ModelContext,
+        now: Date = .now
+    ) throws -> [ExpectedIncomeEventRecord] {
+        guard try !isCompleted(period, in: context) else { return [] }
+        let stored = try context.fetch(FetchDescriptor<ExpectedIncomeEventRecord>())
+        var created: [ExpectedIncomeEventRecord] = []
+        for source in try sources(in: context) {
+            guard !source.isEnded,
+                  let nextISO = source.nextExpectedDateISO,
+                  let next = try? CivilDate(iso8601: nextISO)
+            else { continue }
+            for date in IncomeSchedule.occurrences(of: next, frequency: source.frequency, in: period) {
+                let alreadyStored = stored.contains {
+                    $0.sourceID == source.id && $0.expectedDateISO == date.iso8601
+                } || created.contains {
+                    $0.sourceID == source.id && $0.expectedDateISO == date.iso8601
+                }
+                guard !alreadyStored else { continue }
+                created.append(ExpectedIncomeEventRecord(
+                    sourceID: source.id,
+                    expectedDateISO: date.iso8601,
+                    periodStartISO: period.startDate.iso8601,
+                    periodEndISO: period.endDate.iso8601,
+                    expectedAmountCanonical: source.expectedAmountCanonical,
+                    currencyCode: source.expectedCurrencyCode,
+                    createdAt: now,
+                    updatedAt: now
+                ))
+            }
+        }
+        guard !created.isEmpty else { return [] }
+        try context.transaction {
+            for event in created { context.insert(event) }
+        }
+        return created
+    }
+
     /// Removes an expectation that never happened. Refused once a receipt points at it or the
     /// period is closed: the event is history then.
     static func deleteEvent(id: UUID, in context: ModelContext) throws {

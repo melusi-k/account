@@ -1,0 +1,51 @@
+name: Compile check
+
+# A compile-only job. It exists so a shadowed name or a wrong signature fails in a few minutes
+# instead of at the end of a full build-and-test run that also boots a simulator and runs the UI
+# suite. It is not a gate and it replaces nothing: build-and-test stays the result of record.
+
+on:
+  push:
+    branches:
+      - product/phase-1-once-off-partial-decision
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compile-check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    name: compile
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build the unit test target for testing
+        run: |
+          # The generic simulator destination needs no booted device, and -only-testing keeps the
+          # UI test bundle out of the build, which is most of the time a full run spends before it
+          # reaches a single assertion.
+          xcodebuild build-for-testing \
+            -project account.xcodeproj \
+            -scheme Account \
+            -destination 'generic/platform=iOS Simulator' \
+            -only-testing:AccountTests \
+            CODE_SIGNING_ALLOWED=NO

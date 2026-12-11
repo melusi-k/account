@@ -101,16 +101,17 @@ jobs:
             exit 1
           fi
           sqlite3 "$store" "select writefile('$RUNNER_TEMP/metadata.plist', Z_PLIST) from Z_METADATA;"
-          plutil -convert json -o "$RUNNER_TEMP/metadata.json" "$RUNNER_TEMP/metadata.plist"
+          # The hashes are Data blobs, which JSON cannot carry, so plutil -convert json refuses the
+          # file. plistlib reads the plist as it is and the hashes go out base64-encoded.
           python3 - <<'PY'
-          import json, os
-          path = os.path.join(os.environ["RUNNER_TEMP"], "metadata.json")
-          with open(path) as handle:
-              metadata = json.load(handle)
+          import base64, json, os, plistlib
+          path = os.path.join(os.environ["RUNNER_TEMP"], "metadata.plist")
+          with open(path, "rb") as handle:
+              metadata = plistlib.load(handle)
           print("version identifiers:", metadata.get("NSStoreModelVersionIdentifiers"))
           hashes = metadata["NSStoreModelVersionHashes"]
           print("HASHES_JSON_START")
-          print(json.dumps(hashes, indent=4, sort_keys=True))
+          print(json.dumps({name: base64.b64encode(value).decode() for name, value in hashes.items()}, indent=4, sort_keys=True))
           print("HASHES_JSON_END")
           print("entity count:", len(hashes))
           PY

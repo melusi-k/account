@@ -11,12 +11,12 @@ enum SharedSnapshotPublisher {
         in context: ModelContext,
         accountingDay: Int,
         store: SharedSnapshotStore = SharedSnapshotStore(),
-        now: Date = .now
+        now: Date = .now,
+        sendToWatch: (@MainActor (SharedAccountSnapshot) -> Void)? = nil
     ) {
         // The period is the one containing `now`, not the wall clock, so a snapshot can be written
         // for a known date and the widget's period label matches the store it read.
-        guard store.isAvailable,
-              let overview = try? MonthlyAccountStore.currentPeriodOverview(
+        guard let overview = try? MonthlyAccountStore.currentPeriodOverview(
                   accountingDay: accountingDay,
                   in: context,
                   today: CivilDate(localDate: now)
@@ -82,6 +82,16 @@ enum SharedSnapshotPublisher {
             entries: entries,
             generatedAt: now
         )
+        // The Watch is handed the snapshot over WCSession and keeps it in its own memory; it never
+        // reads the App Group container. So it is sent before the container is consulted: a signing
+        // profile that cannot grant App Groups loses the widget, not the Watch. It is sent before
+        // the file write for the same reason, because a failed write is not a reason to leave the
+        // Watch showing yesterday.
+        let deliver = sendToWatch ?? { snapshot in WatchSnapshotSender.shared.send(snapshot) }
+        deliver(snapshot)
+
+        // The file, and the widget that reads it, are the parts that need the container.
+        guard store.isAvailable else { return }
         var wrote = true
         do {
             try store.write(snapshot)
@@ -95,8 +105,5 @@ enum SharedSnapshotPublisher {
             // change the user just made in the app stayed invisible on the home screen until then.
             WidgetCenter.shared.reloadTimelines(ofKind: "AccountStatusWidget")
         }
-        // The Watch is handed the snapshot directly and never reads the file, so a failed write is
-        // not a reason to stop updating it.
-        WatchSnapshotSender.shared.send(snapshot)
     }
 }

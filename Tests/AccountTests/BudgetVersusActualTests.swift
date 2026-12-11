@@ -69,17 +69,49 @@ struct BudgetVersusActualTests {
         _ context: ModelContext,
         toward commitment: CommitmentRecord? = nil,
         amount value: String,
+        currencyCode: String = "ZAR",
         date iso8601: String,
         categoryLabel: String = "Housing"
     ) throws -> TransactionRecord {
         var draft = TransactionDraft()
         draft.kind = .expense
-        draft.amount = try amount(value)
+        draft.amount = try amount(value, currencyCode)
         draft.date = try date(iso8601)
         draft.descriptionText = "Payment"
         draft.categoryID = try category(context, categoryLabel).id
         draft.linkedCommitmentID = commitment?.id
         return try TransactionManagement.create(draft, accountingDay: 1, in: context)
+    }
+
+    /// One expected income event for the period. A nil amount is an expectation the reader cannot
+    /// count, which is what the planned-income gap is about.
+    @discardableResult
+    private func expectedIncome(
+        _ context: ModelContext,
+        amount value: String? = "32000",
+        on day: String = "2026-01-05"
+    ) throws -> ExpectedIncomeEventRecord {
+        try IncomeManagement.createEvent(
+            sourceID: nil,
+            expectedDate: try date(day),
+            amount: try value.map { try amount($0) },
+            note: nil,
+            accountingDay: 1,
+            in: context
+        )
+    }
+
+    /// A January with nothing missing: an open budget with an allocation, an expected income amount,
+    /// a commitment due in the month and a payment in the commitment's own currency.
+    @discardableResult
+    private func completePeriod(_ context: ModelContext) throws -> AccountingPeriod {
+        let january = try period(containing: "2026-01-15")
+        let budget = try BudgetManagement.openBudget(period: january, in: context)
+        try allocate(context, budgetID: budget.id, label: "Housing", value: "12000")
+        try expectedIncome(context)
+        let rent = try commitment(context, name: "Rent", firstDue: "2026-01-01", amountText: "9500.00")
+        try payment(context, toward: rent, amount: "9500", date: "2026-01-02")
+        return january
     }
 
     @discardableResult
@@ -259,65 +291,164 @@ struct BudgetVersusActualTests {
         #expect(unavailable.gaps.contains { $0.subject == .committedObligations })
     }
 
-    // MARK: AC-5: a payment that could not be counted is a stated gap, not a silent omission
 
-    @Test func anUnreconciledPaymentMakesThePaidTotalIncomplete() throws {
+    // MARK: AC-5: a period with nothing missing reports itself complete
+
+    @Test func aCompletePeriodReportsCompleteTotals() throws {
         let context = try makeContainer().mainContext
-        let january = try period(containing: "2026-01-15")
-        let rent = try commitment(context, name: "Rent", firstDue: "2026-01-01", amountText: "9500.00")
-
-        var draft = TransactionDraft()
-        draft.kind = .expense
-        draft.amount = try amount("600", "USD")
-        draft.date = try date("2026-01-06")
-        draft.descriptionText = "Payment in dollars"
-        draft.categoryID = try category(context, "Housing").id
-        draft.linkedCommitmentID = rent.id
-        try TransactionManagement.create(draft, accountingDay: 1, in: context)
+        let january = try completePeriod(context)
 
         let report = try report(context, in: january, today: "2026-01-15")
 
-        #expect(report.paidAgainstCommitments.isEmpty, "a payment in another currency is not counted")
+        #expect(report.gaps.isEmpty, "nothing in this period is missing")
+        #expect(report.isComplete)
+        #expect(report.plannedIncomeIsComplete)
+        #expect(report.paidAgainstCommitmentsIsComplete)
+        #expect(report.outstandingCommitmentsIsComplete)
+        #expect(report.paidAgainstCommitments == ["ZAR": Decimal(9500)])
+        #expect(report.outstandingCommitments == ["ZAR": Decimal(0)])
+        #expect(report.isBudgetCompleted == false, "an open budget is not a completed one")
+
+        let budget = try #require(try BudgetManagement.budget(for: january, in: context))
+        try BudgetManagement.markCompleted(id: budget.id, in: context)
+
+        #expect(try report(context, in: january, today: "2026-01-15").isBudgetCompleted)
+    }
+
+    // MARK: AC-5: a payment that could not be counted is a stated gap, not a silent omission
+
+    @Test func aForeignCurrencyPaymentIsStatedInAnOtherwiseCompletePeriod() throws {
+        let context = try makeContainer().mainContext
+        let january = try completePeriod(context)
+        let rent = try #require(try context.fetch(FetchDescriptor<CommitmentRecord>()).first)
+        try payment(context, toward: rent, amount: "600", currencyCode: "USD", date: "2026-01-06")
+
+        let report = try report(context, in: january, today: "2026-01-15")
+
+        #expect(
+            report.gaps.map(\.subject) == [.unreconciledPayments],
+            "the incompleteness comes from that payment and nothing else"
+        )
+        #expect(report.paidAgainstCommitments == ["ZAR": Decimal(9500)], "the counted payment is still counted")
         #expect(report.paidAgainstCommitmentsIsComplete == false, "the paid total leaves out money the user recorded")
-        #expect(report.outstandingCommitmentsIsComplete == false, "what is outstanding cannot be stated as complete")
-        let gap = try #require(report.gaps.first { $0.subject == .unreconciledPayments })
+        #expect(report.outstandingCommitmentsIsComplete == false)
+        #expect(report.isComplete == false)
+
+        let gap = try #require(report.gaps.first)
         #expect(gap.reason.contains("Rent"), "the gap names the commitment the payment went toward")
         #expect(gap.reason.contains("another currency"), "the gap carries FIN-08's reason")
-        #expect(report.isComplete == false)
     }
 
     // MARK: AC-5: income with no expectation is stated for the currency it was received in
 
     @Test func receiptsWithoutAnExpectationAreStatedForTheirCurrency() throws {
         let context = try makeContainer().mainContext
-        let january = try period(containing: "2026-01-15")
+        let january = try completePeriod(context)
 
         var draft = TransactionDraft()
         draft.kind = .income
-        draft.amount = try amount("32000")
-        draft.date = try date("2026-01-03")
-        draft.descriptionText = "Salary"
-        draft.categoryID = try category(context, "Salary").id
+        draft.amount = try amount("500", "USD")
+        draft.date = try date("2026-01-08")
+        draft.descriptionText = "Consulting"
+        draft.categoryID = try category(context, "Other income").id
         try TransactionManagement.create(draft, accountingDay: 1, in: context)
 
-        let report = try report(context, in: january)
+        let report = try report(context, in: january, today: "2026-01-15")
 
-        #expect(report.receivedIncome == ["ZAR": Decimal(32000)])
-        #expect(report.incomeDifference.isEmpty, "a difference against no expectation is not a number")
-        let gap = try #require(report.gaps.first { $0.subject == .receivedIncomeWithoutExpectation })
-        #expect(gap.reason.contains("ZAR"), "the gap names the currency the income was received in")
+        #expect(report.gaps.map(\.subject) == [.receivedIncomeWithoutExpectation])
+        #expect(report.receivedIncome == ["USD": Decimal(500)])
+        #expect(
+            report.incomeDifference == ["ZAR": Decimal(-32000)],
+            "a difference against no expectation is not a number"
+        )
         #expect(report.isComplete == false)
+
+        let gap = try #require(report.gaps.first)
+        #expect(gap.reason.contains("USD"), "the gap names the currency the income was received in")
+    }
+
+    // MARK: AC-5: an expectation with no amount is a stated gap
+
+    @Test func anExpectationWithoutAnAmountIsAGap() throws {
+        let context = try makeContainer().mainContext
+        let january = try completePeriod(context)
+        try expectedIncome(context, amount: nil, on: "2026-01-20")
+
+        let report = try report(context, in: january, today: "2026-01-15")
+
+        #expect(report.gaps.map(\.subject) == [.expectedIncomeWithoutAmount])
+        #expect(report.plannedIncomeIsComplete == false)
+        #expect(report.plannedIncome == ["ZAR": Decimal(32000)], "an expectation with no amount is not counted as zero")
+        #expect(report.isComplete == false)
+
+        let gap = try #require(report.gaps.first)
+        #expect(gap.reason.contains("2026-01-20"), "the gap names the expectation it leaves out")
+    }
+
+    // MARK: AC-5: a payment whose commitment has no line in the period is a stated gap
+
+    @Test func aPaymentWithoutACommitmentLineIsAGap() throws {
+        let context = try makeContainer().mainContext
+        let january = try completePeriod(context)
+        let schoolFees = try commitment(context, name: "School fees", firstDue: "2026-02-01", amountText: "2000.00")
+        try payment(context, toward: schoolFees, amount: "2000", date: "2026-01-04")
+
+        let report = try report(context, in: january, today: "2026-01-15")
+
+        #expect(
+            report.gaps.map(\.subject) == [.paymentsWithoutCommitmentLine],
+            "a payment for a commitment outside the period is not left out in silence"
+        )
+        #expect(report.paidAgainstCommitments == ["ZAR": Decimal(9500)], "the orphan payment is not added to the total")
+        #expect(report.outstandingCommitments == ["ZAR": Decimal(0)], "and nothing is recomputed from it")
+        #expect(report.paidAgainstCommitmentsIsComplete == false)
+        #expect(report.outstandingCommitmentsIsComplete == false)
+        #expect(report.isComplete == false)
+
+        let gap = try #require(report.gaps.first)
+        #expect(gap.reason.contains("School fees"), "the gap names the commitment the payment went toward")
     }
 
     // MARK: AC-6: copy is factual and non-judgemental
 
     @Test func theCopyIsFactualAndNonJudgemental() throws {
-        let context = try makeContainer().mainContext
-        let january = try period(containing: "2026-01-15")
+        let emptyContext = try makeContainer().mainContext
+        let emptyJanuary = try period(containing: "2026-01-15")
+        var reasons = try report(emptyContext, in: emptyJanuary).gaps.map(\.reason)
 
-        let reasons = try report(context, in: january).gaps.map(\.reason)
+        let foreignContext = try makeContainer().mainContext
+        let foreignJanuary = try completePeriod(foreignContext)
+        let rent = try #require(try foreignContext.fetch(FetchDescriptor<CommitmentRecord>()).first)
+        try payment(foreignContext, toward: rent, amount: "600", currencyCode: "USD", date: "2026-01-06")
+        reasons += try report(foreignContext, in: foreignJanuary, today: "2026-01-15").gaps.map(\.reason)
+
+        let orphanContext = try makeContainer().mainContext
+        let orphanJanuary = try completePeriod(orphanContext)
+        let fees = try commitment(orphanContext, name: "School fees", firstDue: "2026-02-01", amountText: "2000.00")
+        try payment(orphanContext, toward: fees, amount: "2000", date: "2026-01-04")
+        reasons += try report(orphanContext, in: orphanJanuary, today: "2026-01-15").gaps.map(\.reason)
+
+        let expectationContext = try makeContainer().mainContext
+        let expectationJanuary = try completePeriod(expectationContext)
+        try expectedIncome(expectationContext, amount: nil, on: "2026-01-20")
+        reasons += try report(expectationContext, in: expectationJanuary, today: "2026-01-15").gaps.map(\.reason)
+
+        let receiptContext = try makeContainer().mainContext
+        let receiptJanuary = try completePeriod(receiptContext)
+        var draft = TransactionDraft()
+        draft.kind = .income
+        draft.amount = try amount("500", "USD")
+        draft.date = try date("2026-01-08")
+        draft.descriptionText = "Consulting"
+        draft.categoryID = try category(receiptContext, "Other income").id
+        try TransactionManagement.create(draft, accountingDay: 1, in: receiptContext)
+        reasons += try report(receiptContext, in: receiptJanuary, today: "2026-01-15").gaps.map(\.reason)
+
         #expect(reasons.contains("No budget is open for this period, so no allocation is planned."))
         #expect(reasons.contains("No expected income is recorded for this period, so received income has nothing to compare against."))
+        #expect(reasons.contains { $0.contains("another currency") })
+        #expect(reasons.contains { $0.contains("no line in this period") })
+        #expect(reasons.contains { $0.contains("no expected income for this period") })
 
         let judgement = ["!", "bad", "should", "must", "waste", "irresponsible", "overspend", "warning", "careful", "wrong"]
         for reason in reasons {

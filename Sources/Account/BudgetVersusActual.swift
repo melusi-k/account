@@ -50,8 +50,10 @@ struct BudgetVersusActualGap: Equatable, Identifiable, Sendable {
     enum Subject: String, Sendable {
         case budget
         case plannedIncome
+        case receivedIncomeWithoutExpectation
         case committedObligations
         case paidAndOutstandingCommitments
+        case unreconciledPayments
     }
 
     var subject: Subject
@@ -70,7 +72,9 @@ struct BudgetVersusActual: Equatable, Sendable {
     var periodStartISO: String
     var periodEndISO: String
     var hasBudget: Bool
-    var isCompleted: Bool
+    /// Whether the period's budget has been completed. Named for what it holds: the account's own
+    /// completion is a different fact and is not what this reports.
+    var isBudgetCompleted: Bool
     /// Expected income for the period (FIN-03), per currency.
     var plannedIncome: [String: Decimal]
     /// Income the register recorded in the period, per currency.
@@ -82,8 +86,14 @@ struct BudgetVersusActual: Equatable, Sendable {
     var committedObligations: [String: Decimal]?
     /// What the register recorded against commitments (FIN-08), per currency.
     var paidAgainstCommitments: [String: Decimal]
+    /// Whether every recorded payment was counted. False when FIN-08 reported a payment it could not
+    /// count, because then the paid total leaves out money the user recorded.
+    var paidAgainstCommitmentsIsComplete: Bool
     /// What is still outstanding on commitments (FIN-08), nil when it cannot be counted.
     var outstandingCommitments: [String: Decimal]?
+    /// Whether the outstanding total is complete. False when a commitment has no amount to compare
+    /// against, or when a recorded payment could not be counted against it.
+    var outstandingCommitmentsIsComplete: Bool
     var categories: [CategoryPlanVersusActual]
     var gaps: [BudgetVersusActualGap]
 
@@ -121,10 +131,18 @@ enum BudgetVersusActualEngine {
             ))
         }
 
-        // Income: a difference is only a number where an expectation exists.
+        // Income: a difference is only a number where an expectation exists. Receipts with no
+        // expectation are a gap in their own right, per currency, not a silent omission.
         var incomeDifference: [String: Decimal] = [:]
         for (code, planned) in plannedIncome {
             incomeDifference[code] = (actuals.income[code] ?? 0) - planned
+        }
+        let receiptsWithoutExpectation = actuals.income.keys.filter { plannedIncome[$0] == nil }.sorted()
+        if !receiptsWithoutExpectation.isEmpty {
+            gaps.append(BudgetVersusActualGap(
+                subject: .receivedIncomeWithoutExpectation,
+                reason: "Income was recorded with no expected income for this period, so there is nothing to compare it against: \(receiptsWithoutExpectation.joined(separator: ", "))."
+            ))
         }
 
         // Commitments: what the plan counts, what the register paid, what is left.
@@ -136,18 +154,30 @@ enum BudgetVersusActualEngine {
         var paidAgainstCommitments: [String: Decimal] = [:]
         var outstandingCommitments: [String: Decimal] = [:]
         var uncountedCommitments: [String] = []
+        var unreconciledPayments: [String] = []
         for line in try CommitmentReconciliationEngine.reconciliations(period: period, today: today, in: context) {
+            for payment in line.unreconciled {
+                unreconciledPayments.append("\(line.name): \(payment.reason.reason)")
+            }
             guard let code = line.currencyCode, line.outstanding != nil else {
                 uncountedCommitments.append(line.name)
                 continue
             }
-            paidAgainstCommitments[code, default: 0] += line.paidTotal
+            if line.paidTotal != 0 {
+                paidAgainstCommitments[code, default: 0] += line.paidTotal
+            }
             outstandingCommitments[code, default: 0] += line.outstanding ?? 0
         }
         if !uncountedCommitments.isEmpty {
             gaps.append(BudgetVersusActualGap(
                 subject: .paidAndOutstandingCommitments,
                 reason: "These commitments have no amount, so what is paid and what is outstanding cannot be totalled: \(uncountedCommitments.sorted().joined(separator: ", "))."
+            ))
+        }
+        if !unreconciledPayments.isEmpty {
+            gaps.append(BudgetVersusActualGap(
+                subject: .unreconciledPayments,
+                reason: "These recorded payments could not be counted against a commitment, so the paid and outstanding totals leave them out: \(unreconciledPayments.sorted().joined(separator: "; "))."
             ))
         }
 
@@ -203,13 +233,15 @@ enum BudgetVersusActualEngine {
             periodStartISO: period.startDate.iso8601,
             periodEndISO: period.endDate.iso8601,
             hasBudget: budget != nil,
-            isCompleted: budget?.isCompleted ?? false,
+            isBudgetCompleted: budget?.isCompleted ?? false,
             plannedIncome: plannedIncome,
             receivedIncome: actuals.income,
             incomeDifference: incomeDifference,
             committedObligations: committedTotals.amountsByCurrency,
             paidAgainstCommitments: paidAgainstCommitments,
+            paidAgainstCommitmentsIsComplete: unreconciledPayments.isEmpty,
             outstandingCommitments: uncountedCommitments.isEmpty ? outstandingCommitments : nil,
+            outstandingCommitmentsIsComplete: unreconciledPayments.isEmpty && uncountedCommitments.isEmpty,
             categories: rows,
             gaps: gaps
         )

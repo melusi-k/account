@@ -26,8 +26,13 @@ permissions:
 concurrency:
   # Keep branch-push validation independent from PR validation. Within each
   # branch or PR, newer commits supersede older runs as expected.
-  group: ios-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  #
+  # A manual release dispatch is the exception. It publishes a version and
+  # creates the tag, so it gets a group of its own and is never cancelled: a
+  # push landing on main while it runs would otherwise cancel the release
+  # mid-flight and leave no tag, which is what happened to 0.2.709.
+  group: ios-ci-${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && 'release' || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   build-and-test:

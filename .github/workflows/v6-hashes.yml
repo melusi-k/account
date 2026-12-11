@@ -1,0 +1,116 @@
+name: v6 store hashes
+
+# Temporary evidence run. It writes a store with the code the published v0.2.708 build shipped, then
+# prints the entity hashes that store records, so the frozen version 6 definitions in the app can be
+# proved identical to the ones that shipped. Nothing is committed and nothing else runs here.
+#
+# Branch-scoped twice over, like the v3 fixture workflow: the trigger names this one branch and the
+# job refuses any other ref.
+
+on:
+  push:
+    branches:
+      - store-v6-schema
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v6-store-hashes
+  cancel-in-progress: true
+
+jobs:
+  print-hashes:
+    name: print-hashes
+    if: github.ref == 'refs/heads/store-v6-schema'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out the published tag
+        uses: actions/checkout@v4
+        with:
+          ref: v0.2.708
+          path: v6
+
+      - name: Generate the tag's project
+        run: |
+          cd v6
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Add a writer test that opens the store the way the app does
+        run: |
+          set -euo pipefail
+          cd v6
+          cat > Tests/AccountTests/WriteV6StoreTests.swift <<'SWIFT'
+          import Foundation
+          import SwiftData
+          import Testing
+          @testable import Account
+
+          /// Opens the store exactly the way the app opens it, which is all this needs: the schema
+          /// hashes are recorded when the container writes its metadata, before any row exists.
+          @MainActor
+          struct WriteV6StoreTests {
+              @Test func writesTheShippedVersionSixStore() throws {
+                  let container = try ModelContainer(
+                      for: Schema(versionedSchema: AccountCurrentSchema.self)
+                  )
+                  _ = try container.mainContext.fetch(FetchDescriptor<TransactionRecord>())
+              }
+          }
+          SWIFT
+          xcodegen generate
+
+      - name: Run the writer test
+        run: |
+          set -euo pipefail
+          cd v6
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); devices=[d for group in data["devices"].values() for d in group if d.get("isAvailable") and d.get("name","").startswith("iPhone")]; print(devices[0]["udid"] if devices else "")')"
+          xcodebuild test \
+            -project account.xcodeproj \
+            -scheme Account \
+            -destination "platform=iOS Simulator,id=$DEVICE_ID" \
+            -only-testing:AccountTests/WriteV6StoreTests \
+            CODE_SIGNING_ALLOWED=NO
+          echo "$DEVICE_ID" > "$RUNNER_TEMP/device-id.txt"
+
+      - name: Read the hashes the store recorded
+        run: |
+          set -euo pipefail
+          DEVICE_ID="$(cat "$RUNNER_TEMP/device-id.txt")"
+          APP_BUNDLE_ID="com.melusi.account"
+          containers="$HOME/Library/Developer/CoreSimulator/Devices/$DEVICE_ID/data/Containers/Data/Application"
+          find "$containers" -maxdepth 2 -name .com.apple.mobile_container_manager.metadata.plist > "$RUNNER_TEMP/containers.txt"
+          container=""
+          count=0
+          while IFS= read -r metadata; do
+            identifier="$(plutil -extract MCMMetadataIdentifier raw "$metadata" 2>/dev/null || true)"
+            if [ "$identifier" = "$APP_BUNDLE_ID" ]; then
+              count=$((count + 1))
+              container="$(dirname "$metadata")"
+            fi
+          done < "$RUNNER_TEMP/containers.txt"
+          if [ "$count" -ne 1 ]; then
+            echo "Expected exactly one data container for $APP_BUNDLE_ID, found $count." >&2
+            exit 1
+          fi
+          store="$container/Library/Application Support/default.store"
+          if [ ! -f "$store" ]; then
+            echo "No store at $store" >&2
+            exit 1
+          fi
+          sqlite3 "$store" "select writefile('$RUNNER_TEMP/metadata.plist', Z_PLIST) from Z_METADATA;"
+          plutil -convert json -o "$RUNNER_TEMP/metadata.json" "$RUNNER_TEMP/metadata.plist"
+          python3 - <<'PY'
+          import json, os
+          path = os.path.join(os.environ["RUNNER_TEMP"], "metadata.json")
+          with open(path) as handle:
+              metadata = json.load(handle)
+          print("version identifiers:", metadata.get("NSStoreModelVersionIdentifiers"))
+          hashes = metadata["NSStoreModelVersionHashes"]
+          print("HASHES_JSON_START")
+          print(json.dumps(hashes, indent=4, sort_keys=True))
+          print("HASHES_JSON_END")
+          print("entity count:", len(hashes))
+          PY

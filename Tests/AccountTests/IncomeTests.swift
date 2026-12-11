@@ -537,4 +537,255 @@ struct IncomeTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
     }
+
+    // MARK: An active source's schedule is what the period expects
+
+    /// The case that started this: an active monthly salary whose next date sits inside the period
+    /// appeared under Sources and nothing appeared under Expected, because nothing turned a
+    /// schedule into an expectation. The period is the one from the report, 2026-11-30 to
+    /// 2026-12-30, and the source is his: R49 500,00 monthly, next 2026-12-25.
+    @Test func anActiveSourceWhoseNextDateFallsInThePeriodIsExpected() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let salary = try monthlySource(
+            context,
+            name: "Ack Salary",
+            amount: "49500.00",
+            nextExpected: "2026-12-25"
+        )
+        // His accounting day is the 31st, which clamps to 30 November and 31 December, so the
+        // period he was looking at runs from 30 November to 30 December.
+        let december = try period(containing: "2026-12-15", accountingDay: 31)
+        #expect(december.startDate.iso8601 == "2026-11-30")
+        #expect(december.endDate.iso8601 == "2026-12-30")
+
+        let created = try IncomeManagement.materialiseExpectations(
+            for: december,
+            accountingDay: 31,
+            in: context
+        )
+
+        #expect(created.count == 1)
+        #expect(created.first?.sourceID == salary.id)
+        #expect(created.first?.expectedDateISO == "2026-12-25")
+        #expect(created.first?.expectedAmountCanonical == "49500")
+        #expect(try IncomeManagement.expectedTotals(in: context, period: december) == ["ZAR": Decimal(49500)])
+        #expect(
+            try IncomeManagement.receivedTotals(in: context, period: december).isEmpty,
+            "an expectation is not money: nothing has arrived"
+        )
+    }
+
+    @Test func aPausedSourceProducesNoExpectation() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let paused = try monthlySource(context, name: "Paused", nextExpected: "2026-12-25")
+        try IncomeManagement.pauseSource(id: paused.id, in: context)
+        let december = try period(containing: "2026-12-15", accountingDay: 30)
+
+        #expect(try IncomeManagement.materialiseExpectations(for: december, accountingDay: 30, in: context).isEmpty)
+        #expect(try IncomeManagement.expectedTotals(in: context, period: december).isEmpty)
+    }
+
+    @Test func anEndedSourceProducesNoExpectation() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let ended = try monthlySource(context, name: "Ended", nextExpected: "2026-12-25")
+        try IncomeManagement.endSource(id: ended.id, on: try date("2026-11-01"), in: context)
+        let december = try period(containing: "2026-12-15", accountingDay: 30)
+
+        #expect(try IncomeManagement.materialiseExpectations(for: december, accountingDay: 30, in: context).isEmpty)
+    }
+
+    @Test func aSourceWhoseNextDateIsOutsideThePeriodProducesNothing() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        _ = try monthlySource(context, name: "January only", nextExpected: "2027-01-05")
+        let december = try period(containing: "2026-12-15", accountingDay: 30)
+
+        #expect(try IncomeManagement.materialiseExpectations(for: december, accountingDay: 30, in: context).isEmpty)
+        #expect(try IncomeManagement.expectedTotals(in: context, period: december).isEmpty)
+    }
+
+    @Test func materialisingTwiceCreatesNothingTwice() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        _ = try monthlySource(context, name: "Ack Salary", nextExpected: "2026-12-25")
+        let december = try period(containing: "2026-12-15", accountingDay: 30)
+
+        #expect(try IncomeManagement.materialiseExpectations(for: december, accountingDay: 30, in: context).count == 1)
+        #expect(try IncomeManagement.materialiseExpectations(for: december, accountingDay: 30, in: context).isEmpty)
+        #expect(try IncomeManagement.events(in: context, period: december).count == 1)
+    }
+
+    @Test func aWeeklySourceIsExpectedOnceForEachWeekInsideThePeriod() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        _ = try IncomeManagement.createSource(
+            name: "Weekly share",
+            expectedAmount: try amount("500.00"),
+            frequency: .weekly,
+            nextExpectedDate: try date("2026-12-03"),
+            in: context
+        )
+        let december = try period(containing: "2026-12-15")
+
+        let created = try IncomeManagement.materialiseExpectations(for: december, accountingDay: 1, in: context)
+
+        #expect(
+            created.map(\.expectedDateISO).sorted()
+                == ["2026-12-03", "2026-12-10", "2026-12-17", "2026-12-24", "2026-12-31"]
+        )
+    }
+
+    @Test func anIrregularSourceExpectsOnlyTheDateItNames() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        _ = try IncomeManagement.createSource(
+            name: "Global Link Gift Card",
+            expectedAmount: try amount("20.00", "USD"),
+            frequency: .irregular,
+            nextExpectedDate: try date("2026-12-11"),
+            in: context
+        )
+        let december = try period(containing: "2026-12-15", accountingDay: 30)
+
+        let created = try IncomeManagement.materialiseExpectations(for: december, accountingDay: 30, in: context)
+
+        #expect(created.map(\.expectedDateISO) == ["2026-12-11"])
+        #expect(try IncomeManagement.expectedTotals(in: context, period: december) == ["USD": Decimal(20)])
+    }
+
+    /// A typed expectation usually has no source, because the form's "From" picker defaults to
+    /// "One-off". The schedule must treat that as covering the date, or the period would show both
+    /// the typed amount and the source's own and the expected total would double.
+    @Test func aHandTypedOnceOffOnTheSameDateCoversIt() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        _ = try monthlySource(context, name: "Ack Salary", amount: "49500.00", nextExpected: "2026-12-25")
+        let typed = try event(context, expected: "2026-12-25", amount: "49500.00", accountingDay: 30)
+        let december = try period(containing: "2026-12-15", accountingDay: 30)
+
+        #expect(typed.sourceID == nil, "the form defaults to One-off, so this is the usual shape")
+        #expect(try IncomeManagement.materialiseExpectations(for: december, accountingDay: 30, in: context).isEmpty)
+        #expect(try IncomeManagement.events(in: context, period: december).count == 1)
+        #expect(try IncomeManagement.expectedTotals(in: context, period: december) == ["ZAR": Decimal(49500)])
+    }
+
+    /// The other direction, and the worse one: a typed row for a different amount on the same day is
+    /// a different expectation, so the salary's is still created and the period shows both. Matching
+    /// on date and currency alone would have hidden R49 500 of expected income behind a R500 gift.
+    @Test func aHandTypedOnceOffAtADifferentAmountDoesNotSuppressTheSource() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        _ = try monthlySource(context, name: "Ack Salary", amount: "49500.00", nextExpected: "2026-12-25")
+        _ = try event(context, expected: "2026-12-25", amount: "500.00", accountingDay: 30)
+        let december = try period(containing: "2026-12-15", accountingDay: 30)
+
+        let created = try IncomeManagement.materialiseExpectations(for: december, accountingDay: 30, in: context)
+
+        #expect(created.map(\.expectedAmountCanonical) == ["49500"])
+        #expect(try IncomeManagement.events(in: context, period: december).count == 2)
+        #expect(try IncomeManagement.expectedTotals(in: context, period: december) == ["ZAR": Decimal(50000)])
+    }
+
+    @Test func aFortnightlySourceIsExpectedEveryTwoWeeks() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        _ = try IncomeManagement.createSource(
+            name: "Fortnightly share",
+            expectedAmount: try amount("500.00"),
+            frequency: .fortnightly,
+            nextExpectedDate: try date("2026-12-03"),
+            in: context
+        )
+        let december = try period(containing: "2026-12-15")
+
+        let created = try IncomeManagement.materialiseExpectations(for: december, accountingDay: 1, in: context)
+
+        #expect(created.map(\.expectedDateISO).sorted() == ["2026-12-03", "2026-12-17", "2026-12-31"])
+    }
+
+    /// A monthly source on the 31st is expected on the last day of a short month and then back on the
+    /// 31st, not on the 28th for the rest of the year.
+    @Test func aMonthlySourceOnTheThirtyFirstClampsIntoShortMonthsWithoutDrifting() throws {
+        let quarter = try AccountingPeriod(
+            startDate: try date("2026-01-31"),
+            endDate: try date("2026-03-31")
+        )
+
+        let dates = IncomeSchedule.occurrences(of: try date("2026-01-31"), frequency: .monthly, in: quarter)
+
+        #expect(dates.map(\.iso8601) == ["2026-01-31", "2026-02-28", "2026-03-31"])
+
+        // The leap path is the part a later simplification would break quietly, so it is tested too.
+        let leapQuarter = try AccountingPeriod(
+            startDate: try date("2028-01-31"),
+            endDate: try date("2028-03-31")
+        )
+        #expect(
+            IncomeSchedule.occurrences(of: try date("2028-01-31"), frequency: .monthly, in: leapQuarter)
+                .map(\.iso8601) == ["2028-01-31", "2028-02-29", "2028-03-31"]
+        )
+    }
+
+    @Test func aYearlySourceIsExpectedOnceAndOnlyInsideItsPeriod() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        _ = try IncomeManagement.createSource(
+            name: "Annual bonus",
+            expectedAmount: try amount("12000.00"),
+            frequency: .yearly,
+            nextExpectedDate: try date("2026-12-25"),
+            in: context
+        )
+        let december = try period(containing: "2026-12-15", accountingDay: 30)
+
+        #expect(
+            try IncomeManagement.materialiseExpectations(for: december, accountingDay: 30, in: context)
+                .map(\.expectedDateISO) == ["2026-12-25"]
+        )
+
+        let january = try period(containing: "2027-01-15", accountingDay: 30)
+        #expect(try IncomeManagement.materialiseExpectations(for: january, accountingDay: 30, in: context).isEmpty)
+    }
+
+    @Test func aHandEnteredExpectationIsNeverRewritten() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let salary = try monthlySource(context, name: "Ack Salary", amount: "49500.00", nextExpected: "2026-12-25")
+        let entered = try event(context, sourceID: salary.id, expected: "2026-12-25", amount: "50000.00", accountingDay: 30)
+        let december = try period(containing: "2026-12-15", accountingDay: 30)
+
+        #expect(try IncomeManagement.materialiseExpectations(for: december, accountingDay: 30, in: context).isEmpty)
+        #expect(entered.expectedAmountCanonical == "50000")
+        #expect(try IncomeManagement.expectedTotals(in: context, period: december) == ["ZAR": Decimal(50000)])
+    }
+
+    @Test func aCompletedPeriodGainsNoExpectation() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let salary = try monthlySource(context, name: "Ack Salary", nextExpected: "2026-12-25")
+        let december = try period(containing: "2026-12-15", accountingDay: 30)
+        // An account needs at least one entry to complete, so the period gets a commitment of its own.
+        try CommitmentManagement.seedStarterCategoriesIfNeeded(in: context)
+        let starter = try #require(context.fetch(FetchDescriptor<CategoryRecord>()).first)
+        var commitment = CommitmentDraft()
+        commitment.name = "Annual insurance"
+        commitment.categoryID = starter.id
+        commitment.kind = .onceOff
+        commitment.onceOffDueDate = december.startDate
+        commitment.amountText = ""
+        let validated = try #require(CommitmentDraftValidation.validated(commitment))
+        _ = try CommitmentManagement.createCommitment(validated, accountingDay: 30, in: context)
+        let account = try #require(try MonthlyAccountStore.begin(period: december, in: context))
+        for entry in try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context) {
+            try MonthlyAccountStore.recordAnswer(entryID: entry.id, answer: .kept, note: nil, in: context)
+        }
+        _ = try AccountHistoryStore.complete(accountID: account.id, in: context, now: t0)
+
+        #expect(try IncomeManagement.materialiseExpectations(for: december, accountingDay: 30, in: context).isEmpty)
+        #expect(try IncomeManagement.events(in: context, period: december).isEmpty)
+        #expect(salary.isEnded == false)
+    }
 }

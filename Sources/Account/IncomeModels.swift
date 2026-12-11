@@ -323,3 +323,69 @@ enum IncomeRules {
         return .onTime
     }
 }
+
+/// The dates a source's own schedule produces inside a period.
+///
+/// A source carries one next expected date and a frequency. The occurrences are that date and every
+/// step of the frequency after it that still falls inside the period, so a weekly source is expected
+/// once for each week it is due rather than only the first. An irregular source has no schedule
+/// beyond the one date it names. Nothing here reads the store: this is the schedule, not what
+/// happened, which is why an expectation built from it is never money.
+enum IncomeSchedule {
+    static func occurrences(
+        of next: CivilDate,
+        frequency: IncomeFrequency?,
+        in period: AccountingPeriod
+    ) -> [CivilDate] {
+        guard next >= period.startDate, next <= period.endDate else { return [] }
+        var result: [CivilDate] = []
+        var index = 0
+        // A period holds a few hundred days at most, so this bound cannot cut a real schedule short.
+        while result.count < 400 {
+            guard let date = occurrence(anchor: next, frequency: frequency, index: index) else { break }
+            if date > period.endDate { break }
+            result.append(date)
+            index += 1
+        }
+        return result
+    }
+
+    /// The `index`th occurrence after the anchor. Every step is measured from the anchor rather than
+    /// from the previous occurrence, which is what keeps a monthly source on the 31st on the 31st:
+    /// the 31st of January is expected on 28 February and again on 31 March, rather than drifting to
+    /// the 28th for the rest of the year.
+    private static func occurrence(
+        anchor: CivilDate,
+        frequency: IncomeFrequency?,
+        index: Int
+    ) -> CivilDate? {
+        switch frequency {
+        case .weekly?: return anchor.addingDays(index * 7)
+        case .fortnightly?: return anchor.addingDays(index * 14)
+        case .monthly?: return shifted(anchor, months: index)
+        case .yearly?: return shifted(anchor, months: index * 12)
+        case .irregular?, nil: return index == 0 ? anchor : nil
+        }
+    }
+
+    /// Whole months from the anchor, keeping the day where the month is long enough and clamping it
+    /// where it is not, so the 31st becomes the 28th or the 30th rather than throwing.
+    private static func shifted(_ anchor: CivilDate, months: Int) -> CivilDate? {
+        let monthIndex = anchor.year * 12 + (anchor.month - 1) + months
+        let year = monthIndex / 12
+        let month = monthIndex % 12 + 1
+        let day = min(anchor.day, daysInMonth(month: month, year: year))
+        return try? CivilDate(year: year, month: month, day: day)
+    }
+
+    private static func daysInMonth(month: Int, year: Int) -> Int {
+        switch month {
+        case 2:
+            return (year.isMultiple(of: 400) || (year.isMultiple(of: 4) && !year.isMultiple(of: 100))) ? 29 : 28
+        case 4, 6, 9, 11:
+            return 30
+        default:
+            return 31
+        }
+    }
+}

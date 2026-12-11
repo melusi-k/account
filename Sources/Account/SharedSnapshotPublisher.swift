@@ -61,7 +61,9 @@ enum SharedSnapshotPublisher {
                 SharedSnapshotEntry(
                     id: row.id,
                     name: row.commitmentName,
-                    isAnswered: row.answerRawValue != nil,
+                    // A frozen row is answered by construction: an account is only completed once
+                    // every one of its entries carries an answer.
+                    isAnswered: true,
                     commitmentID: nil,
                     isRecurring: false,
                     isPaused: false
@@ -80,16 +82,21 @@ enum SharedSnapshotPublisher {
             entries: entries,
             generatedAt: now
         )
+        var wrote = true
         do {
             try store.write(snapshot)
         } catch {
             // A widget that cannot be told is not a reason the app fails, but it is also not a
             // reason to reload a timeline that would read the old file.
-            return
+            wrote = false
         }
-        // The widget's own timeline only refreshes every thirty minutes, so without this a change
-        // the user just made in the app stayed invisible on the home screen until then.
-        WidgetCenter.shared.reloadTimelines(ofKind: "AccountStatusWidget")
+        if wrote {
+            // The widget's own timeline only refreshes every thirty minutes, so without this a
+            // change the user just made in the app stayed invisible on the home screen until then.
+            WidgetCenter.shared.reloadTimelines(ofKind: "AccountStatusWidget")
+        }
+        // The Watch is handed the snapshot directly and never reads the file, so a failed write is
+        // not a reason to stop updating it.
         WatchSnapshotSender.shared.send(snapshot)
     }
 }

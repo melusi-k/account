@@ -350,7 +350,6 @@ struct BudgetVersusActualTests {
         draft.amount = try amount("500", "USD")
         draft.date = try date("2026-01-08")
         draft.descriptionText = "Consulting"
-        draft.categoryID = try category(context, "Other income").id
         try TransactionManagement.create(draft, accountingDay: 1, in: context)
 
         let report = try report(context, in: january, today: "2026-01-15")
@@ -407,6 +406,8 @@ struct BudgetVersusActualTests {
 
         let gap = try #require(report.gaps.first)
         #expect(gap.reason.contains("School fees"), "the gap names the commitment the payment went toward")
+        #expect(gap.reason.contains("2026-01-04"), "the gap says when the payment was made")
+        #expect(gap.reason.contains("2000 ZAR"), "the gap says what the payment was")
     }
 
     // MARK: AC-6: copy is factual and non-judgemental
@@ -440,7 +441,6 @@ struct BudgetVersusActualTests {
         draft.amount = try amount("500", "USD")
         draft.date = try date("2026-01-08")
         draft.descriptionText = "Consulting"
-        draft.categoryID = try category(receiptContext, "Other income").id
         try TransactionManagement.create(draft, accountingDay: 1, in: receiptContext)
         reasons += try report(receiptContext, in: receiptJanuary, today: "2026-01-15").gaps.map(\.reason)
 

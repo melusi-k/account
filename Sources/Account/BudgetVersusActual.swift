@@ -204,15 +204,30 @@ enum BudgetVersusActualEngine {
         // outside the period, so this reads the period's payments itself. Detection only: no total is
         // recomputed here.
         let reconciledCommitmentIDs = Set(reconciliations.map(\.commitmentID))
-        var paymentsWithoutLine: [String] = []
+        var orphanPayments: [String] = []
+        var orphanPaymentsWithoutRecord = 0
         let periodLinkedPayments = try CommitmentPayments.linkedPayments(in: period, in: context)
-        for (commitmentID, _) in periodLinkedPayments where !reconciledCommitmentIDs.contains(commitmentID) {
-            paymentsWithoutLine.append(try commitmentName(commitmentID, in: context))
+        for (commitmentID, payments) in periodLinkedPayments where !reconciledCommitmentIDs.contains(commitmentID) {
+            guard let name = try commitmentName(commitmentID, in: context) else {
+                orphanPaymentsWithoutRecord += payments.count
+                continue
+            }
+            for payment in payments {
+                orphanPayments.append(
+                    "\(name), \(payment.amount.canonicalValue) \(payment.amount.currencyCode) on \(payment.dateISO)"
+                )
+            }
+        }
+        var paymentsWithoutLine = orphanPayments.sorted()
+        if orphanPaymentsWithoutRecord == 1 {
+            paymentsWithoutLine.append("1 payment toward a commitment that no longer exists")
+        } else if orphanPaymentsWithoutRecord > 1 {
+            paymentsWithoutLine.append("\(orphanPaymentsWithoutRecord) payments toward commitments that no longer exist")
         }
         if !paymentsWithoutLine.isEmpty {
             gaps.append(BudgetVersusActualGap(
                 subject: .paymentsWithoutCommitmentLine,
-                reason: "These recorded payments name a commitment with no line in this period, so the paid and outstanding totals leave them out: \(paymentsWithoutLine.sorted().joined(separator: ", "))."
+                reason: "These recorded payments name a commitment with no line in this period, so the paid and outstanding totals leave them out: \(paymentsWithoutLine.joined(separator: "; "))."
             ))
         }
         if !unreconciledPayments.isEmpty {
@@ -291,16 +306,13 @@ enum BudgetVersusActualEngine {
         )
     }
 
-    /// The name a payment's commitment is known by, or a phrase that says it is gone. Reading the
-    /// name is all this does: the commitment's own state is FIN-06's and FIN-08's to report.
-    private static func commitmentName(_ id: UUID, in context: ModelContext) throws -> String {
+    /// The name a payment's commitment is known by, nil when the record is gone. Reading the name is
+    /// all this does: the commitment's own state is FIN-06's and FIN-08's to report.
+    private static func commitmentName(_ id: UUID, in context: ModelContext) throws -> String? {
         let target = id
         let descriptor = FetchDescriptor<CommitmentRecord>(
             predicate: #Predicate { $0.id == target }
         )
-        guard let record = try context.fetch(descriptor).first else {
-            return "a commitment that no longer exists"
-        }
-        return record.name
+        return try context.fetch(descriptor).first?.name
     }
 }

@@ -1,0 +1,69 @@
+# Schema version policy
+
+A version is frozen the moment it stops being current, and no version may list live classes once it
+is not current.
+
+## Why
+
+A version's schema hash is computed from the entities it lists. A version that lists the live model
+classes keeps the same hash only until one of those classes gains, loses or changes a property. The
+moment it does, the version's hash changes, and a store written by the build that shipped that
+version matches nothing in the migration plan. SwiftData then refuses to open the store: the user's
+data is intact and unreachable.
+
+That is not hypothetical. The v0.2.707 build refused to open a store written by v0.2.594 for exactly
+this reason: version 4 as that build computed it no longer matched the store's recorded hash, because
+the version listed the live `TransactionRecord`.
+
+## What a frozen version is
+
+Every entity a non-current version lists is a copy, nested in the version's own `enum`, that keeps
+the entity's simple name and the exact properties it had when the version shipped:
+
+```swift
+enum AccountSchemaV3: VersionedSchema {
+    static var models: [any PersistentModel.Type] {
+        [TransactionRecord.self, CategoryRecord.self, /* … */]
+    }
+
+    @Model final class TransactionRecord { /* the shipped shape, and nothing newer */ }
+}
+```
+
+Every version other than the current one names frozen copies this way, not just the newest frozen
+one. Versions 1, 2, 3, 4, 5 and 6 all do: where a version has no copy of its own for an entity, it
+names the copy held by the version that froze it, and a version that needs a different shape of that
+entity keeps its own copy (version 3 and version 5 each hold their own `TransactionRecord`, because
+its shape changed after each of them shipped).
+
+The copies are never edited. A property added to the live class belongs to the version being created
+now, never to one that has already shipped. No model in this repository has a relationship or an
+`@Transient` property, so a copy of its stored properties is the whole entity; if one is ever added,
+the copy has to carry that too.
+
+`AccountCurrentSchema` always names the newest version. Only that version lists the live classes, and
+a new version is added when the record set changes, not for a field alone: two versions with the same
+record set share a checksum, and SwiftData refuses a plan whose stages share one.
+
+## How it is proven
+
+- `Tests/AccountTests/FrozenVersionThreeSchemaHashTests.swift` records the hashes a v0.2.594 store
+  carries, so a change to the frozen version 3 entities fails a test instead of a user's launch.
+- `Tests/AccountTests/FrozenVersionSixSchemaHashTests.swift` does the same for the sixteen entities a
+  v0.2.708 store carries.
+- `Tests/AccountTests/FrozenVersionFiveSchemaHashTests.swift` pins version 5, which no published build
+  shipped: fourteen of its entities are version 6's copies and are checked against that store's
+  values, and its own transaction record is pinned by shape.
+- `Tests/AccountTests/ShippedStoreOpensTests.swift` opens a store written by the published v0.2.594
+  build through the current plan, which is the failure this policy exists to prevent.
+- The `v3 store fixture` and `v6 store hashes` workflows write those stores with the tag's own code,
+  never with this branch's, so a fixture cannot agree with a wrong schema by construction.
+
+## Adding a version
+
+1. Freeze the version that is about to stop being current: replace every live class it lists with a
+   nested copy of that class as it stands at the commit that freezes it, and point every older
+   version at the copies it needs rather than at live classes.
+2. Add the new version, listing the live classes, and move `AccountCurrentSchema` to it.
+3. Add the migration stage, lightweight when the change is additive.
+4. Record the frozen hashes in a test, and run the tag's own build to produce them.

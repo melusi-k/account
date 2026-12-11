@@ -337,6 +337,11 @@ enum TransactionManagement {
         record.accountID = validated.accountID
         record.linkedExpectedEventID = validated.linkedExpectedEventID
         record.linkedCommitmentID = validated.linkedCommitmentID
+        // The savings link is assigned like every other link, so an edit can add it, move it, or
+        // clear it. Leaving it out let a screen turn an expense into a contribution and store
+        // nothing, and let a contribution move out of its savings category while keeping the link,
+        // which reported ordinary spending as a saving (FIN-11).
+        record.linkedSavingsGoalID = validated.linkedSavingsGoalID
         record.linkedTransactionID = validated.refundedTransactionID
         record.descriptionText = validated.descriptionText
         record.note = validated.note

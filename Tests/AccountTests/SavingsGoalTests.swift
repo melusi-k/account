@@ -205,4 +205,100 @@ struct SavingsGoalTests {
         }
         #expect(try SavingsGoalManagement.progress(forGoalID: goal.id, in: context)["ZAR"] == 1000)
     }
+
+    // MARK: AC: an edit can add, move and clear the link
+
+    /// An edit that turns an existing expense into a contribution must store the link, not just
+    /// validate it. Before `apply` assigned it, this passed validation and wrote nothing, so the
+    /// screen said the contribution was recorded and the goal's progress stayed empty.
+    @Test func anUpdateAddsTheGoalLinkAndPersistsIt() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let goal = try SavingsGoalManagement.createGoal(SavingsGoalDraft(name: "Emergency fund"), in: context)
+        let savingsCategory = try category(context, "Emergency fund")
+
+        var draft = TransactionDraft()
+        draft.kind = .expense
+        draft.amount = try amount("1500")
+        draft.date = try date("2026-01-10")
+        draft.descriptionText = "Transfer to savings"
+        draft.categoryID = savingsCategory.id
+        let expense = try TransactionManagement.create(draft, accountingDay: 1, in: context)
+        #expect(expense.linkedSavingsGoalID == nil)
+
+        draft.linkedSavingsGoalID = goal.id
+        try TransactionManagement.update(id: expense.id, with: draft, accountingDay: 1, in: context)
+
+        let stored = try #require(try TransactionManagement.transaction(id: expense.id, in: context))
+        #expect(stored.linkedSavingsGoalID == goal.id)
+        #expect(try SavingsGoalManagement.progress(forGoalID: goal.id, in: context)["ZAR"] == 1500)
+    }
+
+    /// An edit that moves a contribution out of its savings category must not leave the link behind:
+    /// the review reads every expense carrying a link as a saving, so a stale link reports ordinary
+    /// spending as money saved.
+    @Test func anUpdateThatMovesAContributionOutOfSavingsClearsTheLink() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let goal = try SavingsGoalManagement.createGoal(SavingsGoalDraft(name: "Emergency fund"), in: context)
+        let contribution = try contribute(context, goal: goal, value: "800", day: "2026-01-10")
+
+        // The edit carries the link, so the savings rule runs and refuses a non-savings category.
+        var moved = SavingsGoalManagement.contributionDraft(
+            goalID: goal.id,
+            amount: try amount("800"),
+            date: try date("2026-01-10"),
+            categoryID: try category(context, "Housing").id
+        )
+        moved.descriptionText = "Savings contribution"
+        #expect(throws: TransactionError.savingsGoalNeedsASavingsCategory) {
+            try TransactionManagement.update(id: contribution.id, with: moved, accountingDay: 1, in: context)
+        }
+
+        // An edit that does not carry the link clears it rather than leaving it pointing at a goal
+        // the record no longer belongs to.
+        var cleared = TransactionDraft()
+        cleared.kind = .expense
+        cleared.amount = try amount("800")
+        cleared.date = try date("2026-01-10")
+        cleared.descriptionText = "Savings contribution"
+        cleared.categoryID = try category(context, "Housing").id
+        try TransactionManagement.update(id: contribution.id, with: cleared, accountingDay: 1, in: context)
+
+        let stored = try #require(try TransactionManagement.transaction(id: contribution.id, in: context))
+        #expect(stored.linkedSavingsGoalID == nil)
+        #expect(try SavingsGoalManagement.progress(forGoalID: goal.id, in: context).isEmpty)
+    }
+
+    /// A contribution whose amount cannot be read is money the savings section would leave out, so
+    /// the review says so rather than presenting a complete figure (the shape #132 fixed for income).
+    @Test func aContributionWhoseAmountCannotBeReadRaisesAGap() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let goal = try SavingsGoalManagement.createGoal(SavingsGoalDraft(name: "Emergency fund"), in: context)
+        try contribute(context, goal: goal, value: "1000", day: "2026-01-10")
+        let savingsCategory = try category(context, "Emergency fund")
+        let january = try period(containing: "2026-01-15")
+
+        // A row written straight into the store with an amount the reader cannot parse. Nothing in
+        // the app writes this; a store damaged or written by an older build can hold one.
+        context.insert(TransactionRecord(
+            kindRawValue: TransactionKind.expense.rawValue,
+            amountCanonical: "not-a-number",
+            currencyCode: "ZAR",
+            dateISO: "2026-01-12",
+            periodStartISO: january.startDate.iso8601,
+            periodEndISO: january.endDate.iso8601,
+            categoryID: savingsCategory.id,
+            linkedSavingsGoalID: goal.id
+        ))
+        try context.save()
+
+        let report = try BudgetVersusActualEngine.report(period: january, today: try date("2026-01-20"), in: context)
+        #expect(report.gaps.contains { $0.subject == .unreadableSavingsContributions })
+
+        let review = try MonthlyReviewEngine.review(period: january, today: try date("2026-01-20"), in: context)
+        let savings = try #require(review.sections.first { $0.kind == .savings })
+        #expect(savings.gaps.contains { $0.contains("could not be read") })
+    }
 }

@@ -273,10 +273,14 @@ enum IncomeManagement {
                   let next = try? CivilDate(iso8601: nextISO)
             else { continue }
             for date in IncomeSchedule.occurrences(of: next, frequency: source.frequency, in: period) {
+                // A date is covered when an expectation for it already exists from this source, or
+                // when someone typed one in for that date and currency without naming a source - the
+                // form defaults to "One-off", so a hand-entered expectation usually has no source.
+                // Either way the schedule adds nothing, so the period's expected total stays single.
                 let alreadyStored = stored.contains {
-                    $0.sourceID == source.id && $0.expectedDateISO == date.iso8601
+                    $0.expectedDateISO == date.iso8601 && covers($0, source: source)
                 } || created.contains {
-                    $0.sourceID == source.id && $0.expectedDateISO == date.iso8601
+                    $0.expectedDateISO == date.iso8601 && covers($0, source: source)
                 }
                 guard !alreadyStored else { continue }
                 created.append(ExpectedIncomeEventRecord(
@@ -296,6 +300,14 @@ enum IncomeManagement {
             for event in created { context.insert(event) }
         }
         return created
+    }
+
+    /// Whether a stored expectation already covers this source's date: either it came from the
+    /// source itself, or it is a hand-entered one for the same date in the same currency, which has
+    /// no source because the form defaults to "One-off".
+    private static func covers(_ event: ExpectedIncomeEventRecord, source: IncomeSourceRecord) -> Bool {
+        if event.sourceID == source.id { return true }
+        return event.sourceID == nil && event.currencyCode == source.expectedCurrencyCode
     }
 
     /// Removes an expectation that never happened. Refused once a receipt points at it or the

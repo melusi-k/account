@@ -69,12 +69,51 @@ struct SharedSnapshotEntry: Codable, Equatable, Sendable, Identifiable {
 struct SharedAccountSnapshot: Codable, Equatable, Sendable {
     var periodLabel: String
     var isInProgress: Bool
+    /// Whether the period's account is completed. A completed account is not an account that was
+    /// never started: the widget shows its frozen rows and says "Completed" rather than "Not
+    /// started", which is what a zero-entry in-progress snapshot used to look like.
+    var isCompleted: Bool
     var answeredCount: Int
     var totalCount: Int
     var entries: [SharedSnapshotEntry]
     var generatedAt: Date
 
     var progressText: String { "\(answeredCount) of \(totalCount)" }
+
+    init(
+        periodLabel: String,
+        isInProgress: Bool,
+        isCompleted: Bool = false,
+        answeredCount: Int,
+        totalCount: Int,
+        entries: [SharedSnapshotEntry],
+        generatedAt: Date
+    ) {
+        self.periodLabel = periodLabel
+        self.isInProgress = isInProgress
+        self.isCompleted = isCompleted
+        self.answeredCount = answeredCount
+        self.totalCount = totalCount
+        self.entries = entries
+        self.generatedAt = generatedAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case periodLabel, isInProgress, isCompleted, answeredCount, totalCount, entries, generatedAt
+    }
+
+    /// Snapshots written before `isCompleted` existed decode as an in-progress or not-started
+    /// snapshot, which is all the app could write then; the next publish carries the field.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        periodLabel = try container.decode(String.self, forKey: .periodLabel)
+        isInProgress = try container.decode(Bool.self, forKey: .isInProgress)
+        isCompleted = try container.decodeIfPresent(Bool.self, forKey: .isCompleted) ?? false
+        answeredCount = try container.decode(Int.self, forKey: .answeredCount)
+        totalCount = try container.decode(Int.self, forKey: .totalCount)
+        entries = try container.decode([SharedSnapshotEntry].self, forKey: .entries)
+        generatedAt = try container.decode(Date.self, forKey: .generatedAt)
+    }
 }
 
 /// Reads and writes the snapshot in the App Group container. Every failure is quiet and total:

@@ -355,6 +355,17 @@ enum ArchiveImporter {
             make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
         )
         let accountsSkipped = tally.skipped
+        // Goals come before the contributions that name them, so a contribution whose goal was left
+        // out can be left out with it rather than restored pointing at nothing (FIN-11).
+        try mergeKind(
+            payload.savingsGoals ?? [], kind: .savingsGoal, context: context, choices: choices, dryRun: dryRun, tally: &tally,
+            id: \.id, label: { $0.name }, localID: \SavingsGoalRecord.id,
+            localDTO: { ArchiveSavingsGoal($0) }, secondaryKey: nil, localSecondary: nil,
+            similarKey: { Self.normalized($0.name) }, localSimilar: { Self.normalized($0.name) },
+            parentSkipped: nil,
+            make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
+        )
+        let goalsSkipped = tally.skipped
         try mergeKind(
             payload.transactions ?? [], kind: .transaction, context: context, choices: choices, dryRun: dryRun, tally: &tally,
             id: \.id, label: { $0.dateISO }, localID: \TransactionRecord.id,
@@ -386,15 +397,6 @@ enum ArchiveImporter {
                 amendment.kindRawValue != TransactionAmendmentKind.deleted.rawValue
                     && transactionsSkipped.contains(amendment.transactionID)
             },
-            make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
-        )
-        let goalsSkipped = tally.skipped
-        try mergeKind(
-            payload.savingsGoals ?? [], kind: .savingsGoal, context: context, choices: choices, dryRun: dryRun, tally: &tally,
-            id: \.id, label: { $0.name }, localID: \SavingsGoalRecord.id,
-            localDTO: { ArchiveSavingsGoal($0) }, secondaryKey: nil, localSecondary: nil,
-            similarKey: { Self.normalized($0.name) }, localSimilar: { Self.normalized($0.name) },
-            parentSkipped: nil,
             make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
         )
         try mergeKind(

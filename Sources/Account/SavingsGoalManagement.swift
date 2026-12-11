@@ -109,8 +109,12 @@ enum SavingsGoalManagement {
         return rows.filter { $0.kindRawValue == TransactionKind.expense.rawValue }
     }
 
-    /// What the goal holds, per currency, read from its contributions. A goal with no contributions
-    /// reports nothing rather than a zero in a currency nobody used.
+    /// What the goal holds, per currency, read from its contributions and net of any refund of them.
+    /// A refunded contribution has to leave the goal at the same moment it leaves the register, or
+    /// the two figures disagree in exactly the way AC-4 forbids: the register would net the refund
+    /// and the goal would keep counting money that came back (FIN-08 nets a refund into
+    /// `settledAmount` for the same reason). A goal with no contributions reports nothing rather
+    /// than a zero in a currency nobody used.
     static func progress(
         forGoalID goalID: UUID,
         in context: ModelContext
@@ -118,7 +122,8 @@ enum SavingsGoalManagement {
         var totals: [String: Decimal] = [:]
         for row in try contributions(forGoalID: goalID, in: context) {
             guard let amount = row.amount else { continue }
-            totals[amount.currencyCode, default: 0] += amount.decimalValue
+            let refunded = try TransactionManagement.refundedTotal(of: row.id, in: context)
+            totals[amount.currencyCode, default: 0] += amount.decimalValue - refunded
         }
         return totals
     }

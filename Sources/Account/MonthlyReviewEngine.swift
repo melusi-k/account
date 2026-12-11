@@ -237,7 +237,7 @@ enum MonthlyReviewEngine {
             state: .stated,
             lines: lines,
             note: nil,
-            subjects: []
+            subjects: [.unreadableSavingsContributions]
         )
     }
 }

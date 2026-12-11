@@ -66,4 +66,10 @@ record set share a checksum, and SwiftData refuses a plan whose stages share one
    version at the copies it needs rather than at live classes.
 2. Add the new version, listing the live classes, and move `AccountCurrentSchema` to it.
 3. Add the migration stage, lightweight when the change is additive.
-4. Record the frozen hashes in a test, and run the tag's own build to produce them.
+4. Record the frozen hashes in a test. Where the version has a published build, the values come from
+   that build's own store, written by the tag's code through the fixture workflow, never from this
+   branch. Where the version has no published build, the values are what this branch's frozen
+   definitions compute, recorded once and then held: they prove nothing about a store in the wild and
+   they still lock the copies against a later edit, which is the failure the test exists to catch. A
+   version with no shipped build is named as such in its test, so nobody reads a self-recorded hash as
+   evidence that a real store opens.

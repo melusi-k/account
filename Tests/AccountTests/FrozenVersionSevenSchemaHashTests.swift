@@ -24,7 +24,8 @@ struct FrozenVersionSevenSchemaHashTests {
             for: Schema(versionedSchema: AccountSchemaV7.self),
             configurations: ModelConfiguration(url: storeURL)
         )
-        _ = try container.mainContext.fetch(FetchDescriptor<AccountSchemaV7.TransactionRecord>())
+        // Version 7 names version 6's frozen transaction copy, so that is the type to touch.
+        _ = try container.mainContext.fetch(FetchDescriptor<AccountSchemaV6.TransactionRecord>())
     }
 
     @Test func theFrozenVersionSevenSchemaProducesTheRecordedHashes() throws {

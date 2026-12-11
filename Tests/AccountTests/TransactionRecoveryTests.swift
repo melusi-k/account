@@ -263,11 +263,13 @@ struct TransactionRecoveryTests {
         let versionFourModels = Set(AccountSchemaV4.models.map(ObjectIdentifier.init))
         let versionFiveModels = Set(AccountSchemaV5.models.map(ObjectIdentifier.init))
         let versionSixModels = Set(AccountSchemaV6.models.map(ObjectIdentifier.init))
-        #expect(!versionFourModels.contains(ObjectIdentifier(TransactionAmendmentRecord.self)))
-        #expect(versionFiveModels.contains(ObjectIdentifier(TransactionAmendmentRecord.self)))
-        #expect(!versionFiveModels.contains(ObjectIdentifier(FinancialAccountRecord.self)))
-        #expect(versionSixModels.contains(ObjectIdentifier(FinancialAccountRecord.self)))
-        #expect(versionSixModels.contains(ObjectIdentifier(TransactionAmendmentRecord.self)))
+        // A version that is no longer current names frozen copies, not the live classes, so the
+        // identity each one is checked against is the copy that version lists.
+        #expect(!versionFourModels.contains(ObjectIdentifier(AccountSchemaV6.TransactionAmendmentRecord.self)))
+        #expect(versionFiveModels.contains(ObjectIdentifier(AccountSchemaV6.TransactionAmendmentRecord.self)))
+        #expect(!versionFiveModels.contains(ObjectIdentifier(AccountSchemaV6.FinancialAccountRecord.self)))
+        #expect(versionSixModels.contains(ObjectIdentifier(AccountSchemaV6.FinancialAccountRecord.self)))
+        #expect(versionSixModels.contains(ObjectIdentifier(AccountSchemaV6.TransactionAmendmentRecord.self)))
 
         try withStore(at: storeURL) { container in
             let context = container.mainContext

@@ -34,6 +34,7 @@
 - Test calendar boundaries, recurrence anchors, pause/resume rules, persistence after relaunch and immutable history.
 - Map implementation PRs to GitHub issues and acceptance-criteria IDs.
 - Record test results against the exact commit/PR head. A green run on an earlier commit is not evidence for a later head.
+- CI coverage: the `build-and-test` job runs the whole `Account` scheme test action, which `project.yml` defines as `AccountTests` and `AccountUITests` together. The `thread-sanitizer` and `compile-check` jobs are unit-only. A UI test that has not run in `build-and-test` has not run at all.
 - Do not weaken, skip or retry tests merely to obtain a green check.
 - Keep `project.yml` as the source of truth and generate the Xcode project with XcodeGen. Never hand-edit generated `account.xcodeproj`.
 - Do not commit signing credentials, provisioning profiles, secrets or user data.

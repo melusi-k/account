@@ -55,6 +55,13 @@ struct ContentView: View {
             @unknown default: appLock.phaseChanged(to: .inactive)
             }
             syncPrivacyWindow()
+            if phase == .active {
+                // The widget and the Watch read a snapshot the app writes into the App Group
+                // container. Nothing published one when the app merely launched or came back to the
+                // foreground, so a build installed over existing data showed the widget's "open
+                // account" placeholder until the user happened to answer an entry.
+                snapshotRefresher.onActive()
+            }
             if phase == .active, appLock.isLocked {
                 Task { await appLock.unlock() }
             }
@@ -80,6 +87,11 @@ struct ContentView: View {
             }
         }
         .task {
+            // Launch: publish before the user touches anything, so the widget shows this period's
+            // state from the first moment the app has been opened.
+            snapshotRefresher.onAppear()
+        }
+        .task {
             // BL-06: rebuild reminder notifications from the current preferences,
             // permission and eligibility whenever the root view appears.
             await ReminderCoordinator.synchronizeReminders(
@@ -97,6 +109,20 @@ struct ContentView: View {
 }
 
 extension ContentView {
+    /// Writes the widget and Watch snapshot for the current period. Quiet on failure by design:
+    /// widgets are a bonus surface, never a reason the app fails.
+    /// The two triggers that publish, in one testable place. The fault this covers was the wiring,
+    /// not the publisher: nothing published until the user answered an entry, and a test that calls
+    /// the publisher directly cannot fail when the view stops calling it.
+    private var snapshotRefresher: SharedSnapshotRefresher {
+        SharedSnapshotRefresher { publishSharedSnapshot() }
+    }
+
+    private func publishSharedSnapshot() {
+        let day = UserDefaults.standard.object(forKey: FirstLaunchSetup.accountingDayKey) as? Int ?? 1
+        SharedSnapshotPublisher.publish(in: modelContext, accountingDay: day)
+    }
+
     private func syncPrivacyWindow() {
         privacyWindow.update(visible: appLock.isLocked || appLock.isObscured, lock: appLock)
     }

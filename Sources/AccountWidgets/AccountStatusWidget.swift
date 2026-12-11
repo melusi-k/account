@@ -10,6 +10,9 @@ struct AccountStatusEntry: TimelineEntry {
     let date: Date
     let snapshot: SharedAccountSnapshot?
     let isStale: Bool
+    /// Whether this build can reach the App Group container at all. Without it the app can never
+    /// publish, so the widget says so instead of telling the user to open an app that cannot help.
+    let isContainerAvailable: Bool
 
     static var placeholder: AccountStatusEntry {
         AccountStatusEntry(
@@ -22,7 +25,8 @@ struct AccountStatusEntry: TimelineEntry {
                 entries: [],
                 generatedAt: .now
             ),
-            isStale: false
+            isStale: false,
+            isContainerAvailable: true
         )
     }
 }
@@ -48,12 +52,18 @@ struct AccountStatusProvider: TimelineProvider {
 
     private func currentEntry() -> AccountStatusEntry {
         guard let snapshot = store.read() else {
-            return AccountStatusEntry(date: .now, snapshot: nil, isStale: false)
+            return AccountStatusEntry(
+                date: .now,
+                snapshot: nil,
+                isStale: false,
+                isContainerAvailable: store.isAvailable
+            )
         }
         return AccountStatusEntry(
             date: .now,
             snapshot: snapshot,
-            isStale: SharedSnapshotStore.isStale(snapshot, now: .now)
+            isStale: SharedSnapshotStore.isStale(snapshot, now: .now),
+            isContainerAvailable: true
         )
     }
 }
@@ -65,8 +75,18 @@ struct AccountStatusWidgetView: View {
     var body: some View {
         if let snapshot = entry.snapshot {
             content(snapshot)
+        } else if entry.isContainerAvailable {
+            // The container works and holds no snapshot yet: the app has not published since this
+            // widget was added, and one launch is what fixes it.
+            Text("Open account to set up this month's progress here.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            Text("Open account to see this month's progress here.")
+            // The App Group container is missing, which is what a build signed without the App
+            // Groups capability looks like from inside the extension. Opening the app cannot fix
+            // this, so the widget does not ask the user to.
+            Text("This build cannot share data with the widget.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -127,7 +147,7 @@ struct AccountStatusWidgetView: View {
                         .foregroundStyle(.secondary)
                 }
             } else {
-                Text(snapshot.isInProgress ? "In progress" : "Not started")
+                Text(snapshot.isCompleted ? "Completed" : (snapshot.isInProgress ? "In progress" : "Not started"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

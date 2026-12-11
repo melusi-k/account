@@ -104,6 +104,7 @@ struct SavingsGoalsView: View {
                     let contributed = totals[code] ?? 0
                     Text("\(formatted(contributed, code)) contributed")
                         .font(.subheadline)
+                        .accessibilityIdentifier("savings-progress-\(goal.name)-\(code)")
                     if let target = goal.targetAmount, target.currencyCode == code {
                         Text("\(formatted(max(0, target.decimalValue - contributed), code)) to go")
                             .font(.caption)
@@ -119,6 +120,7 @@ struct SavingsGoalsView: View {
                     .buttonStyle(.bordered)
                 Button("Put away") { archive(goal) }
                     .buttonStyle(.bordered)
+                    .accessibilityIdentifier("savings-putaway-\(goal.name)")
             }
             .font(.caption)
         }
@@ -283,6 +285,7 @@ struct SavingsContributionFormView: View {
     @State private var categories: [FinancialCategoryRecord] = []
     @State private var categoryID: UUID?
     @State private var errorMessage: String?
+    @State private var pendingDuplicate: TransactionDraft?
 
     var body: some View {
         NavigationStack {
@@ -308,7 +311,16 @@ struct SavingsContributionFormView: View {
                     Text("A contribution is recorded as spending in a savings category, so it shows in the register and in the budget the same way any other movement does. The currency defaults to the goal's target currency, or to your primary display currency when the goal has no target.")
                 }
                 if let errorMessage {
-                    Section { Text(errorMessage).foregroundStyle(.secondary) }
+                    Section {
+                        Text(errorMessage).foregroundStyle(.secondary)
+                        if let pendingDuplicate {
+                            Button("Record it anyway") {
+                                self.pendingDuplicate = nil
+                                record(pendingDuplicate, confirmingDuplicate: true)
+                            }
+                            .accessibilityIdentifier("savings-contribution-keep-both")
+                        }
+                    }
                 }
             }
             .navigationTitle("Contribute to \(goal.name)")
@@ -362,13 +374,31 @@ struct SavingsContributionFormView: View {
             date: civil,
             categoryID: categoryID
         )
+        record(draft, confirmingDuplicate: false)
+    }
+
+    /// Records the contribution, and offers the register's own keep-both confirmation when the only
+    /// objection is that the movement looks like one already recorded. A person recording two
+    /// identical contributions on one day gets the same path here that the register gives them
+    /// (FIN-11).
+    private func record(_ draft: TransactionDraft, confirmingDuplicate: Bool) {
         do {
-            try TransactionManagement.create(draft, accountingDay: accountingDay, in: modelContext)
+            try TransactionManagement.create(
+                draft,
+                confirmDuplicate: confirmingDuplicate,
+                accountingDay: accountingDay,
+                in: modelContext
+            )
             onSaved()
             dismiss()
         } catch {
-            // The register's own copy: a closed period says the month is closed, and a possible
-            // duplicate says which movement it looks like rather than a generic failure (FIN-11).
+            // The register's own copy: a closed period says the month is closed rather than a
+            // generic failure (FIN-11). A movement that only looks like one already recorded gets
+            // the keep-both path instead of a dead end.
+            if let transactionError = error as? TransactionError,
+               case .possibleDuplicate = transactionError {
+                pendingDuplicate = draft
+            }
             errorMessage = TransactionCopy.message(for: error)
         }
     }

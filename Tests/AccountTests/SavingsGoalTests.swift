@@ -301,4 +301,41 @@ struct SavingsGoalTests {
         let savings = try #require(review.sections.first { $0.kind == .savings })
         #expect(savings.gaps.contains { $0.contains("could not be read") })
     }
+
+    // MARK: AC-4: a refunded contribution leaves the goal as it leaves the register
+
+    /// A refund of a contribution has to reduce the goal's figure the way it reduces the register's,
+    /// or the goal keeps counting money that came back (FIN-08 nets a refund into `settledAmount`
+    /// for the same reason).
+    @Test func aRefundedContributionReducesTheGoalsProgress() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let goal = try SavingsGoalManagement.createGoal(
+            SavingsGoalDraft(name: "Emergency fund", targetAmountText: "20000", currencyCode: "ZAR"),
+            in: context
+        )
+        let contribution = try contribute(context, goal: goal, value: "1000", day: "2026-01-10")
+        #expect(try SavingsGoalManagement.progress(forGoalID: goal.id, in: context)["ZAR"] == 1000)
+
+        var refund = TransactionDraft()
+        refund.kind = .refund
+        refund.amount = try amount("400")
+        refund.date = try date("2026-01-12")
+        refund.descriptionText = "Refund of contribution"
+        refund.categoryID = contribution.categoryID
+        refund.refundedTransactionID = contribution.id
+        try TransactionManagement.create(refund, accountingDay: 1, in: context)
+
+        // The goal and the register agree, in the same period.
+        #expect(try SavingsGoalManagement.progress(forGoalID: goal.id, in: context)["ZAR"] == 600)
+        let january = try period(containing: "2026-01-15")
+        let actuals = try TransactionManagement.actuals(in: january, in: context)
+        let categoryID = try #require(contribution.categoryID)
+        #expect(actuals.byCategory[categoryID]?["ZAR"] == 600)
+
+        // And the review reports the same figure, not the gross one.
+        let review = try MonthlyReviewEngine.review(period: january, today: try date("2026-01-20"), in: context)
+        let savings = try #require(review.sections.first { $0.kind == .savings })
+        #expect(savings.lines.contains { $0.title == "Emergency fund" && $0.actual == 600 })
+    }
 }

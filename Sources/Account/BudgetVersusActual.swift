@@ -51,6 +51,7 @@ struct BudgetVersusActualGap: Equatable, Identifiable, Sendable {
         case budget
         case plannedIncome
         case receivedIncomeWithoutExpectation
+        case unreadableReceivedIncome
         case expectedIncomeWithoutAmount
         case committedObligations
         case paidAndOutstandingCommitments
@@ -84,6 +85,10 @@ struct BudgetVersusActual: Equatable, Sendable {
     var plannedIncomeIsComplete: Bool
     /// Income the register recorded in the period, per currency.
     var receivedIncome: [String: Decimal]
+    /// Whether every receipt the period holds was counted. False when the reader had to skip a row
+    /// whose amount string or kind does not parse, because then the received income total leaves out
+    /// money the register recorded while still looking finished.
+    var receivedIncomeIsComplete: Bool
     /// Received less planned, per currency. Present only where an expectation exists, because a
     /// difference against no expectation is not a number.
     var incomeDifference: [String: Decimal]
@@ -147,6 +152,24 @@ enum BudgetVersusActualEngine {
             gaps.append(BudgetVersusActualGap(
                 subject: .receivedIncomeWithoutExpectation,
                 reason: "Income was recorded with no expected income for this period, so there is nothing to compare it against: \(receiptsWithoutExpectation.joined(separator: ", "))."
+            ))
+        }
+
+        // A receipt the reader could not read is money the register holds and the total does not.
+        // Counted and named here, so the total is never presented as complete when it is not.
+        var unreadableIncomeParts: [String] = []
+        if actuals.unreadableIncomeRowCount > 0 {
+            let rows = actuals.unreadableIncomeRowCount == 1 ? "row" : "rows"
+            unreadableIncomeParts.append("\(actuals.unreadableIncomeRowCount) income \(rows) whose amount could not be read")
+        }
+        if actuals.unreadableKindRowCount > 0 {
+            let rows = actuals.unreadableKindRowCount == 1 ? "row" : "rows"
+            unreadableIncomeParts.append("\(actuals.unreadableKindRowCount) \(rows) whose kind could not be read")
+        }
+        if !unreadableIncomeParts.isEmpty {
+            gaps.append(BudgetVersusActualGap(
+                subject: .unreadableReceivedIncome,
+                reason: "Received income leaves out \(unreadableIncomeParts.joined(separator: " and ")), so the total counts only the rows that could be read."
             ))
         }
 
@@ -293,6 +316,7 @@ enum BudgetVersusActualEngine {
             plannedIncome: plannedIncome,
             plannedIncomeIsComplete: expectationsWithoutAmount.isEmpty,
             receivedIncome: actuals.income,
+            receivedIncomeIsComplete: unreadableIncomeParts.isEmpty,
             incomeDifference: incomeDifference,
             committedObligations: committedTotals.amountsByCurrency,
             paidAgainstCommitments: paidAgainstCommitments,

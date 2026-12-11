@@ -302,12 +302,20 @@ enum IncomeManagement {
         return created
     }
 
-    /// Whether a stored expectation already covers this source's date: either it came from the
-    /// source itself, or it is a hand-entered one for the same date in the same currency, which has
-    /// no source because the form defaults to "One-off".
+    /// Whether a stored expectation already covers this source's date.
+    ///
+    /// A row that came from this source covers its own date. A row someone typed in has no source,
+    /// because the form defaults to "One-off", so it is matched on the rest of what it says: the same
+    /// date, the same currency and the same amount is almost certainly the same expectation and is
+    /// left alone. A different amount is a different expectation - a gift on the day the salary is
+    /// due, say - and both belong in the period, so the source's one is still created. Suppressing on
+    /// date and currency alone would understate the period by the size of the salary.
     private static func covers(_ event: ExpectedIncomeEventRecord, source: IncomeSourceRecord) -> Bool {
         if event.sourceID == source.id { return true }
-        return event.sourceID == nil && event.currencyCode == source.expectedCurrencyCode
+        guard event.sourceID == nil,
+              event.currencyCode == source.expectedCurrencyCode
+        else { return false }
+        return event.expectedAmountCanonical == source.expectedAmountCanonical
     }
 
     /// Removes an expectation that never happened. Refused once a receipt points at it or the

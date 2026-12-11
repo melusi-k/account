@@ -682,7 +682,7 @@ struct IncomeTests {
         commitment.amountText = ""
         let validated = try #require(CommitmentDraftValidation.validated(commitment))
         _ = try CommitmentManagement.createCommitment(validated, accountingDay: 30, in: context)
-        let account = try MonthlyAccountStore.begin(period: december, in: context)
+        let account = try #require(try MonthlyAccountStore.begin(period: december, in: context))
         for entry in try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context) {
             try MonthlyAccountStore.recordAnswer(entryID: entry.id, answer: .kept, note: nil, in: context)
         }

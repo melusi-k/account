@@ -50,6 +50,15 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         }
     }
 
+    /// Names the control in a failure message. The app hierarchy alone says what is on screen but
+    /// not which control was being asserted on, so a failure read only as "the control exists but
+    /// cannot be tapped" and cost three runs (48605945156).
+    @MainActor
+    private func describe(_ element: XCUIElement) -> String {
+        let name = element.identifier.isEmpty ? element.label : element.identifier
+        return "\(element.elementType) '\(name)' at \(element.frame)"
+    }
+
     /// Readiness for a tap that follows a transition: scroll the control into view, then require it
     /// to be tappable before tapping it. `exists` is not readiness, and neither is one `isHittable`
     /// read taken while the list is still moving.
@@ -61,8 +70,14 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         timeout: TimeInterval = 10
     ) {
         scrollUntilHittable(element, in: app, maxSwipes: maxSwipes)
-        XCTAssertTrue(element.waitForExistence(timeout: timeout), "The control is not in the tree. \(app.debugDescription)")
-        XCTAssertTrue(element.isHittable, "The control exists but cannot be tapped. \(app.debugDescription)")
+        XCTAssertTrue(
+            element.waitForExistence(timeout: timeout),
+            "The control \(describe(element)) is not in the tree. \(app.debugDescription)"
+        )
+        XCTAssertTrue(
+            element.isHittable,
+            "The control \(describe(element)) exists but cannot be tapped. \(app.debugDescription)"
+        )
         element.tap()
     }
 
@@ -103,9 +118,23 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         scrollUntilHittable(save, in: app, maxSwipes: 24)
         XCTAssertTrue(save.waitForExistence(timeout: 15), "Save and start not reached after scrolling. \(app.debugDescription)")
         tapWhenReady(save, in: app, maxSwipes: 24, timeout: 15)
-        // The tab bar appears behind the dismissing setup sheet, so waiting for it is not waiting for
-        // the transition to be over. A tap issued before the sheet is gone is swallowed.
+        // The tab bar appears behind the dismissing setup screen, so waiting for it is not waiting for
+        // the transition to be over. Neither is the sheet count: at the largest accessibility text
+        // size the setup screen stayed presented after this tap while the Commitments tab bar existed
+        // behind it and no Sheet was reported, so both checks passed and the add journey then failed
+        // on a toolbar button that could not be tapped (run 48605945156 evidence). What has to go away
+        // is the setup screen itself.
         waitForTransitionsToSettle(app)
+        let setupScreen = app.navigationBars["Welcome"]
+        let setupDismissed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"),
+            object: setupScreen
+        )
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [setupDismissed], timeout: 15),
+            .completed,
+            "The setup screen \(describe(setupScreen)) is still presented after Save and start, so nothing behind it can be tapped. \(app.debugDescription)"
+        )
         XCTAssertTrue(app.tabBars.buttons["Commitments"].waitForExistence(timeout: 15))
     }
 

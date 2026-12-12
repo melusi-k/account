@@ -31,20 +31,28 @@ struct AccountApp: App {
     /// calls its open closure again on the recovery screen's retry, and a second reset on that path
     /// would delete the store underneath a run that is already going.
     private static func resetStoreIfUITestAsked() {
-        guard UserDefaults.standard.bool(forKey: "uiTestResetStore") else { return }
+        let asked = UserDefaults.standard.bool(forKey: "uiTestResetStore")
         let storePath = URL.applicationSupportDirectory.appending(path: "default.store").path()
         let manager = FileManager.default
+        // TEMPORARY DIAGNOSTIC (this branch only): what the reset sees and does, so a run says
+        // whether it ran at all and whether the file it deleted was the file the app then opened.
+        print("[ui-test-reset] asked=\(asked) path=\(storePath) existsBefore=\(manager.fileExists(atPath: storePath))")
+        guard asked else { return }
         for suffix in ["", "-shm", "-wal"] {
             try? manager.removeItem(at: URL(fileURLWithPath: storePath + suffix))
         }
+        print("[ui-test-reset] existsAfter=\(manager.fileExists(atPath: storePath))")
     }
 
     private static func makeContainer() -> Result<ModelContainer, Error> {
         do {
-            return .success(try ModelContainer(
+            let container = try ModelContainer(
                 for: Schema(versionedSchema: AccountCurrentSchema.self),
                 migrationPlan: AccountMigrationPlan.self
-            ))
+            )
+            // TEMPORARY DIAGNOSTIC (this branch only): the store the app actually opened.
+            print("[ui-test-reset] opened=\(container.configurations.first?.url.path() ?? "unknown")")
+            return .success(container)
         } catch {
             // The recovery screen shows this, and the log keeps it after the app is gone.
             StoreDiagnostics.report(openFailure: error)

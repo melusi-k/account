@@ -286,6 +286,10 @@ struct MonthlyWalkthroughView: View {
                     TextField("Optional one-line note", text: $noteText, axis: .vertical)
                         .lineLimit(1...2)
                         .textFieldStyle(.roundedBorder)
+                        // The placeholder is the field's label, so a UI test that looks it up by that
+                        // text loses the field the moment it holds a value. The identifier is the
+                        // field's own name and does not change with its contents.
+                        .accessibilityIdentifier("walkthrough.note")
                         .disabled(entry.answer == nil)
                         .onSubmit { saveNoteIfPossible() }
                     if entry.answer == nil {

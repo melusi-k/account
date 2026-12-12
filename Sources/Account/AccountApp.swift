@@ -30,19 +30,42 @@ struct AccountApp: App {
     /// Called once from `init`, before the opener exists, and not from `makeContainer`: the opener
     /// calls its open closure again on the recovery screen's retry, and a second reset on that path
     /// would delete the store underneath a run that is already going.
+    /// The store a UI-test launch should use, when one is named.
+    ///
+    /// A per-test store is what makes the tests independent: with one shared store, a test can only
+    /// be as clean as the last process's exit, and a store deleted at launch races a previous
+    /// process that is still finishing its writes. A named store removes the shared thing rather
+    /// than waiting for the race to go the right way.
+    private static var uiTestStoreURL: URL? {
+        guard let name = UserDefaults.standard.string(forKey: "uiTestStoreName"),
+              !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return nil }
+        let safe = name.replacingOccurrences(of: "/", with: "-")
+        return URL.applicationSupportDirectory.appending(path: "\(safe).store")
+    }
+
     private static func resetStoreIfUITestAsked() {
-        guard UserDefaults.standard.bool(forKey: "uiTestResetStore") else { return }
-        let storePath = URL.applicationSupportDirectory.appending(path: "default.store").path()
+        let asked = UserDefaults.standard.bool(forKey: "uiTestResetStore")
+        guard asked else { return }
+        let storeURL = uiTestStoreURL ?? StoreDiagnostics.defaultStoreURL
         let manager = FileManager.default
         for suffix in ["", "-shm", "-wal"] {
-            try? manager.removeItem(at: URL(fileURLWithPath: storePath + suffix))
+            try? manager.removeItem(at: URL(fileURLWithPath: storeURL.path() + suffix))
         }
     }
 
     private static func makeContainer() -> Result<ModelContainer, Error> {
         do {
+            let schema = Schema(versionedSchema: AccountCurrentSchema.self)
+            if let url = uiTestStoreURL {
+                return .success(try ModelContainer(
+                    for: schema,
+                    migrationPlan: AccountMigrationPlan.self,
+                    configurations: ModelConfiguration(url: url)
+                ))
+            }
             return .success(try ModelContainer(
-                for: Schema(versionedSchema: AccountCurrentSchema.self),
+                for: schema,
                 migrationPlan: AccountMigrationPlan.self
             ))
         } catch {

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 import Testing
 @testable import Account
 
@@ -36,6 +37,58 @@ struct LiveActivityControllerTests {
         #expect(LiveActivityPreferences.isEnabled(in: defaults) == false)
         LiveActivityPreferences.setEnabled(true, in: defaults)
         #expect(LiveActivityPreferences.isEnabled(in: defaults))
+    }
+
+
+    // MARK: One source for the content
+
+    /// An open amendment sits in a lineage that already has a completed snapshot. The activity must
+    /// still say in progress: the user is answering it, and deriving the status from the presence of
+    /// a completed snapshot pushed "Completed" to the Lock Screen while they were still working.
+    @Test func anOpenAmendmentIsInProgressEvenWithACompletedSnapshotInTheLineage() throws {
+        let container = try ModelContainer(
+            for: Schema(versionedSchema: AccountCurrentSchema.self),
+            migrationPlan: AccountMigrationPlan.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        TestContainerKeeper.hold(container)
+        let context = container.mainContext
+
+        let start = "2026-12-01"
+        let end = "2026-12-31"
+        let completed = CompletedAccountSnapshotRecord(
+            periodStartDateISO: start,
+            periodEndDateISO: end,
+            versionNumber: 1,
+            sourceWorkingAccountID: UUID()
+        )
+        context.insert(completed)
+        let amendment = WorkingAccountRecord(
+            periodStartDateISO: start,
+            periodEndDateISO: end,
+            versionNumber: 2,
+            parentSnapshotID: completed.id
+        )
+        context.insert(amendment)
+        context.insert(WorkingAccountEntryRecord(workingAccountID: amendment.id, commitmentID: UUID()))
+        try context.save()
+
+        let content = try #require(try MonthlyAccountStore.liveActivityContent(
+            workingAccountID: amendment.id,
+            in: context
+        ))
+        #expect(content.status == .inProgress)
+        #expect(content.answered == 0)
+        #expect(content.total == 1)
+        // The same figures the Settings card shows, because both read the overview.
+        let period = try #require(try? AccountingPeriod(
+            startDate: try CivilDate(iso8601: start),
+            endDate: try CivilDate(iso8601: end)
+        ))
+        let overview = try MonthlyAccountStore.overview(for: period, in: context)
+        #expect(content.periodLabel == overview.label)
+        #expect(content.answered == overview.answeredCount)
+        #expect(content.total == overview.entryCount)
     }
 
     // MARK: Beginning a session

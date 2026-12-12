@@ -12,6 +12,7 @@ enum ArchiveItemKind: String, Hashable, Sendable {
     case financialAccount
     case transactionAmendment
     case savingsGoal
+    case rolloverEvent
     case reviewExplanation
     case completedReview
     case commitment
@@ -117,6 +118,10 @@ enum ArchiveImporter {
             }
             if let transactions = payload.transactions {
                 try reconcile(transactions, in: context, id: \.id, localID: \TransactionRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
+            }
+            // FIN-12's rollover events, which an older archive does not carry.
+            if let rolloverEvents = payload.rolloverEvents {
+                try reconcile(rolloverEvents, in: context, id: \.id, localID: \RolloverEventRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
             }
             // FIN-10's review records, which an older archive does not carry.
             if let reviewExplanations = payload.reviewExplanations {
@@ -366,6 +371,15 @@ enum ArchiveImporter {
             make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
         )
         let goalsSkipped = tally.skipped
+        // FIN-12's carried balances, which an older archive does not carry.
+        try mergeKind(
+            payload.rolloverEvents ?? [], kind: .rolloverEvent, context: context, choices: choices, dryRun: dryRun, tally: &tally,
+            id: \.id, label: { $0.fromPeriodStartISO }, localID: \RolloverEventRecord.id,
+            localDTO: { ArchiveRolloverEvent($0) }, secondaryKey: nil, localSecondary: nil,
+            similarKey: nil, localSimilar: nil,
+            parentSkipped: nil,
+            make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
+        )
         try mergeKind(
             payload.transactions ?? [], kind: .transaction, context: context, choices: choices, dryRun: dryRun, tally: &tally,
             id: \.id, label: { $0.dateISO }, localID: \TransactionRecord.id,

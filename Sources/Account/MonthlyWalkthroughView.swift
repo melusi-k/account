@@ -20,7 +20,8 @@ struct MonthlyWalkthroughView: View {
 
     @State private var entries: [WalkthroughEntry] = []
     @State private var currentIndex = 0
-    @State private var noteText = ""
+    @State private var noteDraft = WalkthroughNoteDraft()
+    @FocusState private var noteFieldFocused: Bool
     @State private var saveError: String?
     @State private var loadError: String?
     @State private var carryForwardEntry: WalkthroughEntry?
@@ -283,8 +284,13 @@ struct MonthlyWalkthroughView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
-                    TextField("Optional one-line note", text: $noteText, axis: .vertical)
+                    TextField("Optional one-line note", text: $noteDraft.text, axis: .vertical)
                         .lineLimit(1...2)
+                        // The field keeps its identity for as long as the same entry is on
+                        // screen. Answering reloads the entries, and a field rebuilt under the
+                        // keyboard loses focus and silently drops whatever is typed next.
+                        .id(entry.id)
+                        .focused($noteFieldFocused)
                         .textFieldStyle(.roundedBorder)
                         // The placeholder is the field's label, so a UI test that looks it up by that
                         // text loses the field the moment it holds a value. The identifier is the
@@ -307,21 +313,21 @@ struct MonthlyWalkthroughView: View {
                     Button("Back") {
                         saveNoteIfPossible()
                         currentIndex = max(0, currentIndex - 1)
-                        noteText = currentIndex < entries.count ? (entries[currentIndex].note ?? "") : ""
+                        noteDraft.move(to: entries, at: currentIndex)
                     }
                     .disabled(currentIndex == 0)
                     Spacer()
                     Button(currentIndex + 1 < entries.count ? "Next" : "Review") {
                         saveNoteIfPossible()
                         currentIndex += 1
-                        noteText = currentIndex < entries.count ? (entries[currentIndex].note ?? "") : ""
+                        noteDraft.move(to: entries, at: currentIndex)
                     }
                 }
             }
             .padding()
         }
         .onChange(of: currentIndex) { _, _ in
-            noteText = currentIndex < entries.count ? (entries[currentIndex].note ?? "") : ""
+            noteDraft.move(to: entries, at: currentIndex)
         }
     }
 
@@ -470,7 +476,7 @@ struct MonthlyWalkthroughView: View {
                 in: modelContext
             )
             currentIndex = MonthlyAccountEngine.resumeIndex(of: entries)
-            noteText = currentIndex < entries.count ? (entries[currentIndex].note ?? "") : ""
+            noteDraft.move(to: entries, at: currentIndex)
             pendingChanges = (try? AccountHistoryStore.pendingChanges(workingAccountID: accountID, in: modelContext)) ?? []
             loadLatestCompleted()
             loadError = nil
@@ -494,6 +500,7 @@ struct MonthlyWalkthroughView: View {
                 in: modelContext
             )
             currentIndex = min(currentIndex, entries.count)
+            noteDraft.adoptReload(entries, at: currentIndex)
             pendingChanges = (try? AccountHistoryStore.pendingChanges(workingAccountID: accountID, in: modelContext)) ?? []
             loadLatestCompleted()
         } catch {
@@ -506,7 +513,7 @@ struct MonthlyWalkthroughView: View {
             try MonthlyAccountStore.recordAnswer(
                 entryID: entry.id,
                 answer: answer,
-                note: noteText,
+                note: noteDraft.text,
                 in: modelContext
             )
             let index = currentIndex
@@ -517,6 +524,7 @@ struct MonthlyWalkthroughView: View {
                 in: modelContext
             )
             currentIndex = min(index, entries.count)
+            noteDraft.adoptReload(entries, at: currentIndex)
             pendingChanges = (try? AccountHistoryStore.pendingChanges(workingAccountID: accountID, in: modelContext)) ?? []
             if currentIndex < entries.count,
                MonthlyAccountEngine.requiresOnceOffDecision(entries[currentIndex]) {
@@ -554,7 +562,7 @@ struct MonthlyWalkthroughView: View {
             try MonthlyAccountStore.recordAnswer(
                 entryID: entry.id,
                 answer: answer,
-                note: noteText,
+                note: noteDraft.text,
                 in: modelContext
             )
             reloadEntries()

@@ -42,7 +42,8 @@ struct RolloverSkip: Equatable, Identifiable, Sendable {
         case resetRule
         /// The source budget is not completed, so its figures are still moving and nothing carries.
         case periodNotCompleted
-        /// Nothing was planned for the category, so there is no balance to compare a record against.
+        /// Nothing was planned for the category and nothing was carried into it, so there is no
+        /// balance to compare a record against.
         case noAllocation
         /// Planned and actual agree exactly: there is nothing to carry, and a zero event would be noise.
         case zeroBalance
@@ -145,13 +146,14 @@ enum BudgetRolloverEngine {
             }
 
             // The closing balance is the plan-versus-record's own figure, not a second copy of its
-            // arithmetic: if that figure ever gains a clamp or a currency rule, this follows it
-            // instead of quietly disagreeing with the screen.
+            // arithmetic: it is the opening balance plus the allocation less the record, so a balance
+            // that carried in keeps travelling and this follows whatever that figure does.
             //
-            // No plan is not a plan of zero: a category with recorded spending and no allocation has
-            // no balance to carry, and inventing one would turn a saving or an unplanned expense
-            // into a rollover the user never agreed to.
-            guard let closing = line.remaining else {
+            // No plan is not a plan of zero: a category with recorded spending, no allocation and
+            // nothing carried in has no balance to carry, and inventing one would turn a saving or an
+            // unplanned expense into a rollover the user never agreed to. A balance that was itself
+            // carried in is a different case: it exists, so it keeps travelling.
+            guard let closing = line.closing else {
                 skips.append(RolloverSkip(
                     categoryID: line.categoryID,
                     categoryName: line.name,

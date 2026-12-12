@@ -206,6 +206,17 @@ enum BudgetManagement {
         try IncomeManagement.expectedTotals(in: context, period: period)
     }
 
+    /// Balances carried into the period, per currency (FIN-12). Read from the confirmed events, the
+    /// same records the rollover screen reads, so the plan and that screen cannot disagree.
+    static func carriedInTotals(period: AccountingPeriod, in context: ModelContext) throws -> [String: Decimal] {
+        var totals: [String: Decimal] = [:]
+        for event in try RolloverManagement.events(intoPeriodStarting: period.startDate.iso8601, in: context) {
+            guard let amount = event.amount?.decimalValue else { continue }
+            totals[event.currencyCode, default: 0] += amount
+        }
+        return totals
+    }
+
     /// Total allocations for the budget, per currency (section 7: "Allocated").
     static func allocatedTotals(budgetID: UUID, in context: ModelContext) throws -> [String: Decimal] {
         var totals: [String: Decimal] = [:]
@@ -238,6 +249,7 @@ enum BudgetManagement {
         let expected = try expectedIncomeTotals(period: period, in: context)
         let allocated = try allocatedTotals(budgetID: budgetID, in: context)
         let committed = try committedObligations(period: period, in: context)
+        let carriedIn = try carriedInTotals(period: period, in: context)
 
         var unallocated: [String: Decimal]?
         var unallocatedReason: String?
@@ -267,6 +279,7 @@ enum BudgetManagement {
             committedObligations: committed.amountsByCurrency,
             committedObligationsUnavailableReason: committed.unavailableReason,
             allocated: allocated,
+            carriedIn: carriedIn,
             unallocated: unallocated,
             unallocatedUnavailableReason: unallocatedReason
         )

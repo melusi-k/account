@@ -340,6 +340,12 @@ struct ArchiveRestoreTests {
 
     private func tempDirectory() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("archive-tests-\(UUID().uuidString)")
+        // Create it before anything is put in it. One test opens a ModelContainer at
+        // account.store inside this directory, and without it CoreData logs a 512 (the parent
+        // directory is missing, file-write-create denied) and then recovers by creating the
+        // directory itself. The test passed either way, which is exactly why the noise went
+        // unnoticed: a run that prints a store failure should not be the normal case.
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
     }
 

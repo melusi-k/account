@@ -172,7 +172,7 @@ struct RolloverManagementTests {
         let februaryBudget = try BudgetManagement.openBudget(period: february, in: context)
         try BudgetManagement.markCompleted(id: februaryBudget.id, in: context)
 
-        #expect(throws: RolloverManagement.ConfirmError.targetBudgetIsCompleted) {
+        #expect(throws: RolloverManagementError.targetPeriodIsCompleted) {
             try RolloverManagement.confirm(plan, in: context)
         }
         #expect(try RolloverManagement.events(intoPeriodStarting: february.startDate.iso8601, in: context).isEmpty)
@@ -235,6 +235,100 @@ struct RolloverManagementTests {
         let stored = try RolloverManagement.ruleSet(in: context)
         #expect(stored.rules[housing.id] == nil)
         #expect(stored.unreadable.contains(housing.id))
+    }
+
+    // MARK: A confirmed carry is correctable while the period it landed in is open
+
+    @Test func removingACarryRecomputesThePeriod() throws {
+        let context = try makeContainer().mainContext
+        _ = try closedJanuary(context)
+        let february = try period(containing: "2026-02-15")
+        let housing = try category(context, "Housing")
+        try RolloverManagement.setRule(.carry, for: housing.id, in: context)
+        let plan = try plan(context, into: february)
+        #expect(try RolloverManagement.confirm(plan, in: context) == 1)
+        try allocate(context, in: february, label: "Housing", value: "2000")
+        try spend(context, label: "Housing", value: "500", on: "2026-02-05")
+
+        let event = try #require(try RolloverManagement.events(intoPeriodStarting: february.startDate.iso8601, in: context).first)
+        try RolloverManagement.remove(eventID: event.id, from: february, in: context)
+
+        #expect(try RolloverManagement.events(intoPeriodStarting: february.startDate.iso8601, in: context).isEmpty)
+        let report = try BudgetVersusActualEngine.report(period: february, today: try date("2026-02-10"), in: context)
+        let rows = RolloverManagement.figures(for: report, events: [], categoryNames: [housing.id: "Housing"])
+        let row = try #require(rows.first { $0.categoryID == housing.id && $0.currencyCode == "ZAR" })
+        #expect(row.opening == nil)
+        #expect(row.planned == 2000)
+        #expect(row.closing == 1500)
+    }
+
+    @Test func aCompletedTargetPeriodRefusesRemoval() throws {
+        let context = try makeContainer().mainContext
+        _ = try closedJanuary(context)
+        let february = try period(containing: "2026-02-15")
+        let housing = try category(context, "Housing")
+        try RolloverManagement.setRule(.carry, for: housing.id, in: context)
+        let plan = try plan(context, into: february)
+        #expect(try RolloverManagement.confirm(plan, in: context) == 1)
+        let event = try #require(try RolloverManagement.events(intoPeriodStarting: february.startDate.iso8601, in: context).first)
+
+        let februaryBudget = try BudgetManagement.openBudget(period: february, in: context)
+        try BudgetManagement.markCompleted(id: februaryBudget.id, in: context)
+
+        #expect(throws: RolloverManagementError.targetPeriodIsCompleted) {
+            try RolloverManagement.remove(eventID: event.id, from: february, in: context)
+        }
+        #expect(try RolloverManagement.events(intoPeriodStarting: february.startDate.iso8601, in: context).count == 1)
+    }
+
+    @Test func aChangedSourceSurfacesAMismatchRatherThanRewritingTheEvent() throws {
+        let context = try makeContainer().mainContext
+        let january = try closedJanuary(context)
+        let february = try period(containing: "2026-02-15")
+        let housing = try category(context, "Housing")
+        try RolloverManagement.setRule(.carry, for: housing.id, in: context)
+        let plan = try plan(context, into: february)
+        #expect(try RolloverManagement.confirm(plan, in: context) == 1)
+        let event = try #require(try RolloverManagement.events(intoPeriodStarting: february.startDate.iso8601, in: context).first)
+
+        let januaryReport = try BudgetVersusActualEngine.report(period: january, today: try date("2026-02-10"), in: context)
+        let matched = RolloverManagement.carriedIn(
+            events: [event],
+            sourceReport: januaryReport,
+            categoryNames: [housing.id: "Housing"]
+        )
+        #expect(matched.first?.matchesSource == true)
+        #expect(matched.first?.sourceClosing == 1000)
+
+        // The source's plan moves after the carry was confirmed, the way an amendment or a restore
+        // can move it. The event is left exactly as it was.
+        let januaryBudget = try #require(try BudgetManagement.budget(for: january, in: context))
+        let allocation = try #require(try BudgetManagement.allocation(
+            budgetID: januaryBudget.id,
+            categoryID: housing.id,
+            in: context
+        ))
+        allocation.amountCanonical = "4500"
+        try context.save()
+
+        let movedReport = try BudgetVersusActualEngine.report(period: january, today: try date("2026-02-10"), in: context)
+        let moved = RolloverManagement.carriedIn(
+            events: [event],
+            sourceReport: movedReport,
+            categoryNames: [housing.id: "Housing"]
+        )
+        let check = try #require(moved.first)
+        #expect(check.carried == 1000)
+        #expect(check.sourceClosing == 500)
+        #expect(check.matchesSource == false)
+        #expect(try RolloverManagement.events(intoPeriodStarting: february.startDate.iso8601, in: context).first?.amountCanonical == "1000")
+
+        // Carrying the new figure is the person's move, and it is two steps: remove, then confirm.
+        try RolloverManagement.remove(eventID: event.id, from: february, in: context)
+        let recarried = try plan(context, into: february)
+        #expect(recarried.carries.first?.amount == 500)
+        #expect(try RolloverManagement.confirm(recarried, in: context) == 1)
+        #expect(try RolloverManagement.events(intoPeriodStarting: february.startDate.iso8601, in: context).first?.amountCanonical == "500")
     }
 
     private var januaryStartISO: String { "2026-01-01" }

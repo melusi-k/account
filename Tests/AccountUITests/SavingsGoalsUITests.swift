@@ -26,13 +26,6 @@ final class SavingsGoalsUITests: XCTestCase {
         ]
         app.launch()
 
-        // TEMPORARY DIAGNOSTIC (this branch only): the suite assumes the reset left nothing behind.
-        // If it did, this fails at the first savings test and prints what was actually in the store.
-        XCTAssertTrue(
-            app.staticTexts["No savings goals yet"].waitForExistence(timeout: 10),
-            "The store was not empty at launch, so -uiTestResetStore did not take effect. \(app.debugDescription)"
-        )
-
         let settings = app.tabBars.buttons["Settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 30), "Settings tab not reachable. \(app.debugDescription)")
         settings.tap()
@@ -46,6 +39,15 @@ final class SavingsGoalsUITests: XCTestCase {
         }
         XCTAssertTrue(savings.waitForExistence(timeout: 15), "Savings goals link not reachable. \(app.debugDescription)")
         savings.tap()
+
+        // TEMPORARY DIAGNOSTIC (this branch only): the suite assumes the reset left nothing behind.
+        // Checked here, on the savings screen itself, not at launch: at launch the app is on the
+        // Commitments tab and the savings list is not on screen at all, so an assertion there fails
+        // whatever the store holds.
+        XCTAssertTrue(
+            app.staticTexts["No savings goals yet"].waitForExistence(timeout: 10),
+            "The store was not empty when the savings screen opened, so -uiTestResetStore did not take effect. \(app.debugDescription)"
+        )
         return app
     }
 

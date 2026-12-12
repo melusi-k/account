@@ -139,7 +139,7 @@ struct BudgetView: View {
                 }
                 if let unallocated = summary.unallocated {
                     ForEach(unallocated.sorted(by: { $0.key < $1.key }), id: \.key) { code, value in
-                        LabeledContent("Unallocated (\(code))", value: money(value, code))
+                        LabeledContent("Unallocated income (\(code))", value: money(value, code))
                     }
                     if summary.isShortfall {
                         Text("That is more planned than is expected for this period.")
@@ -147,8 +147,20 @@ struct BudgetView: View {
                             .foregroundStyle(.secondary)
                     }
                 } else {
-                    LabeledContent("Unallocated", value: "Unavailable")
+                    LabeledContent("Unallocated income", value: "Unavailable")
                     if let reason = summary.unallocatedUnavailableReason {
+                        Text(reason)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if let available = summary.available {
+                    ForEach(available.sorted(by: { $0.key < $1.key }), id: \.key) { code, value in
+                        LabeledContent("Available to allocate (\(code))", value: money(value, code))
+                    }
+                } else {
+                    LabeledContent("Available to allocate", value: "Unavailable")
+                    if let reason = summary.availableUnavailableReason {
                         Text(reason)
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -158,7 +170,7 @@ struct BudgetView: View {
         } header: {
             Text("This period")
         } footer: {
-            Text("Unallocated is expected income minus committed obligations minus what you planned. Planning less than you expect is a fact, not a warning, and planning more is stated plainly rather than treated as an error.")
+            Text("Unallocated income is expected income minus committed obligations minus what you planned. Available to allocate is that figure plus the balances carried in from the period before. Planning less than you expect is a fact, not a warning, and planning more is stated plainly rather than treated as an error.")
         }
     }
 

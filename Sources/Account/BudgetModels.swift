@@ -233,3 +233,47 @@ enum BudgetRules {
         }
     }
 }
+
+// FIN-12 (issue #87): a carried balance is a recorded event, never a silent adjustment. The default
+// rule carries nothing; when a category does carry, the amount is signed, keeps its own currency,
+// and names both periods, so the money is traceable to where it came from. An event points at the
+// period that closed and the period that opened; it never rewrites the completed period it reads.
+
+/// One category's closing balance carried from one period into the next (FIN-12, rule 4.5,
+/// FIN-D04, domain model section 5.9). The default reset behaviour writes no records here.
+@Model
+final class RolloverEventRecord {
+    @Attribute(.unique) var id: UUID
+    var categoryID: UUID
+    var fromPeriodStartISO: String
+    var toPeriodStartISO: String
+    /// Signed: positive is money planned and not spent, negative is spending beyond the plan.
+    var amountCanonical: String
+    var currencyCode: String
+    var createdAt: Date
+
+    init(
+        id: UUID = UUID(),
+        categoryID: UUID,
+        fromPeriodStartISO: String,
+        toPeriodStartISO: String,
+        amountCanonical: String,
+        currencyCode: String,
+        createdAt: Date = .now
+    ) {
+        self.id = id
+        self.categoryID = categoryID
+        self.fromPeriodStartISO = fromPeriodStartISO
+        self.toPeriodStartISO = toPeriodStartISO
+        self.amountCanonical = amountCanonical
+        self.currencyCode = currencyCode
+        self.createdAt = createdAt
+    }
+
+    /// The carried amount, nil when the stored value cannot be read. An unreadable amount is never
+    /// silently treated as zero: a rollover the user cannot read is a rollover they should be told
+    /// about, not one that quietly disappears.
+    var amount: DecimalAmount? {
+        try? DecimalAmount(value: amountCanonical, currencyCode: currencyCode)
+    }
+}

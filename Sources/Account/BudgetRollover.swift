@@ -144,10 +144,14 @@ enum BudgetRolloverEngine {
                 continue
             }
 
+            // The closing balance is the plan-versus-record's own figure, not a second copy of its
+            // arithmetic: if that figure ever gains a clamp or a currency rule, this follows it
+            // instead of quietly disagreeing with the screen.
+            //
             // No plan is not a plan of zero: a category with recorded spending and no allocation has
             // no balance to carry, and inventing one would turn a saving or an unplanned expense
             // into a rollover the user never agreed to.
-            guard let planned = line.planned else {
+            guard let closing = line.remaining else {
                 skips.append(RolloverSkip(
                     categoryID: line.categoryID,
                     categoryName: line.name,
@@ -157,7 +161,6 @@ enum BudgetRolloverEngine {
                 continue
             }
 
-            let closing = planned - line.actual
             guard closing != 0 else {
                 skips.append(RolloverSkip(
                     categoryID: line.categoryID,

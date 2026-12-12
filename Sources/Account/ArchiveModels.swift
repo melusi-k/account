@@ -522,6 +522,9 @@ struct ArchivePayload: Codable, Hashable, Sendable {
     var savingsGoals: [ArchiveSavingsGoal]? = nil
     /// Added in format 8 (FIN-12). Absent in an older archive, which stays readable.
     var rolloverEvents: [ArchiveRolloverEvent]? = nil
+    /// Added in format 9 (FIN-12). Absent in an older archive, which stays readable and leaves every
+    /// category on the default reset.
+    var rolloverRules: [ArchiveRolloverRule]? = nil
     /// Added in format 7 (FIN-10's review records). Absent in an older archive, which stays readable.
     var reviewExplanations: [ArchiveReviewExplanation]? = nil
     var completedReviews: [ArchiveCompletedReview]? = nil
@@ -546,6 +549,7 @@ struct ArchivePayload: Codable, Hashable, Sendable {
             transactionAmendments: (transactionAmendments ?? []).count,
             savingsGoals: (savingsGoals ?? []).count,
             rolloverEvents: (rolloverEvents ?? []).count,
+            rolloverRules: (rolloverRules ?? []).count,
             reviewExplanations: (reviewExplanations ?? []).count,
             completedReviews: (completedReviews ?? []).count
         )
@@ -571,6 +575,7 @@ struct ArchiveCounts: Hashable, Sendable {
     var transactionAmendments: Int = 0
     var savingsGoals: Int = 0
     var rolloverEvents: Int = 0
+    var rolloverRules: Int = 0
     var reviewExplanations: Int = 0
     var completedReviews: Int = 0
 }
@@ -597,6 +602,23 @@ struct ArchiveRolloverEvent: Codable, Hashable, Sendable {
         amountCanonical = record.amountCanonical
         currencyCode = record.currencyCode
         createdAt = record.createdAt
+    }
+}
+
+/// A category's rollover choice, carried so a restore does not turn a category the user set to carry
+/// back into one that resets (FIN-12). The rule decides every later period boundary, so losing it
+/// changes the future, not just the record of the past.
+struct ArchiveRolloverRule: Codable, Hashable, Sendable {
+    var id: UUID
+    var categoryID: UUID
+    var ruleRawValue: String
+    var updatedAt: Date
+
+    init(_ record: RolloverRuleRecord) {
+        id = record.id
+        categoryID = record.categoryID
+        ruleRawValue = record.ruleRawValue
+        updatedAt = record.updatedAt
     }
 }
 

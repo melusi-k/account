@@ -277,3 +277,35 @@ final class RolloverEventRecord {
         try? DecimalAmount(value: amountCanonical, currencyCode: currencyCode)
     }
 }
+
+/// One category's rollover choice (FIN-12, issue #87): reset, the default, or carry the closing
+/// balance forward. A category with no record here is on the default, so reset writes nothing and an
+/// empty table means nothing carries. The rule lives in the store, not in a setting, so a backup
+/// carries it and a restore cannot quietly turn a carrying category back into a resetting one.
+@Model
+final class RolloverRuleRecord {
+    @Attribute(.unique) var id: UUID
+    /// One rule per category.
+    @Attribute(.unique) var categoryID: UUID
+    /// A `RolloverRule` raw value.
+    var ruleRawValue: String
+    var updatedAt: Date
+
+    init(
+        id: UUID = UUID(),
+        categoryID: UUID,
+        rule: RolloverRule,
+        updatedAt: Date = .now
+    ) {
+        self.id = id
+        self.categoryID = categoryID
+        self.ruleRawValue = rule.rawValue
+        self.updatedAt = updatedAt
+    }
+
+    /// The rule, nil when the stored value is not one this build knows. An unknown rule is never read
+    /// as reset: a category the user set to carry must not silently stop carrying.
+    var rule: RolloverRule? {
+        RolloverRule(rawValue: ruleRawValue)
+    }
+}

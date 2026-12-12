@@ -79,6 +79,10 @@ An optional intended saving target (FIN-11). Fields: `name`, `targetAmountCanoni
 
 FIN-12 (rule 4.5, FIN-D04), schema version 9. Fields: `categoryID`, `fromPeriodStartISO`, `toPeriodStartISO`, `amountCanonical` + `currencyCode` (signed: positive or negative balances both carry), `createdAt`. The default reset behaviour creates no records here. A carried balance is always a visible event with its source period; it never rewrites a completed budget.
 
+### 5.9a `RolloverRuleRecord`
+
+FIN-12 (rule 4.5, FIN-D04), schema version 10. Fields: `categoryID` (one rule per category), `ruleRawValue` (`reset` or `carry`), `updatedAt`. A category with no record is on the default, reset, so choosing reset writes nothing that matters and an empty table means nothing carries. The rule lives in the store and in the archive, not in a setting, so a restore cannot turn a carrying category back into a resetting one. A stored value this build does not know is reported as unknown, never read as reset.
+
 ### 5.10 `CompletedFinancialReviewSnapshotRecord` and entry records
 
 The immutable result of completing a period's financial review (rule 4.10; FIN-10). Fields on the snapshot: `periodStartISO`, `periodEndISO`, `version`, `parentSnapshotID` (optional, the amended-from version), `completedAt`, plus frozen JSON payloads: the budget and its allocations, the expected income events with their receipt sums, the transaction totals per category and kind, the committed-obligation totals, and every conversion snapshot applied. Invariants: versions form a chain through `parentSnapshotID`, exactly as completed monthly accounts do; a snapshot is never edited; re-completion after an amendment writes a new version; every figure in the payload is reproducible from the frozen inputs (section 8 contracts).

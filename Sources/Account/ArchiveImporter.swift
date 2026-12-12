@@ -13,6 +13,7 @@ enum ArchiveItemKind: String, Hashable, Sendable {
     case transactionAmendment
     case savingsGoal
     case rolloverEvent
+    case rolloverRule
     case reviewExplanation
     case completedReview
     case commitment
@@ -122,6 +123,11 @@ enum ArchiveImporter {
             // FIN-12's rollover events, which an older archive does not carry.
             if let rolloverEvents = payload.rolloverEvents {
                 try reconcile(rolloverEvents, in: context, id: \.id, localID: \RolloverEventRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
+            }
+            // FIN-12's rollover rules, which an older archive does not carry. They are matched by
+            // category, not by record id, because the store keeps one rule per category.
+            if let rolloverRules = payload.rolloverRules {
+                try reconcile(rolloverRules, in: context, id: \.categoryID, localID: \RolloverRuleRecord.categoryID) { $0.makeRecord() } update: { $0.apply(to: $1) }
             }
             // FIN-10's review records, which an older archive does not carry.
             if let reviewExplanations = payload.reviewExplanations {
@@ -376,6 +382,21 @@ enum ArchiveImporter {
             payload.rolloverEvents ?? [], kind: .rolloverEvent, context: context, choices: choices, dryRun: dryRun, tally: &tally,
             id: \.id, label: { $0.fromPeriodStartISO }, localID: \RolloverEventRecord.id,
             localDTO: { ArchiveRolloverEvent($0) }, secondaryKey: nil, localSecondary: nil,
+            similarKey: nil, localSimilar: nil,
+            parentSkipped: nil,
+            make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
+        )
+        // FIN-12's rollover rules, matched by category because the store keeps one rule per category.
+        // A conflict is shown to a person choosing between this device and the backup, so it is
+        // labelled with the category's name, built once here: this device's name for the category
+        // first, then the backup's, and a plain fallback for a category neither one carries.
+        var categoryNames: [UUID: String] = [:]
+        for item in payload.financialCategories ?? [] { categoryNames[item.id] = item.name }
+        for record in try context.fetch(FetchDescriptor<FinancialCategoryRecord>()) { categoryNames[record.id] = record.name }
+        try mergeKind(
+            payload.rolloverRules ?? [], kind: .rolloverRule, context: context, choices: choices, dryRun: dryRun, tally: &tally,
+            id: \.categoryID, label: { categoryNames[$0.categoryID] ?? "Unnamed category" }, localID: \RolloverRuleRecord.categoryID,
+            localDTO: { ArchiveRolloverRule($0) }, secondaryKey: nil, localSecondary: nil,
             similarKey: nil, localSimilar: nil,
             parentSkipped: nil,
             make: { $0.makeRecord() }, update: { $0.apply(to: $1) }

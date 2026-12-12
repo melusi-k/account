@@ -467,6 +467,21 @@ extension ArchiveRolloverEvent {
     }
 }
 
+extension ArchiveRolloverRule {
+    func apply(to record: RolloverRuleRecord) {
+        record.ruleRawValue = ruleRawValue
+        record.updatedAt = updatedAt
+    }
+
+    func makeRecord() -> RolloverRuleRecord {
+        let record = RolloverRuleRecord(id: id, categoryID: categoryID, rule: .reset, updatedAt: updatedAt)
+        // The raw value is assigned as stored: the archive is checked for unknown rules before it is
+        // applied, and nothing here turns one into the default.
+        record.ruleRawValue = ruleRawValue
+        return record
+    }
+}
+
 extension ArchiveReviewExplanation {
     func apply(to record: ReviewExplanationRecord) {
         record.periodLineageKey = periodLineageKey

@@ -7,6 +7,7 @@ struct AccountApp: App {
     @State private var opener: DataStoreOpener
 
     init() {
+        Self.resetStoreIfUITestAsked()
         _opener = State(initialValue: DataStoreOpener(open: Self.makeContainer))
         // Watch companion: answer refresh requests by republishing the shared snapshot.
         WatchSnapshotSender.shared.refreshHandler = {
@@ -21,10 +22,50 @@ struct AccountApp: App {
         WatchSnapshotSender.shared.activate()
     }
 
+    /// UI tests get a store of their own. The same shape as the AppLock reset flag: a launch
+    /// argument, read only here, that deletes the store before it is opened so every test starts
+    /// from nothing. Without it a suite is order-dependent and an assertion that a row appeared
+    /// passes on a leftover from the previous test, which is a test that proves nothing.
+    ///
+    /// Called once from `init`, before the opener exists, and not from `makeContainer`: the opener
+    /// calls its open closure again on the recovery screen's retry, and a second reset on that path
+    /// would delete the store underneath a run that is already going.
+    /// The store a UI-test launch should use, when one is named.
+    ///
+    /// A per-test store is what makes the tests independent: with one shared store, a test can only
+    /// be as clean as the last process's exit, and a store deleted at launch races a previous
+    /// process that is still finishing its writes. A named store removes the shared thing rather
+    /// than waiting for the race to go the right way.
+    private static var uiTestStoreURL: URL? {
+        guard let name = UserDefaults.standard.string(forKey: "uiTestStoreName"),
+              !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return nil }
+        let safe = name.replacingOccurrences(of: "/", with: "-")
+        return URL.applicationSupportDirectory.appending(path: "\(safe).store")
+    }
+
+    private static func resetStoreIfUITestAsked() {
+        let asked = UserDefaults.standard.bool(forKey: "uiTestResetStore")
+        guard asked else { return }
+        let storeURL = uiTestStoreURL ?? StoreDiagnostics.defaultStoreURL
+        let manager = FileManager.default
+        for suffix in ["", "-shm", "-wal"] {
+            try? manager.removeItem(at: URL(fileURLWithPath: storeURL.path() + suffix))
+        }
+    }
+
     private static func makeContainer() -> Result<ModelContainer, Error> {
         do {
+            let schema = Schema(versionedSchema: AccountCurrentSchema.self)
+            if let url = uiTestStoreURL {
+                return .success(try ModelContainer(
+                    for: schema,
+                    migrationPlan: AccountMigrationPlan.self,
+                    configurations: ModelConfiguration(url: url)
+                ))
+            }
             return .success(try ModelContainer(
-                for: Schema(versionedSchema: AccountCurrentSchema.self),
+                for: schema,
                 migrationPlan: AccountMigrationPlan.self
             ))
         } catch {

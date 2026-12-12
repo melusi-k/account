@@ -165,6 +165,9 @@ struct SettingsView: View {
                 NavigationLink("Transactions") {
                     TransactionsView()
                 }
+                NavigationLink("Savings goals") {
+                    SavingsGoalsView()
+                }
             } header: {
                 Text("Money")
             } footer: {

@@ -90,8 +90,12 @@ jobs:
             -resultBundlePath "$RUNNER_TEMP/AccountWarmUp.xcresult" \
             CODE_SIGNING_ALLOWED=NO || true
 
-      - name: Build and run unit and UI tests
+      - name: Run the Account scheme test action (AccountTests and AccountUITests)
         run: |
+          # No -only-testing on purpose: this runs every test in the Account scheme, and
+          # project.yml defines that scheme's test action as AccountTests and AccountUITests.
+          # The UI suite runs here and nowhere else; thread-sanitizer and compile-check are
+          # unit-only. Removing the UI bundle from this step would mean it never runs in CI.
           xcodebuild test-without-building \
             -project account.xcodeproj \
             -scheme Account \

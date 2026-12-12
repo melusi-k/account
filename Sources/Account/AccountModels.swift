@@ -1601,7 +1601,7 @@ enum AccountSchemaV9: VersionedSchema {
             TransactionAmendmentRecord.self,
             FinancialAccountRecord.self,
             ReviewExplanationRecord.self,
-            CompletedReviewRecord.self
+            CompletedReviewRecord.self,
             SavingsGoalRecord.self,
             RolloverEventRecord.self
         ]

@@ -230,7 +230,7 @@ enum RolloverManagement {
                 name: line?.name ?? categoryNames[event.categoryID] ?? "Deleted category",
                 currencyCode: event.currencyCode,
                 carried: amount,
-                sourceClosing: line?.remaining,
+                sourceClosing: line?.closing,
                 fromPeriodStartISO: event.fromPeriodStartISO
             )
         }
@@ -251,81 +251,4 @@ enum RolloverManagement {
         ).canonicalValue
     }
 
-    // MARK: Figures
-
-    /// One category's line for a period: what came in, what was planned, what was spent and what is
-    /// left.
-    struct Figures: Equatable, Identifiable {
-        var categoryID: UUID
-        var name: String
-        var currencyCode: String
-        /// The balance carried in, nil when nothing was carried.
-        var opening: Decimal?
-        /// The period's own allocation, nil when nothing is planned for the category.
-        var planned: Decimal?
-        var actual: Decimal
-        /// Opening plus allocation less actual, nil when there is neither an opening balance nor a
-        /// plan, because a figure with nothing behind it is not a number (rule 4.4).
-        var closing: Decimal?
-        /// The event the opening balance comes from, for the source period it names.
-        var fromPeriodStartISO: String?
-
-        var id: String { "\(categoryID.uuidString)-\(currencyCode)" }
-    }
-
-    static func closing(opening: Decimal?, planned: Decimal?, actual: Decimal) -> Decimal? {
-        guard opening != nil || planned != nil else { return nil }
-        return (opening ?? 0) + (planned ?? 0) - actual
-    }
-
-    /// Opening balance, new allocation, actual spending and closing balance for every category the
-    /// period has a plan, a record or a carried balance for. Rows are in category-name order.
-    static func figures(
-        for report: BudgetVersusActual,
-        events: [RolloverEventRecord],
-        categoryNames: [UUID: String]
-    ) -> [Figures] {
-        var rows: [String: Figures] = [:]
-        for line in report.categories {
-            let row = Figures(
-                categoryID: line.categoryID,
-                name: line.name,
-                currencyCode: line.currencyCode,
-                opening: nil,
-                planned: line.planned,
-                actual: line.actual,
-                closing: nil,
-                fromPeriodStartISO: nil
-            )
-            rows[row.id] = row
-        }
-        for event in events {
-            guard let amount = event.amount?.decimalValue else { continue }
-            let key = "\(event.categoryID.uuidString)-\(event.currencyCode)"
-            var row = rows[key] ?? Figures(
-                categoryID: event.categoryID,
-                name: categoryNames[event.categoryID] ?? "Unnamed category",
-                currencyCode: event.currencyCode,
-                opening: nil,
-                planned: nil,
-                actual: 0,
-                closing: nil,
-                fromPeriodStartISO: nil
-            )
-            row.opening = (row.opening ?? 0) + amount
-            row.fromPeriodStartISO = event.fromPeriodStartISO
-            rows[key] = row
-        }
-        return rows.values
-            .map { row -> Figures in
-                var row = row
-                row.closing = closing(opening: row.opening, planned: row.planned, actual: row.actual)
-                return row
-            }
-            .sorted {
-                if $0.name != $1.name { return $0.name < $1.name }
-                if $0.currencyCode != $1.currencyCode { return $0.currencyCode < $1.currencyCode }
-                return $0.categoryID.uuidString < $1.categoryID.uuidString
-            }
-    }
 }

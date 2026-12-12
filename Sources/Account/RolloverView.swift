@@ -8,8 +8,11 @@ import SwiftUI
 /// it is reachable whether or not anything has carried yet, so a person can turn carrying on before
 /// the first period closes.
 ///
-/// A balance only crosses when the person confirms it at the start of the period it carries into.
-/// Completing a period writes nothing, and a completed period is shown as history.
+/// A balance crosses only when the person confirms it, and confirming is a step of its own that lists
+/// what will carry before anything is written. While the period it landed in is open, a carried
+/// balance can be removed and the period recomputed; once that period is completed it is history and
+/// stays. If the period it came from moves afterwards, the screen says so and offers to carry the new
+/// figure rather than showing a number that no longer matches where it came from.
 struct RolloverView: View {
     @Environment(\.modelContext) private var modelContext
     @AppStorage("accountingDay") private var accountingDay = 1
@@ -22,6 +25,7 @@ struct RolloverView: View {
 
     @State private var errorMessage: String?
     @State private var confirmedCount: Int?
+    @State private var showingConfirm = false
 
     var body: some View {
         List {
@@ -45,6 +49,18 @@ struct RolloverView: View {
         } message: {
             Text(errorMessage ?? "")
         }
+        .confirmationDialog(
+            "Carry these balances into this period?",
+            isPresented: $showingConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("Carry \(pendingCarries.count) balance\(pendingCarries.count == 1 ? "" : "s")") {
+                confirmPending()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(carrySummary)
+        }
     }
 
     // MARK: Sections
@@ -65,20 +81,44 @@ struct RolloverView: View {
 
     private var carriedInSection: some View {
         Section {
-            if carriedInEvents.isEmpty {
+            if carriedInChecks.isEmpty {
                 LabeledContent("Carried in", value: "Nothing yet")
             } else {
-                ForEach(carriedInEvents, id: \.id) { event in
-                    LabeledContent(
-                        categoryLabel(event.categoryID),
-                        value: event.amount.map { money($0.decimalValue, event.currencyCode) } ?? "Unreadable amount"
-                    )
+                ForEach(carriedInChecks) { check in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(check.name)
+                            Spacer()
+                            Text(money(check.carried, check.currencyCode))
+                        }
+                        if !check.matchesSource {
+                            Text(mismatchText(check))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        if targetPeriodIsOpen {
+                            HStack(spacing: 18) {
+                                if !check.matchesSource {
+                                    Button("Carry the new figure") {
+                                        reCarry(check)
+                                    }
+                                    .accessibilityIdentifier("rollover-recarry-\(check.name)")
+                                }
+                                Button("Remove") {
+                                    remove(check)
+                                }
+                                .accessibilityIdentifier("rollover-remove-\(check.name)")
+                            }
+                            .font(.caption)
+                            .buttonStyle(.borderless)
+                        }
+                    }
                 }
             }
         } header: {
             Text("Carried into this period")
         } footer: {
-            Text("A carried balance is a record of what happened. It is not edited here and it is not rewritten when the period closes.")
+            Text("A carried balance can be removed while this period is open, and the period's figures are recomputed without it. Once this period is completed it is history and stays.")
         }
     }
 
@@ -98,8 +138,8 @@ struct RolloverView: View {
                     ForEach(pendingCarries) { carry in
                         LabeledContent(carry.categoryName, value: money(carry.amount, carry.currencyCode))
                     }
-                    Button("Confirm carried balances") {
-                        confirm(plan)
+                    Button("Review and confirm") {
+                        showingConfirm = true
                     }
                     .accessibilityIdentifier("rollover-confirm")
                     if let confirmedCount {
@@ -110,7 +150,7 @@ struct RolloverView: View {
                 } header: {
                     Text("Ready to carry")
                 } footer: {
-                    Text("Confirming writes one record per balance for this period. Confirming again writes nothing more, and a balance is never carried twice.")
+                    Text("Confirming is a separate step that lists these balances before anything is written. Confirming again writes nothing more, and a balance is never carried twice.")
                 }
             } else {
                 Section {
@@ -205,14 +245,21 @@ struct RolloverView: View {
         return try? AccountingCalendarEngine.previousPeriod(before: currentPeriod, accountingDay: accountingDay)
     }
 
+    private var previousReport: BudgetVersusActual? {
+        guard let previousPeriod, let today = IncomeDates.civil(from: .now) else { return nil }
+        return try? BudgetVersusActualEngine.report(period: previousPeriod, today: today, in: modelContext)
+    }
+
     private var previousIsCompleted: Bool {
-        guard let previousPeriod else { return false }
-        let report = try? BudgetVersusActualEngine.report(
-            period: previousPeriod,
-            today: IncomeDates.civil(from: .now) ?? previousPeriod.endDate,
-            in: modelContext
-        )
-        return report?.isBudgetCompleted ?? false
+        previousReport?.isBudgetCompleted ?? false
+    }
+
+    /// Whether the period on screen can still change. A period this screen cannot read is treated as
+    /// closed, so a balance is never removed from one that might already be history.
+    private var targetPeriodIsOpen: Bool {
+        guard let period = currentPeriod else { return false }
+        let closed = (try? RolloverManagement.isClosed(period, in: modelContext)) ?? true
+        return !closed
     }
 
     private var plan: RolloverPlan? {
@@ -230,10 +277,29 @@ struct RolloverView: View {
         return (try? RolloverManagement.pendingCarries(of: plan, in: modelContext)) ?? []
     }
 
+    private var carrySummary: String {
+        pendingCarries
+            .map { "\($0.categoryName) \(money($0.amount, $0.currencyCode))" }
+            .joined(separator: "\n")
+    }
+
     private var carriedInEvents: [RolloverEventRecord] {
         guard let currentPeriod else { return [] }
         let start = currentPeriod.startDate.iso8601
         return events.filter { $0.toPeriodStartISO == start }
+    }
+
+    private var carriedInChecks: [RolloverManagement.CarriedIn] {
+        guard let previousReport else { return [] }
+        var names: [UUID: String] = [:]
+        for category in categories {
+            names[category.id] = category.name
+        }
+        return RolloverManagement.carriedIn(
+            events: carriedInEvents,
+            sourceReport: previousReport,
+            categoryNames: names
+        )
     }
 
     private var figures: [RolloverManagement.Figures] {
@@ -266,8 +332,9 @@ struct RolloverView: View {
         )
     }
 
-    private func categoryLabel(_ categoryID: UUID) -> String {
-        categories.first { $0.id == categoryID }?.name ?? "Deleted category"
+    private func mismatchText(_ check: RolloverManagement.CarriedIn) -> String {
+        let now = check.sourceClosing.map { money($0, check.currencyCode) } ?? "no balance"
+        return "The period this came from now closes at \(now), so this carried figure no longer matches it."
     }
 
     private func reasonText(_ reason: RolloverSkip.Reason) -> String {
@@ -279,9 +346,31 @@ struct RolloverView: View {
         }
     }
 
-    private func confirm(_ plan: RolloverPlan) {
+    private func confirmPending() {
+        guard let plan else { return }
         perform {
             confirmedCount = try RolloverManagement.confirm(plan, in: modelContext)
+        }
+    }
+
+    private func remove(_ check: RolloverManagement.CarriedIn) {
+        perform {
+            guard let period = currentPeriod else { return }
+            try RolloverManagement.remove(eventID: check.eventID, from: period, in: modelContext)
+            confirmedCount = nil
+        }
+    }
+
+    /// Removes the carried figure and confirms it again from the source period as it stands now. The
+    /// stored event is never rewritten in place: what was carried is removed, and what carries next is
+    /// written from the current figure.
+    private func reCarry(_ check: RolloverManagement.CarriedIn) {
+        perform {
+            guard let period = currentPeriod else { return }
+            try RolloverManagement.remove(eventID: check.eventID, from: period, in: modelContext)
+            if let plan {
+                confirmedCount = try RolloverManagement.confirm(plan, in: modelContext)
+            }
         }
     }
 
@@ -296,8 +385,20 @@ struct RolloverView: View {
         do {
             try work()
         } catch {
-            errorMessage = BudgetCopy.message(for: error)
+            errorMessage = message(for: error)
         }
+    }
+
+    private func message(for error: Error) -> String {
+        if let rollover = error as? RolloverManagementError {
+            switch rollover {
+            case .eventNotFound:
+                return "That carried balance is no longer there, so the list has been reloaded."
+            case .targetPeriodIsCompleted:
+                return "This period is completed, so its carried balances are history and cannot be removed."
+            }
+        }
+        return BudgetCopy.message(for: error)
     }
 
     private func money(_ value: Decimal, _ currencyCode: String) -> String {

@@ -29,7 +29,7 @@ enum ArchiveCodec {
     /// financial accounts and the transfer direction on each end of a pair. Older files stay
     /// readable; a file written by this version is rejected cleanly by an older app through the
     /// version check, not the checksum.
-    static let currentFormatVersion = 7
+    static let currentFormatVersion = 8
 
     private struct File: Codable {
         var format: String
@@ -368,6 +368,8 @@ enum ArchiveExporter {
                 .map(ArchiveTransactionAmendment.init).sorted { $0.id.uuidString < $1.id.uuidString },
             savingsGoals: try context.fetch(FetchDescriptor<SavingsGoalRecord>())
                 .map(ArchiveSavingsGoal.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            rolloverEvents: try context.fetch(FetchDescriptor<RolloverEventRecord>())
+                .map(ArchiveRolloverEvent.init).sorted { $0.id.uuidString < $1.id.uuidString },
             reviewExplanations: try context.fetch(FetchDescriptor<ReviewExplanationRecord>())
                 .map(ArchiveReviewExplanation.init).sorted { $0.id.uuidString < $1.id.uuidString },
             completedReviews: try context.fetch(FetchDescriptor<CompletedReviewRecord>())

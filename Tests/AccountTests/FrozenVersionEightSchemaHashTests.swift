@@ -5,9 +5,12 @@ import Testing
 
 /// The entity hashes the frozen version 8 definitions produce, and a check that they stay put.
 ///
-/// Version 8 shipped with the FIN-11 savings screen, so unlike version 7 these values describe a
-/// schema a published build actually wrote. If one of them changes, a later edit reached a frozen
-/// copy: that is the moment to stop and look, not to update the number.
+/// No published build has written a version 8 store: the newest tag, v0.2.709, is on version 7, and
+/// version 8 first appeared on main with FIN-11's savings screen. So unlike version 6, whose numbers
+/// describe a store a released build wrote, these values are this branch's own, captured before any
+/// build ships version 8. They prove nothing about a store in the wild; they do lock the copies
+/// against a later edit, which is the failure this file exists to catch. If one of them changes, a
+/// later edit reached a frozen copy: that is the moment to stop and look, not to update the number.
 @MainActor
 struct FrozenVersionEightSchemaHashTests {
     /// Recorded from the first run of this test and never edited again.

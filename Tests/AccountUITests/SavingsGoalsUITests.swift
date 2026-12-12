@@ -18,18 +18,11 @@ final class SavingsGoalsUITests: XCTestCase {
     @MainActor
     private func launchSavingsScreen() -> XCUIApplication {
         let app = XCUIApplication()
-        // Terminate and wait before relaunching. `launch()` does terminate a running app, but it
-        // does not wait for the old process to be gone, and the store reset deletes the store at
-        // launch: the previous test's process can still checkpoint its store after that deletion
-        // and leave one behind, which is how the second test in a run came to start on the first
-        // test's goal. Waiting for the old process to exit closes that window.
-        app.terminate()
-        let terminated = Date().addingTimeInterval(10)
-        while app.state != .notRunning && Date() < terminated {
-            usleep(100_000)
-        }
         app.launchArguments = [
             "-hasCompletedFirstLaunchSetup", "YES",
+            // A store of this test's own, so no test can see another's writes and nothing depends on
+            // how quickly the previous process exited.
+            "-uiTestStoreName", "savings-goals-\(UUID().uuidString)",
             "-uiTestResetStore", "YES",
             "-accountingDay", "1",
             "-primaryCurrencyCode", "ZAR"
@@ -50,12 +43,11 @@ final class SavingsGoalsUITests: XCTestCase {
         XCTAssertTrue(savings.waitForExistence(timeout: 15), "Savings goals link not reachable. \(app.debugDescription)")
         savings.tap()
 
-        // The reset is what makes each test's assertions mean anything, so it is checked rather
-        // than assumed: if the store is not empty here, this fails on the test that would otherwise
-        // have passed on someone else's leftover.
+        // The store is this test's own, and it is checked rather than assumed: if it is not empty
+        // here, the assertions below would be passing on something this test did not create.
         XCTAssertTrue(
             app.staticTexts["No savings goals yet"].waitForExistence(timeout: 10),
-            "The store was not empty when the savings screen opened, so -uiTestResetStore did not take effect. \(app.debugDescription)"
+            "The savings store was not empty when the screen opened. \(app.debugDescription)"
         )
         return app
     }

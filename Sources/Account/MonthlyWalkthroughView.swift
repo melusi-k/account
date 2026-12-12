@@ -43,15 +43,19 @@ struct MonthlyWalkthroughView: View {
     }
 
     /// What the Live Activity may show (Decisions 61-62): period label, status, counts only.
+    ///
+    /// Read from the store through the same call the Settings card's figures come from, rather than
+    /// counted from this view's loaded entries. Two builders of the same copy is how the Lock Screen
+    /// and the Settings card came to disagree, and how an amendment could flip the status back.
     private func liveActivityContent(
-        status: LiveActivityContent.LiveActivityAccountStatus = .inProgress
-    ) -> LiveActivityContent {
-        LiveActivityContent(
-            periodLabel: periodLabel,
-            status: status,
-            answered: entries.count(where: { $0.answer != nil }),
-            total: entries.count
-        )
+        status: LiveActivityContent.LiveActivityAccountStatus? = nil
+    ) -> LiveActivityContent? {
+        guard var content = try? MonthlyAccountStore.liveActivityContent(
+            workingAccountID: accountID,
+            in: modelContext
+        ) else { return nil }
+        if let status { content.status = status }
+        return content
     }
 
     private var amendmentStateLabel: String? {
@@ -437,10 +441,9 @@ struct MonthlyWalkthroughView: View {
                 conversion: conversion
             )
             completedSnapshotID = snapshot.id
-            LiveActivityEnvironment.coordinator.sessionCompleted(
-                sessionID: accountID,
-                content: liveActivityContent(status: .completed)
-            )
+            if let content = liveActivityContent(status: .completed) {
+                LiveActivityEnvironment.coordinator.sessionCompleted(sessionID: accountID, content: content)
+            }
             SharedSnapshotPublisher.publish(in: modelContext, accountingDay: accountingDay)
         } catch AccountHistoryStoreError.unansweredEntriesRemaining(let count) {
             completionError = "\(count) commitment(s) still need an answer before completion."
@@ -469,10 +472,9 @@ struct MonthlyWalkthroughView: View {
             loadError = nil
             // Opening the walkthrough is the user beginning (or resuming) accounting for this
             // session (Decision 65/69). Reopening refreshes rather than restarts.
-            LiveActivityEnvironment.coordinator.sessionBegan(
-                sessionID: accountID,
-                content: liveActivityContent()
-            )
+            if let content = liveActivityContent() {
+                LiveActivityEnvironment.coordinator.sessionBegan(sessionID: accountID, content: content)
+            }
             SharedSnapshotPublisher.publish(in: modelContext, accountingDay: accountingDay)
         } catch {
             loadError = "The account could not be opened. \(error.localizedDescription)"
@@ -516,10 +518,8 @@ struct MonthlyWalkthroughView: View {
                MonthlyAccountEngine.requiresOnceOffDecision(entries[currentIndex]) {
                 carryForwardEntry = entries[currentIndex]
             }
-            LiveActivityEnvironment.coordinator.progressChanged(
-                sessionID: accountID,
-                content: liveActivityContent()
-            )
+            // The progress update is pushed by LiveActivityProgressSync, which watches the store;
+            // this screen no longer writes the activity's copy itself, so there is one writer.
             SharedSnapshotPublisher.publish(in: modelContext, accountingDay: accountingDay)
         } catch {
             saveError = "The answer could not be saved. Nothing was stored; try again. \(error.localizedDescription)"

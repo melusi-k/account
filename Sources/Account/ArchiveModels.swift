@@ -520,6 +520,8 @@ struct ArchivePayload: Codable, Hashable, Sendable {
     var transactionAmendments: [ArchiveTransactionAmendment]? = nil
     /// Added in format 7 (FIN-11). Absent in an older archive, which stays readable.
     var savingsGoals: [ArchiveSavingsGoal]? = nil
+    /// Added in format 8 (FIN-12). Absent in an older archive, which stays readable.
+    var rolloverEvents: [ArchiveRolloverEvent]? = nil
     /// Added in format 7 (FIN-10's review records). Absent in an older archive, which stays readable.
     var reviewExplanations: [ArchiveReviewExplanation]? = nil
     var completedReviews: [ArchiveCompletedReview]? = nil
@@ -543,6 +545,7 @@ struct ArchivePayload: Codable, Hashable, Sendable {
             financialAccounts: (financialAccounts ?? []).count,
             transactionAmendments: (transactionAmendments ?? []).count,
             savingsGoals: (savingsGoals ?? []).count,
+            rolloverEvents: (rolloverEvents ?? []).count,
             reviewExplanations: (reviewExplanations ?? []).count,
             completedReviews: (completedReviews ?? []).count
         )
@@ -567,12 +570,35 @@ struct ArchiveCounts: Hashable, Sendable {
     var financialAccounts: Int = 0
     var transactionAmendments: Int = 0
     var savingsGoals: Int = 0
+    var rolloverEvents: Int = 0
     var reviewExplanations: Int = 0
     var completedReviews: Int = 0
 }
 
 
 // MARK: - FIN-11 savings goals and FIN-10's review records
+
+/// A carried balance, carried so a restore does not leave a rollover the user can see out of a
+/// backup they took (FIN-12).
+struct ArchiveRolloverEvent: Codable, Hashable, Sendable {
+    var id: UUID
+    var categoryID: UUID
+    var fromPeriodStartISO: String
+    var toPeriodStartISO: String
+    var amountCanonical: String
+    var currencyCode: String
+    var createdAt: Date
+
+    init(_ record: RolloverEventRecord) {
+        id = record.id
+        categoryID = record.categoryID
+        fromPeriodStartISO = record.fromPeriodStartISO
+        toPeriodStartISO = record.toPeriodStartISO
+        amountCanonical = record.amountCanonical
+        currencyCode = record.currencyCode
+        createdAt = record.createdAt
+    }
+}
 
 /// A savings goal, carried so a restore does not leave contributions pointing at a goal that is not
 /// there (FIN-11).

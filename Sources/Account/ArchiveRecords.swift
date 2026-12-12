@@ -443,6 +443,30 @@ extension ArchiveSavingsGoal {
     }
 }
 
+extension ArchiveRolloverEvent {
+    func apply(to record: RolloverEventRecord) {
+        record.categoryID = categoryID
+        record.fromPeriodStartISO = fromPeriodStartISO
+        record.toPeriodStartISO = toPeriodStartISO
+        record.amountCanonical = amountCanonical
+        record.currencyCode = currencyCode
+        record.createdAt = createdAt
+    }
+
+    func makeRecord() -> RolloverEventRecord {
+        let record = RolloverEventRecord(
+            id: id,
+            categoryID: categoryID,
+            fromPeriodStartISO: fromPeriodStartISO,
+            toPeriodStartISO: toPeriodStartISO,
+            amountCanonical: amountCanonical,
+            currencyCode: currencyCode,
+            createdAt: createdAt
+        )
+        return record
+    }
+}
+
 extension ArchiveReviewExplanation {
     func apply(to record: ReviewExplanationRecord) {
         record.periodLineageKey = periodLineageKey

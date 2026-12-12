@@ -77,7 +77,7 @@ An optional intended saving target (FIN-11). Fields: `name`, `targetAmountCanoni
 
 ### 5.9 `RolloverEventRecord`
 
-Reserved for FIN-12 (rule 4.5, FIN-D04). Fields: `categoryID`, `fromPeriodStartISO`, `toPeriodStartISO`, `amountCanonical` + `currencyCode` (signed: positive or negative balances both carry). The default reset behaviour creates no records here. When FIN-12 ships, a carried balance is always a visible event with its source period; it never rewrites a completed budget.
+FIN-12 (rule 4.5, FIN-D04), schema version 9. Fields: `categoryID`, `fromPeriodStartISO`, `toPeriodStartISO`, `amountCanonical` + `currencyCode` (signed: positive or negative balances both carry), `createdAt`. The default reset behaviour creates no records here. A carried balance is always a visible event with its source period; it never rewrites a completed budget.
 
 ### 5.10 `CompletedFinancialReviewSnapshotRecord` and entry records
 

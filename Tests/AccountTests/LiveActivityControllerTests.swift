@@ -5,6 +5,7 @@ import Testing
 
 /// Policy tests for the Live Activity engine (BL-12): lifecycle, dismissal, preference and
 /// completion rules, all through a fake driver so no ActivityKit is involved.
+@MainActor
 struct LiveActivityControllerTests {
     private let sessionA = UUID(uuidString: "00000000-0000-0000-0000-0000000000A1")!
     private let sessionB = UUID(uuidString: "00000000-0000-0000-0000-0000000000B1")!

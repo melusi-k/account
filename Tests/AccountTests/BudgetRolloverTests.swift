@@ -328,7 +328,8 @@ struct BudgetRolloverTests {
     /// reads it and changes nothing: the budget stays completed, its allocations keep their amounts
     /// and timestamps, and the plan can be produced again with the same result.
     @Test func planningLeavesTheCompletedBudgetUntouched() throws {
-        let context = try makeContainer()
+        let container = try makeContainer()
+        let context = container.mainContext
         let january = try period(containing: "2026-01-15")
         try FinancialCategoryManagement.seedDefaultsIfNeeded(in: context)
         let housing = try #require(try FinancialCategoryManagement.category(matchingImportedLabel: "Housing", in: context))

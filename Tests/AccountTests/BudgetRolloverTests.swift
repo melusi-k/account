@@ -372,6 +372,17 @@ struct BudgetRolloverTests {
 
         #expect(plan.carries.first?.amount == 2500)
 
+        // The same period planned again gives the same answer: nothing about the first plan changed
+        // the records it read.
+        let again = try BudgetRolloverEngine.plan(
+            from: closed,
+            sourcePeriod: january,
+            to: february,
+            accountingDay: 1,
+            defaultRule: .carry
+        )
+        #expect(again == plan)
+
         let amountsAfter = try BudgetManagement.allocations(forBudgetID: budget.id, in: context)
             .map { "\($0.id)|\($0.amountCanonical)|\($0.updatedAt.timeIntervalSince1970)" }
         #expect(amountsAfter == amountsBefore)

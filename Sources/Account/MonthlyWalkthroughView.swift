@@ -21,7 +21,6 @@ struct MonthlyWalkthroughView: View {
     @State private var entries: [WalkthroughEntry] = []
     @State private var currentIndex = 0
     @State private var noteDraft = WalkthroughNoteDraft()
-    @FocusState private var noteFieldFocused: Bool
     @State private var saveError: String?
     @State private var loadError: String?
     @State private var carryForwardEntry: WalkthroughEntry?
@@ -290,7 +289,6 @@ struct MonthlyWalkthroughView: View {
                         // screen. Answering reloads the entries, and a field rebuilt under the
                         // keyboard loses focus and silently drops whatever is typed next.
                         .id(entry.id)
-                        .focused($noteFieldFocused)
                         .textFieldStyle(.roundedBorder)
                         // The placeholder is the field's label, so a UI test that looks it up by that
                         // text loses the field the moment it holds a value. The identifier is the

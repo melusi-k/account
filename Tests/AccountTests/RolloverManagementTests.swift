@@ -287,8 +287,8 @@ struct RolloverManagementTests {
         let february = try period(containing: "2026-02-15")
         let housing = try category(context, "Housing")
         try RolloverManagement.setRule(.carry, for: housing.id, in: context)
-        let plan = try plan(context, into: february)
-        #expect(try RolloverManagement.confirm(plan, in: context) == 1)
+        let confirmedPlan = try plan(context, into: february)
+        #expect(try RolloverManagement.confirm(confirmedPlan, in: context) == 1)
         let event = try #require(try RolloverManagement.events(intoPeriodStarting: february.startDate.iso8601, in: context).first)
 
         let januaryReport = try BudgetVersusActualEngine.report(period: january, today: try date("2026-02-10"), in: context)

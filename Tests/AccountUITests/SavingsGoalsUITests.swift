@@ -6,10 +6,10 @@ import XCTest
 /// tests tap the controls the identifiers name and read the result back off the row itself, which is
 /// the only evidence that the wiring exists.
 ///
-/// Every test launches with `-uiTestResetStore`, so each one starts from an empty store. Without it
-/// the suite is order-dependent and an assertion that a goal appeared would pass on a leftover from
-/// the previous test, which is a test that proves nothing. Each test also names its own goal, so a
-/// stale row from any other source cannot satisfy an assertion either.
+/// Every launch passes `-uiTestStoreName` with a name that has never existed, so each test opens a
+/// store of its own and no test can see another's writes. That is what makes the suite independent:
+/// a shared store, however it is cleared, can only be as clean as the previous process's exit. Each
+/// test also names its own goal, so a stale row from any other source cannot satisfy an assertion.
 final class SavingsGoalsUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -23,7 +23,6 @@ final class SavingsGoalsUITests: XCTestCase {
             // A store of this test's own, so no test can see another's writes and nothing depends on
             // how quickly the previous process exited.
             "-uiTestStoreName", "savings-goals-\(UUID().uuidString)",
-            "-uiTestResetStore", "YES",
             "-accountingDay", "1",
             "-primaryCurrencyCode", "ZAR"
         ]
@@ -43,11 +42,13 @@ final class SavingsGoalsUITests: XCTestCase {
         XCTAssertTrue(savings.waitForExistence(timeout: 15), "Savings goals link not reachable. \(app.debugDescription)")
         savings.tap()
 
-        // The store is this test's own, and it is checked rather than assumed: if it is not empty
-        // here, the assertions below would be passing on something this test did not create.
+        // The store is this test's own only while the app honours `-uiTestStoreName`. If it stops,
+        // every test silently shares the default store and the assertions below start passing on
+        // whatever ran before. This is the check that catches that: an empty list here means the
+        // named store was used.
         XCTAssertTrue(
             app.staticTexts["No savings goals yet"].waitForExistence(timeout: 10),
-            "The savings store was not empty when the screen opened. \(app.debugDescription)"
+            "The savings store was not empty, so -uiTestStoreName was not honoured and this test is sharing the default store. \(app.debugDescription)"
         )
         return app
     }

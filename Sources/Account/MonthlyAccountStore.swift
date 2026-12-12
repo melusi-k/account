@@ -132,7 +132,11 @@ enum MonthlyAccountStore {
         let overview = try overview(for: period, in: context)
         return LiveActivityContent(
             periodLabel: overview.label,
-            status: overview.latestCompletedSnapshotID == nil ? .inProgress : .completed,
+            // The status comes from the account that is open, not from whether the lineage has a
+            // completed snapshot: an amendment is exactly the case where both are true at once, and
+            // deriving it from `latestCompletedSnapshotID` pushed "Completed" to the Lock Screen
+            // while the user was still answering the amendment.
+            status: overview.availability == .completed ? .completed : .inProgress,
             answered: overview.answeredCount,
             total: overview.entryCount
         )

@@ -462,8 +462,20 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
             if answered == 0 {
                 let note = app.textFields["Optional one-line note"]
                 XCTAssertTrue(note.waitForExistence(timeout: 5), "No note field after answering.\n\(app.debugDescription)")
+                // The note field is disabled until the answer has been recorded, and answering
+                // reloads the entries. Typing before that lands goes nowhere: the characters are
+                // dropped and the note is silently empty, which then shows up much later as "the
+                // saved note is missing from the review". Wait for the field to accept input, and
+                // read it back, so a lost keystroke fails here where it happened.
+                expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: note)
+                waitForExpectations(timeout: 5)
                 note.tap()
                 note.typeText("Paid from the joint account")
+                XCTAssertEqual(
+                    note.value as? String,
+                    "Paid from the joint account",
+                    "The note text never reached the field, so anything after this would be testing an empty note.\n\(app.debugDescription)"
+                )
                 // Dismiss the keyboard so the advance button stays hittable; the
                 // note itself is saved by the advance button's action either way.
                 if app.keyboards.buttons["return"].waitForExistence(timeout: 2) {

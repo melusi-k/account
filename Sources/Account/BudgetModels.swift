@@ -154,10 +154,17 @@ struct BudgetSummary: Equatable {
     /// income and are not folded into `unallocated`: a carried surplus is money the period may spend
     /// on a category, not money it expects to receive.
     var carriedIn: [String: Decimal]
-    /// Expected income minus committed obligations minus allocations, per currency. Nil when it
-    /// cannot be computed, and then the reason is stated: it is never shown as zero (rule 4.4).
+    /// Income left after commitments and allocations, per currency. Nil when it cannot be computed,
+    /// and then the reason is stated: it is never shown as zero (rule 4.4). This figure is income
+    /// only; what a person can actually still allocate is `available`.
     var unallocated: [String: Decimal]?
     var unallocatedUnavailableReason: String?
+    /// What this period can still put into an allocation: unallocated income plus the balances carried
+    /// in from the period before (FIN-12), per currency. Nil when the income side cannot be counted,
+    /// and then the reason is stated. A period with no expected income and a carried balance shows
+    /// that balance here rather than reporting that nothing is recorded.
+    var available: [String: Decimal]?
+    var availableUnavailableReason: String?
 
     /// Every currency the plan touches, sorted, so a view can render each total once.
     var currencyCodes: [String] {

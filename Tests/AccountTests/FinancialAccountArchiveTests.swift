@@ -88,7 +88,7 @@ struct FinancialAccountArchiveTests {
     // MARK: Format
 
     @Test func theFormatKnowsAboutAccounts() throws {
-        #expect(ArchiveCodec.currentFormatVersion == 7)
+        #expect(ArchiveCodec.currentFormatVersion == 8)
         let context = try makeContext()
         let (defaults, clean) = try makeDefaults()
         defer { clean() }

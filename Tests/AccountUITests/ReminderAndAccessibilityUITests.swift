@@ -460,7 +460,7 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
             }
             kept.tap()
             if answered == 0 {
-                let note = app.textFields["Optional one-line note"]
+                let note = app.textFields["walkthrough.note"]
                 XCTAssertTrue(note.waitForExistence(timeout: 5), "No note field after answering.\n\(app.debugDescription)")
                 // The note field is disabled until the answer has been recorded, and answering
                 // reloads the entries. Typing before that lands goes nowhere: the characters are

@@ -180,7 +180,7 @@ struct RolloverManagementTests {
 
     // MARK: AC-1: opening balance, new allocation, actual spending, closing balance
 
-    @Test func figuresShowOpeningAllocationActualAndClosing() throws {
+    @Test func aConfirmedCarryIsThePeriodsOpeningBalance() throws {
         let context = try makeContainer().mainContext
         _ = try closedJanuary(context)
         let february = try period(containing: "2026-02-15")
@@ -197,24 +197,33 @@ struct RolloverManagementTests {
             today: try date("2026-02-10"),
             in: context
         )
-        let events = try RolloverManagement.events(intoPeriodStarting: february.startDate.iso8601, in: context)
-        let rows = RolloverManagement.figures(
-            for: report,
-            events: events,
-            categoryNames: [housing.id: "Housing"]
-        )
-        let row = try #require(rows.first { $0.categoryID == housing.id && $0.currencyCode == "ZAR" })
+        let row = try #require(report.categories.first { $0.categoryID == housing.id && $0.currencyCode == "ZAR" })
         #expect(row.opening == 1000)
         #expect(row.planned == 2000)
         #expect(row.actual == 500)
         #expect(row.closing == 2500)
-        #expect(row.fromPeriodStartISO == januaryStartISO)
+        #expect(row.state == .plannedAndRecorded)
     }
 
     @Test func aClosingBalanceIsNotCountedWithoutABalanceOrAPlan() {
-        #expect(RolloverManagement.closing(opening: nil, planned: nil, actual: 100) == nil)
-        #expect(RolloverManagement.closing(opening: nil, planned: 500, actual: 100) == 400)
-        #expect(RolloverManagement.closing(opening: -200, planned: nil, actual: 100) == -300)
+        func row(opening: Decimal?, planned: Decimal?, actual: Decimal) -> CategoryPlanVersusActual {
+            CategoryPlanVersusActual(
+                categoryID: UUID(),
+                name: "Housing",
+                currencyCode: "ZAR",
+                opening: opening,
+                planned: planned,
+                actual: actual,
+                hasRecordedMovements: actual != 0,
+                state: .plannedAndRecorded
+            )
+        }
+        #expect(row(opening: nil, planned: nil, actual: 100).closing == nil)
+        #expect(row(opening: nil, planned: 500, actual: 100).closing == 400)
+        #expect(row(opening: -200, planned: nil, actual: 100).closing == -300)
+        // A carried surplus is money this period may spend, so going past it is what "over" means.
+        #expect(row(opening: 1000, planned: 2000, actual: 2500).overPlan == nil)
+        #expect(row(opening: 1000, planned: 2000, actual: 3500).overPlan == 500)
     }
 
     // MARK: The rule itself
@@ -255,8 +264,7 @@ struct RolloverManagementTests {
 
         #expect(try RolloverManagement.events(intoPeriodStarting: february.startDate.iso8601, in: context).isEmpty)
         let report = try BudgetVersusActualEngine.report(period: february, today: try date("2026-02-10"), in: context)
-        let rows = RolloverManagement.figures(for: report, events: [], categoryNames: [housing.id: "Housing"])
-        let row = try #require(rows.first { $0.categoryID == housing.id && $0.currencyCode == "ZAR" })
+        let row = try #require(report.categories.first { $0.categoryID == housing.id && $0.currencyCode == "ZAR" })
         #expect(row.opening == nil)
         #expect(row.planned == 2000)
         #expect(row.closing == 1500)
@@ -329,6 +337,52 @@ struct RolloverManagementTests {
         #expect(recarried.carries.first?.amount == 500)
         #expect(try RolloverManagement.confirm(recarried, in: context) == 1)
         #expect(try RolloverManagement.events(intoPeriodStarting: february.startDate.iso8601, in: context).first?.amountCanonical == "500")
+    }
+
+    // MARK: AC-1: every screen reads the same opening balance
+
+    @Test func theBudgetAndTheReviewReadTheConfirmedCarry() throws {
+        let context = try makeContainer().mainContext
+        _ = try closedJanuary(context)
+        let february = try period(containing: "2026-02-15")
+        let housing = try category(context, "Housing")
+        try RolloverManagement.setRule(.carry, for: housing.id, in: context)
+        let plan = try plan(context, into: february)
+        #expect(try RolloverManagement.confirm(plan, in: context) == 1)
+        try allocate(context, in: february, label: "Housing", value: "2000")
+        try spend(context, label: "Housing", value: "500", on: "2026-02-05")
+
+        let budget = try #require(try BudgetManagement.budget(for: february, in: context))
+        let summary = try BudgetManagement.summary(budgetID: budget.id, in: context)
+        #expect(summary.carriedIn["ZAR"] == 1000)
+        #expect(summary.allocated["ZAR"] == 2000)
+        #expect(summary.currencyCodes.contains("ZAR"))
+
+        let review = try MonthlyReviewEngine.review(period: february, today: try date("2026-02-10"), in: context)
+        let section = try #require(review.sections.first { $0.kind == .categories })
+        let line = try #require(section.lines.first { $0.key == "category|\(housing.id.uuidString)|ZAR" })
+        #expect(line.planned == 2000)
+        #expect(line.carriedIn == 1000)
+        #expect(line.actual == 500)
+        #expect(line.closing == 2500)
+    }
+
+    @Test func aPeriodWithNoCarryIsUnchanged() throws {
+        let context = try makeContainer().mainContext
+        let january = try period(containing: "2026-01-15")
+        try allocate(context, in: january, label: "Housing", value: "5000")
+        try spend(context, label: "Housing", value: "2000", on: "2026-01-05")
+
+        let report = try BudgetVersusActualEngine.report(period: january, today: try date("2026-01-20"), in: context)
+        let row = try #require(report.categories.first { $0.name == "Housing" })
+        #expect(row.opening == nil)
+        #expect(row.planned == 5000)
+        #expect(row.actual == 2000)
+        #expect(row.closing == 3000)
+        #expect(row.overPlan == nil)
+
+        let budget = try #require(try BudgetManagement.budget(for: january, in: context))
+        #expect(try BudgetManagement.summary(budgetID: budget.id, in: context).carriedIn.isEmpty)
     }
 
     private var januaryStartISO: String { "2026-01-01" }

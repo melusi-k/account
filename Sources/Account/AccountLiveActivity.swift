@@ -11,6 +11,14 @@ struct AccountActivityAttributes: ActivityAttributes {
         var statusRawValue: String
         var answered: Int
         var total: Int
+
+        /// Every entry answered, which is what the compact presentation shows as finished.
+        ///
+        /// Derived from the counts rather than from the account's status. A session can have every
+        /// entry answered while the account is still open, because completing it is a separate act,
+        /// and the compact glyph used to key off the status: at five answered of five it drew an
+        /// empty circle beside "5/5", which reads as not started.
+        var isComplete: Bool { total > 0 && answered >= total }
     }
 
     /// The working-account session this activity belongs to.

@@ -1,9 +1,11 @@
 import Foundation
+import SwiftData
 import Testing
 @testable import Account
 
 /// Policy tests for the Live Activity engine (BL-12): lifecycle, dismissal, preference and
 /// completion rules, all through a fake driver so no ActivityKit is involved.
+@MainActor
 struct LiveActivityControllerTests {
     private let sessionA = UUID(uuidString: "00000000-0000-0000-0000-0000000000A1")!
     private let sessionB = UUID(uuidString: "00000000-0000-0000-0000-0000000000B1")!
@@ -36,6 +38,58 @@ struct LiveActivityControllerTests {
         #expect(LiveActivityPreferences.isEnabled(in: defaults) == false)
         LiveActivityPreferences.setEnabled(true, in: defaults)
         #expect(LiveActivityPreferences.isEnabled(in: defaults))
+    }
+
+
+    // MARK: One source for the content
+
+    /// An open amendment sits in a lineage that already has a completed snapshot. The activity must
+    /// still say in progress: the user is answering it, and deriving the status from the presence of
+    /// a completed snapshot pushed "Completed" to the Lock Screen while they were still working.
+    @Test func anOpenAmendmentIsInProgressEvenWithACompletedSnapshotInTheLineage() throws {
+        let container = try ModelContainer(
+            for: Schema(versionedSchema: AccountCurrentSchema.self),
+            migrationPlan: AccountMigrationPlan.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        TestContainerKeeper.hold(container)
+        let context = container.mainContext
+
+        let start = "2026-12-01"
+        let end = "2026-12-31"
+        let completed = CompletedAccountSnapshotRecord(
+            periodStartDateISO: start,
+            periodEndDateISO: end,
+            versionNumber: 1,
+            sourceWorkingAccountID: UUID()
+        )
+        context.insert(completed)
+        let amendment = WorkingAccountRecord(
+            periodStartDateISO: start,
+            periodEndDateISO: end,
+            versionNumber: 2,
+            parentSnapshotID: completed.id
+        )
+        context.insert(amendment)
+        context.insert(WorkingAccountEntryRecord(workingAccountID: amendment.id, commitmentID: UUID()))
+        try context.save()
+
+        let content = try #require(try MonthlyAccountStore.liveActivityContent(
+            workingAccountID: amendment.id,
+            in: context
+        ))
+        #expect(content.status == .inProgress)
+        #expect(content.answered == 0)
+        #expect(content.total == 1)
+        // The same figures the Settings card shows, because both read the overview.
+        let period = try #require(try? AccountingPeriod(
+            startDate: try CivilDate(iso8601: start),
+            endDate: try CivilDate(iso8601: end)
+        ))
+        let overview = try MonthlyAccountStore.overview(for: period, in: context)
+        #expect(content.periodLabel == overview.label)
+        #expect(content.answered == overview.answeredCount)
+        #expect(content.total == overview.entryCount)
     }
 
     // MARK: Beginning a session
@@ -81,6 +135,35 @@ struct LiveActivityControllerTests {
         )
         #expect(command == .update(content: content))
         #expect(state.activeSessionID == sessionA)
+    }
+
+    // MARK: Progress
+
+    /// Five answered of five is finished work, whatever the account's own status says. The compact
+    /// presentation keyed its glyph off the status, so a session with every entry answered still
+    /// drew an empty circle beside "5/5".
+    @Test func everyEntryAnsweredCountsAsCompleteWhateverTheStatus() {
+        let full = AccountActivityAttributes.ContentState(
+            periodLabel: "December account",
+            statusRawValue: LiveActivityContent.LiveActivityAccountStatus.inProgress.rawValue,
+            answered: 5,
+            total: 5
+        )
+        #expect(full.isComplete)
+        let partial = AccountActivityAttributes.ContentState(
+            periodLabel: "December account",
+            statusRawValue: LiveActivityContent.LiveActivityAccountStatus.inProgress.rawValue,
+            answered: 4,
+            total: 5
+        )
+        #expect(partial.isComplete == false)
+        let empty = AccountActivityAttributes.ContentState(
+            periodLabel: "Monthly account",
+            statusRawValue: LiveActivityContent.LiveActivityAccountStatus.inProgress.rawValue,
+            answered: 0,
+            total: 0
+        )
+        #expect(empty.isComplete == false)
     }
 
     // MARK: Progress updates

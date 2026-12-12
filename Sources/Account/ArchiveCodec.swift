@@ -29,7 +29,7 @@ enum ArchiveCodec {
     /// financial accounts and the transfer direction on each end of a pair. Older files stay
     /// readable; a file written by this version is rejected cleanly by an older app through the
     /// version check, not the checksum.
-    static let currentFormatVersion = 8
+    static let currentFormatVersion = 9
 
     private struct File: Codable {
         var format: String
@@ -118,8 +118,16 @@ enum ArchiveCodec {
         duplicates((payload.financialAccounts ?? []).map(\.id), "financial account")
         duplicates((payload.transactionAmendments ?? []).map(\.id), "transaction amendment")
         duplicates((payload.savingsGoals ?? []).map(\.id), "savings goal")
+        duplicates((payload.rolloverRules ?? []).map(\.id), "rollover rule")
+        // One rule per category: two rules for the same category would leave it unclear which one
+        // the user meant, and the store keeps only one.
+        duplicates((payload.rolloverRules ?? []).map(\.categoryID), "rollover rule category")
         duplicates((payload.reviewExplanations ?? []).map(\.id), "review explanation")
         duplicates((payload.completedReviews ?? []).map(\.id), "completed review")
+
+        for item in payload.rolloverRules ?? [] where RolloverRule(rawValue: item.ruleRawValue) == nil {
+            problems.append("rollover rule \(item.id) has an unknown rule")
+        }
 
         for item in payload.financialCategories ?? [] where FinancialCategoryKind(rawValue: item.kindRawValue) == nil {
             problems.append("financial category \(item.id) has an unknown kind")
@@ -370,6 +378,8 @@ enum ArchiveExporter {
                 .map(ArchiveSavingsGoal.init).sorted { $0.id.uuidString < $1.id.uuidString },
             rolloverEvents: try context.fetch(FetchDescriptor<RolloverEventRecord>())
                 .map(ArchiveRolloverEvent.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            rolloverRules: try context.fetch(FetchDescriptor<RolloverRuleRecord>())
+                .map(ArchiveRolloverRule.init).sorted { $0.id.uuidString < $1.id.uuidString },
             reviewExplanations: try context.fetch(FetchDescriptor<ReviewExplanationRecord>())
                 .map(ArchiveReviewExplanation.init).sorted { $0.id.uuidString < $1.id.uuidString },
             completedReviews: try context.fetch(FetchDescriptor<CompletedReviewRecord>())

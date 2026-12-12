@@ -150,6 +150,10 @@ struct BudgetSummary: Equatable {
     var committedObligationsUnavailableReason: String?
     /// Total allocations, per currency (section 7: "Allocated").
     var allocated: [String: Decimal]
+    /// Balances carried into this period from the one before, per currency (FIN-12). They are not
+    /// income and are not folded into `unallocated`: a carried surplus is money the period may spend
+    /// on a category, not money it expects to receive.
+    var carriedIn: [String: Decimal]
     /// Expected income minus committed obligations minus allocations, per currency. Nil when it
     /// cannot be computed, and then the reason is stated: it is never shown as zero (rule 4.4).
     var unallocated: [String: Decimal]?
@@ -159,6 +163,7 @@ struct BudgetSummary: Equatable {
     var currencyCodes: [String] {
         var codes = Set(expectedIncome.keys)
         codes.formUnion(allocated.keys)
+        codes.formUnion(carriedIn.keys)
         if let committedObligations {
             codes.formUnion(committedObligations.keys)
         }

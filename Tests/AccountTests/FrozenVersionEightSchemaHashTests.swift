@@ -86,9 +86,11 @@ struct FrozenVersionEightSchemaHashTests {
         }
     }
 
-    /// The frozen version 8 entities are the shape version 8 shipped: the eighteen version 7 froze,
-    /// plus the savings goal record version 8 introduced, and nothing else.
-    @Test func theFrozenVersionEightEntitiesAreTheShippedShape() throws {
+    /// The frozen version 8 entities are the ones version 8 froze: the eighteen version 7 froze,
+    /// plus the savings goal record version 8 introduced, and nothing else. Version 8 has not
+    /// shipped - the newest tag, v0.2.709, is on version 7 - so this describes the copies the
+    /// schema holds, not a shape any build has written.
+    @Test func theFrozenVersionEightEntitiesAreTheOnesVersionEightFroze() throws {
         let schema = Schema(versionedSchema: AccountSchemaV8.self)
         #expect(schema.entities.count == 19, "version 8 listed nineteen entities")
 

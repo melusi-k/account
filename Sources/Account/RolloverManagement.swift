@@ -1,6 +1,16 @@
 import Foundation
 import SwiftData
 
+/// What the rollover store refuses, and why. Each case is a fact the screen states in words rather
+/// than an error it hides: a balance does not appear in a period that has already been completed, and
+/// it does not disappear from one either.
+enum RolloverManagementError: Error, Equatable {
+    /// No event with that identifier belongs to the period it was asked about.
+    case eventNotFound
+    /// The period the balance would carry into, or did carry into, is closed. Its figures are history.
+    case targetPeriodIsCompleted
+}
+
 /// FIN-12 (issue #87): where the rollover rules and carried balances are read and written.
 ///
 /// Three rules run through it.
@@ -107,12 +117,6 @@ enum RolloverManagement {
         }
     }
 
-    enum ConfirmError: Error, Equatable {
-        /// The period the balance would carry into is already closed. Its figures are history, and an
-        /// event added afterwards would change a total that has already been read and completed.
-        case targetBudgetIsCompleted
-    }
-
     /// Writes one event per pending carry, in one save, and returns how many it wrote. A failure
     /// leaves the store as it was. The amounts are the plan's own, in the canonical form the rest of
     /// the store reads.
@@ -126,7 +130,11 @@ enum RolloverManagement {
         let targetBudget = try context.fetch(FetchDescriptor<BudgetRecord>(
             predicate: #Predicate { $0.periodStartISO == targetStart }
         )).first
-        guard targetBudget?.isCompleted != true else { throw ConfirmError.targetBudgetIsCompleted }
+        guard targetBudget?.isCompleted != true else { throw RolloverManagementError.targetPeriodIsCompleted }
+        if let target = period(startISO: plan.toPeriodStartISO, endISO: plan.toPeriodEndISO),
+           try IncomeManagement.isCompleted(target, in: context) {
+            throw RolloverManagementError.targetPeriodIsCompleted
+        }
         let pending = try pendingCarries(of: plan, in: context)
         guard !pending.isEmpty else { return 0 }
         let prepared = try pending.map { carry in
@@ -149,6 +157,90 @@ enum RolloverManagement {
             throw error
         }
         return pending.count
+    }
+
+    /// Whether a period is closed: a completed budget or a completed monthly account both close it,
+    /// because either one makes the period's figures history.
+    static func isClosed(_ period: AccountingPeriod, in context: ModelContext) throws -> Bool {
+        if try BudgetManagement.budget(for: period, in: context)?.isCompleted == true { return true }
+        return try IncomeManagement.isCompleted(period, in: context)
+    }
+
+    /// Removes a confirmed carry while the period it carried into is still open, so that period's
+    /// figures are recomputed without it. A closed period refuses: its figures have been read and
+    /// completed, and a balance cannot leave it afterwards. The event is removed, never edited in
+    /// place, so what was carried stays visible for as long as it exists.
+    static func remove(
+        eventID: UUID,
+        from targetPeriod: AccountingPeriod,
+        in context: ModelContext
+    ) throws {
+        let target = eventID
+        let event = try context.fetch(FetchDescriptor<RolloverEventRecord>(
+            predicate: #Predicate { $0.id == target }
+        )).first
+        guard let event, event.toPeriodStartISO == targetPeriod.startDate.iso8601 else {
+            throw RolloverManagementError.eventNotFound
+        }
+        guard try !isClosed(targetPeriod, in: context) else {
+            throw RolloverManagementError.targetPeriodIsCompleted
+        }
+        context.delete(event)
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+    }
+
+    /// A carried balance beside what the period it came from now says its closing balance is. A
+    /// difference means the source moved after the carry was confirmed: the screen states it and
+    /// offers to carry the new figure, and the stored event is not rewritten on its own.
+    struct CarriedIn: Equatable, Identifiable {
+        var eventID: UUID
+        var categoryID: UUID
+        var name: String
+        var currencyCode: String
+        /// What was carried into this period, as stored.
+        var carried: Decimal
+        /// What the source period's closing balance is now, nil when it no longer has one.
+        var sourceClosing: Decimal?
+        var fromPeriodStartISO: String
+
+        /// Whether the carried figure still equals the closing balance it came from.
+        var matchesSource: Bool { sourceClosing == carried }
+
+        var id: UUID { eventID }
+    }
+
+    static func carriedIn(
+        events: [RolloverEventRecord],
+        sourceReport: BudgetVersusActual,
+        categoryNames: [UUID: String]
+    ) -> [CarriedIn] {
+        events.compactMap { event in
+            guard let amount = event.amount?.decimalValue else { return nil }
+            let line = sourceReport.categories.first {
+                $0.categoryID == event.categoryID && $0.currencyCode == event.currencyCode
+            }
+            return CarriedIn(
+                eventID: event.id,
+                categoryID: event.categoryID,
+                name: line?.name ?? categoryNames[event.categoryID] ?? "Deleted category",
+                currencyCode: event.currencyCode,
+                carried: amount,
+                sourceClosing: line?.remaining,
+                fromPeriodStartISO: event.fromPeriodStartISO
+            )
+        }
+    }
+
+    /// The period a stored pair of dates describes, nil when either date cannot be read.
+    static func period(startISO: String, endISO: String) -> AccountingPeriod? {
+        guard let start = try? CivilDate(iso8601: startISO),
+              let end = try? CivilDate(iso8601: endISO) else { return nil }
+        return try? AccountingPeriod(startDate: start, endDate: end)
     }
 
     /// The stored form of a signed amount, normalized the way every other amount in the store is.

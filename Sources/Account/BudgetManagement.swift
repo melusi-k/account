@@ -253,9 +253,17 @@ enum BudgetManagement {
 
         var unallocated: [String: Decimal]?
         var unallocatedReason: String?
+        var available: [String: Decimal]?
+        var availableReason: String?
         if expected.isEmpty {
             unallocated = nil
             unallocatedReason = "No expected income is recorded for this period."
+            // Nothing is expected, but money carried in from the period before is still there to
+            // allocate. Reporting that nothing is recorded would hide it (FIN-12).
+            available = carriedIn.isEmpty ? nil : carriedIn
+            availableReason = carriedIn.isEmpty
+                ? "No expected income is recorded for this period and nothing was carried into it."
+                : nil
         } else if let committedAmounts = committed.amountsByCurrency {
             var totals: [String: Decimal] = [:]
             var codes = Set(expected.keys)
@@ -265,9 +273,20 @@ enum BudgetManagement {
                 totals[code] = (expected[code] ?? 0) - (committedAmounts[code] ?? 0) - (allocated[code] ?? 0)
             }
             unallocated = totals
+            // Available is the income left plus the carried balances: two figures with separate
+            // sources, added only where the question is what can still be allocated.
+            var availableTotals: [String: Decimal] = [:]
+            var availableCodes = Set(totals.keys)
+            availableCodes.formUnion(carriedIn.keys)
+            for code in availableCodes {
+                availableTotals[code] = (totals[code] ?? 0) + (carriedIn[code] ?? 0)
+            }
+            available = availableTotals
         } else {
             unallocated = nil
             unallocatedReason = committed.unavailableReason
+            available = nil
+            availableReason = committed.unavailableReason
         }
 
         return BudgetSummary(
@@ -281,7 +300,9 @@ enum BudgetManagement {
             allocated: allocated,
             carriedIn: carriedIn,
             unallocated: unallocated,
-            unallocatedUnavailableReason: unallocatedReason
+            unallocatedUnavailableReason: unallocatedReason,
+            available: available,
+            availableUnavailableReason: availableReason
         )
     }
 }

@@ -7,7 +7,10 @@ struct AccountApp: App {
     @State private var opener: DataStoreOpener
 
     init() {
-        Self.resetStoreIfUITestAsked()
+        if let name = UserDefaults.standard.string(forKey: "uiTestStoreName"),
+           !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            Self.removePreviousUITestStore(keeping: name)
+        }
         _opener = State(initialValue: DataStoreOpener(open: Self.makeContainer))
         // Watch companion: answer refresh requests by republishing the shared snapshot.
         WatchSnapshotSender.shared.refreshHandler = {
@@ -22,14 +25,8 @@ struct AccountApp: App {
         WatchSnapshotSender.shared.activate()
     }
 
-    /// UI tests get a store of their own. The same shape as the AppLock reset flag: a launch
-    /// argument, read only here, that deletes the store before it is opened so every test starts
-    /// from nothing. Without it a suite is order-dependent and an assertion that a row appeared
-    /// passes on a leftover from the previous test, which is a test that proves nothing.
-    ///
-    /// Called once from `init`, before the opener exists, and not from `makeContainer`: the opener
-    /// calls its open closure again on the recovery screen's retry, and a second reset on that path
-    /// would delete the store underneath a run that is already going.
+    /// UI tests get a store of their own, named by `-uiTestStoreName`, so no test can see another
+    /// test's writes. Called once from `init`, before the opener exists.
     /// The store a UI-test launch should use, when one is named.
     ///
     /// A per-test store is what makes the tests independent: with one shared store, a test can only
@@ -44,14 +41,24 @@ struct AccountApp: App {
         return URL.applicationSupportDirectory.appending(path: "\(safe).store")
     }
 
-    private static func resetStoreIfUITestAsked() {
-        let asked = UserDefaults.standard.bool(forKey: "uiTestResetStore")
-        guard asked else { return }
-        let storeURL = uiTestStoreURL ?? StoreDiagnostics.defaultStoreURL
-        let manager = FileManager.default
-        for suffix in ["", "-shm", "-wal"] {
-            try? manager.removeItem(at: URL(fileURLWithPath: storeURL.path() + suffix))
+    /// Removes the store the previous UI-test launch used.
+    ///
+    /// A named store is unique per launch, so nothing is shared and nothing has to be deleted for a
+    /// test to start clean; what is left behind is one file per launch, which is harmless on CI and
+    /// clutter on a developer machine. Deleting the previous name on the next launch keeps exactly
+    /// one of them around, and only ever a store this flag created.
+    private static func removePreviousUITestStore(keeping name: String) {
+        let defaults = UserDefaults.standard
+        guard let previous = defaults.string(forKey: "uiTestPreviousStoreName"), previous != name else {
+            defaults.set(name, forKey: "uiTestPreviousStoreName")
+            return
         }
+        let safe = previous.replacingOccurrences(of: "/", with: "-")
+        let url = URL.applicationSupportDirectory.appending(path: "\(safe).store")
+        for suffix in ["", "-shm", "-wal"] {
+            try? FileManager.default.removeItem(at: URL(fileURLWithPath: url.path() + suffix))
+        }
+        defaults.set(name, forKey: "uiTestPreviousStoreName")
     }
 
     private static func makeContainer() -> Result<ModelContainer, Error> {

@@ -1509,10 +1509,78 @@ enum AccountSchemaV7: VersionedSchema {
 }
 
 /// Version 8 adds the FIN-11 savings goal record: an optional intended saving target that
-/// contributions in a savings category are linked to. Additive again, so the stage is lightweight,
-/// and it is the only version that lists live classes: version 7 is frozen above.
+/// contributions in a savings category are linked to.
+///
+/// Version 8 is **frozen**: it stopped being current the moment version 9 existed. The eighteen
+/// entities version 6 froze are named from there, the two review records version 7 introduced are
+/// named from version 7, and the one record version 8 introduced is copied below. Do not add fields to these copies and do not
+/// point them back at the live classes: a change belongs to the current version and to a new stage.
 enum AccountSchemaV8: VersionedSchema {
     static let versionIdentifier = Schema.Version(8, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        [
+            AccountSchemaV6.CategoryRecord.self,
+            AccountSchemaV6.CommitmentRecord.self,
+            AccountSchemaV6.CommitmentPauseIntervalRecord.self,
+            AccountSchemaV6.WorkingAccountRecord.self,
+            AccountSchemaV6.WorkingAccountEntryRecord.self,
+            AccountSchemaV6.CompletedAccountSnapshotRecord.self,
+            AccountSchemaV6.CompletedAccountEntrySnapshotRecord.self,
+            AccountSchemaV6.AmendmentEventRecord.self,
+            AccountSchemaV6.FinancialCategoryRecord.self,
+            AccountSchemaV6.IncomeSourceRecord.self,
+            AccountSchemaV6.ExpectedIncomeEventRecord.self,
+            AccountSchemaV6.TransactionRecord.self,
+            AccountSchemaV6.BudgetRecord.self,
+            AccountSchemaV6.BudgetAllocationRecord.self,
+            AccountSchemaV6.TransactionAmendmentRecord.self,
+            AccountSchemaV6.FinancialAccountRecord.self,
+            AccountSchemaV7.ReviewExplanationRecord.self,
+            AccountSchemaV7.CompletedReviewRecord.self,
+            SavingsGoalRecord.self
+        ]
+    }
+
+        // MARK: SavingsGoalRecord (from Sources/Account/SavingsGoalModels.swift)
+    @Model
+    final class SavingsGoalRecord {
+        @Attribute(.unique) var id: UUID
+        var name: String
+        var targetAmountCanonical: String?
+        var currencyCode: String?
+        var targetDateISO: String?
+        var isArchived: Bool
+        var createdAt: Date
+        var updatedAt: Date
+
+        init(
+            id: UUID = UUID(),
+            name: String,
+            targetAmountCanonical: String? = nil,
+            currencyCode: String? = nil,
+            targetDateISO: String? = nil,
+            isArchived: Bool = false,
+            createdAt: Date = .now,
+            updatedAt: Date = .now
+        ) {
+            self.id = id
+            self.name = name
+            self.targetAmountCanonical = targetAmountCanonical
+            self.currencyCode = currencyCode
+            self.targetDateISO = targetDateISO
+            self.isArchived = isArchived
+            self.createdAt = createdAt
+            self.updatedAt = updatedAt
+        }
+    }
+}
+
+/// Version 9 adds the FIN-12 rollover event record: a closing balance carried from one period into
+/// the next, signed and traceable to both periods. Additive again, so the stage is lightweight, and
+/// it is the only version that lists live classes: version 8 is frozen above.
+enum AccountSchemaV9: VersionedSchema {
+    static let versionIdentifier = Schema.Version(9, 0, 0)
 
     static var models: [any PersistentModel.Type] {
         [
@@ -1533,8 +1601,9 @@ enum AccountSchemaV8: VersionedSchema {
             TransactionAmendmentRecord.self,
             FinancialAccountRecord.self,
             ReviewExplanationRecord.self,
-            CompletedReviewRecord.self,
-            SavingsGoalRecord.self
+            CompletedReviewRecord.self
+            SavingsGoalRecord.self,
+            RolloverEventRecord.self
         ]
     }
 }
@@ -1542,22 +1611,25 @@ enum AccountSchemaV8: VersionedSchema {
 /// The schema every container opens, and the only name call sites use. A later Stage 6 record set
 /// moves this alias forward instead of renaming call sites again.
 ///
-/// This stays at the newest version, which is eight: the frozen copies exist so an older store can
+/// This stays at the newest version, which is nine: the frozen copies exist so an older store can
 /// climb to the version the app builds today, never so the app can open at an older one. Rolling it
 /// back would leave a store written by today's build unable to open at all.
-typealias AccountCurrentSchema = AccountSchemaV8
+typealias AccountCurrentSchema = AccountSchemaV9
 
 enum AccountMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
         [
             AccountSchemaV1.self, AccountSchemaV2.self, AccountSchemaV3.self,
             AccountSchemaV4.self, AccountSchemaV5.self, AccountSchemaV6.self, AccountSchemaV7.self,
-            AccountSchemaV8.self
+            AccountSchemaV8.self, AccountSchemaV9.self
         ]
     }
 
     static var stages: [MigrationStage] {
-        [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7, migrateV7toV8]
+        [
+            migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7,
+            migrateV7toV8, migrateV8toV9
+        ]
     }
 
     /// Lightweight for the same reason as V1 to V2: V3 only adds record types.
@@ -1600,6 +1672,14 @@ enum AccountMigrationPlan: SchemaMigrationPlan {
     static let migrateV7toV8 = MigrationStage.lightweight(
         fromVersion: AccountSchemaV7.self,
         toVersion: AccountSchemaV8.self
+    )
+
+    /// Lightweight again: V9 adds the rollover event record and changes nothing that exists. A store
+    /// written by the build that shipped V8 climbs from the frozen V8 to V9 with every existing
+    /// record intact.
+    static let migrateV8toV9 = MigrationStage.lightweight(
+        fromVersion: AccountSchemaV8.self,
+        toVersion: AccountSchemaV9.self
     )
 
     /// Lightweight because V2 only adds a record type. A store written at 1.0.0 opens at 2.0.0 with

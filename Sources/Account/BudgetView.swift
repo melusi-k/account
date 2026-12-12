@@ -24,6 +24,7 @@ struct BudgetView: View {
         List {
             if let period = currentPeriod {
                 periodSection(period)
+                rolloverSection
                 if let budget = currentBudget {
                     summarySection(budget)
                     obligationsSection(budget)
@@ -82,6 +83,18 @@ struct BudgetView: View {
             Text("Accounting period")
         } footer: {
             Text("A budget belongs to one accounting period, the same period the monthly account uses. Changing the accounting day takes effect from the next period, and a completed period never moves.")
+        }
+    }
+
+    /// FIN-12 (issue #87): the rollover screen is reached from the budget it is about, not from a
+    /// separate tab, because the balances it carries are the ones this period's plan is read against.
+    private var rolloverSection: some View {
+        Section {
+            NavigationLink("Rollover") {
+                RolloverView()
+            }
+        } footer: {
+            Text("Choose which categories carry a closing balance into the next period, and confirm the balances that carried into this one.")
         }
     }
 

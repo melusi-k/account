@@ -385,5 +385,57 @@ struct RolloverManagementTests {
         #expect(try BudgetManagement.summary(budgetID: budget.id, in: context).carriedIn.isEmpty)
     }
 
+    // MARK: Available to allocate: income left plus what carried in
+
+    @Test func availableIsIncomeLeftPlusWhatCarriedIn() throws {
+        let context = try makeContainer().mainContext
+        _ = try closedJanuary(context)
+        let february = try period(containing: "2026-02-15")
+        let housing = try category(context, "Housing")
+        try RolloverManagement.setRule(.carry, for: housing.id, in: context)
+        let plan = try plan(context, into: february)
+        #expect(try RolloverManagement.confirm(plan, in: context) == 1)
+        try allocate(context, in: february, label: "Housing", value: "2000")
+        _ = try IncomeManagement.createEvent(
+            sourceID: nil,
+            expectedDate: try date("2026-02-05"),
+            amount: try amount("5000"),
+            note: nil,
+            accountingDay: 1,
+            in: context
+        )
+
+        let budget = try #require(try BudgetManagement.budget(for: february, in: context))
+        let summary = try BudgetManagement.summary(budgetID: budget.id, in: context)
+        #expect(summary.unallocated?["ZAR"] == 3000)
+        #expect(summary.carriedIn["ZAR"] == 1000)
+        #expect(summary.available?["ZAR"] == 4000)
+    }
+
+    @Test func availableIsWhatCarriedInWhenNothingIsExpected() throws {
+        let context = try makeContainer().mainContext
+        _ = try closedJanuary(context)
+        let february = try period(containing: "2026-02-15")
+        let housing = try category(context, "Housing")
+        try RolloverManagement.setRule(.carry, for: housing.id, in: context)
+        let plan = try plan(context, into: february)
+        #expect(try RolloverManagement.confirm(plan, in: context) == 1)
+
+        let budget = try #require(try BudgetManagement.budget(for: february, in: context))
+        let summary = try BudgetManagement.summary(budgetID: budget.id, in: context)
+        #expect(summary.unallocated == nil)
+        #expect(summary.available?["ZAR"] == 1000)
+        #expect(summary.availableUnavailableReason == nil)
+    }
+
+    @Test func aPeriodWithNeitherSaysSo() throws {
+        let context = try makeContainer().mainContext
+        let january = try period(containing: "2026-01-15")
+        let budget = try BudgetManagement.openBudget(period: january, in: context)
+        let summary = try BudgetManagement.summary(budgetID: budget.id, in: context)
+        #expect(summary.available == nil)
+        #expect(summary.availableUnavailableReason?.contains("nothing was carried into it") == true)
+    }
+
     private var januaryStartISO: String { "2026-01-01" }
 }

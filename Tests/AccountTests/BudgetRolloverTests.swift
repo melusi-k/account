@@ -391,3 +391,99 @@ struct BudgetRolloverTests {
         #expect(reloaded.completedAt == completedAtBefore)
     }
 }
+
+/// FIN-12 (issue #87): the rollover event record, and the promise that adding it does not cost a
+/// store written by the build that shipped version 8.
+///
+/// Two things are tested here. A store written at version 8 opens through the current plan with its
+/// records intact, which is what a lightweight stage has to mean. And a carried balance is stored
+/// and read back with its sign and its currency, because a rollover that cannot be read is not a
+/// rollover the user can see.
+@MainActor
+struct RolloverEventPersistenceTests {
+    private func temporaryStoreURL() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: "rollover-store-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory.appending(path: "default.store")
+    }
+
+    /// Writes a store the way the build that shipped version 8 would have, with one savings goal in
+    /// it, and returns the URL.
+    private func writeVersionEightStore(at storeURL: URL) throws {
+        let container = try ModelContainer(
+            for: Schema(versionedSchema: AccountSchemaV8.self),
+            configurations: ModelConfiguration(url: storeURL)
+        )
+        let context = ModelContext(container)
+        context.insert(AccountSchemaV8.SavingsGoalRecord(
+            name: "Holiday fund",
+            targetAmountCanonical: "5000",
+            currencyCode: "ZAR"
+        ))
+        try context.save()
+    }
+
+    /// AC-5 needs the store to survive the stage at all. A version 8 store opens through the current
+    /// plan with its goal still readable.
+    @Test func aVersionEightStoreOpensAtTheCurrentVersionWithItsRecordsIntact() throws {
+        let storeURL = try temporaryStoreURL()
+        defer { try? FileManager.default.removeItem(at: storeURL.deletingLastPathComponent()) }
+
+        try writeVersionEightStore(at: storeURL)
+        let before = try #require(StoreDiagnostics.recordedMetadata(at: storeURL))
+        let beforeHashes = try #require(before["NSStoreModelVersionHashes"] as? [String: Data])
+        #expect(beforeHashes["SavingsGoalRecord"] != nil, "the fixture is a version 8 store")
+
+        let container = try ModelContainer(
+            for: Schema(versionedSchema: AccountCurrentSchema.self),
+            migrationPlan: AccountMigrationPlan.self,
+            configurations: ModelConfiguration(url: storeURL)
+        )
+        let context = container.mainContext
+
+        let goals = try context.fetch(FetchDescriptor<SavingsGoalRecord>())
+        #expect(goals.count == 1)
+        #expect(goals.first?.name == "Holiday fund")
+        #expect(goals.first?.targetAmountCanonical == "5000")
+    }
+
+    /// A carried balance keeps its sign and its currency, and names both periods it belongs to.
+    @Test func aCarriedBalanceStoresItsSignCurrencyAndPeriods() throws {
+        let container = try ModelContainer(
+            for: Schema(versionedSchema: AccountCurrentSchema.self),
+            migrationPlan: AccountMigrationPlan.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        TestContainerKeeper.hold(container)
+        let context = container.mainContext
+        let categoryID = UUID()
+
+        context.insert(RolloverEventRecord(
+            categoryID: categoryID,
+            fromPeriodStartISO: "2026-01-01",
+            toPeriodStartISO: "2026-02-01",
+            amountCanonical: "-620.5",
+            currencyCode: "ZAR"
+        ))
+        context.insert(RolloverEventRecord(
+            categoryID: categoryID,
+            fromPeriodStartISO: "2026-01-01",
+            toPeriodStartISO: "2026-02-01",
+            amountCanonical: "2500",
+            currencyCode: "USD"
+        ))
+        try context.save()
+
+        let stored = try context.fetch(FetchDescriptor<RolloverEventRecord>())
+        #expect(stored.count == 2)
+
+        let overdrawn = try #require(stored.first { $0.currencyCode == "ZAR" })
+        #expect(overdrawn.amount?.decimalValue == (Decimal(string: "-620.5") ?? 0))
+        #expect(overdrawn.fromPeriodStartISO == "2026-01-01")
+        #expect(overdrawn.toPeriodStartISO == "2026-02-01")
+
+        let unspent = try #require(stored.first { $0.currencyCode == "USD" })
+        #expect(unspent.amount?.decimalValue == 2500)
+    }
+}

@@ -154,4 +154,28 @@ struct RolloverRuleArchiveTests {
 
         #expect(!ArchiveCodec.validate(payload).isEmpty)
     }
+
+    @Test func aConflictingRuleIsLabelledWithTheCategorysName() throws {
+        let source = try makeContext()
+        let target = try makeContext()
+        let (sourceDefaults, cleanSource) = try makeDefaults()
+        defer { cleanSource() }
+
+        let category = FinancialCategoryRecord(name: "Groceries", kindRawValue: FinancialCategoryKind.expense.rawValue, sortOrder: 1)
+        source.insert(category)
+        source.insert(RolloverRuleRecord(categoryID: category.id, rule: .carry, updatedAt: t0))
+        try source.save()
+        // The same category on this device, with the opposite choice.
+        target.insert(FinancialCategoryRecord(
+            id: category.id, name: "Groceries", kindRawValue: FinancialCategoryKind.expense.rawValue, sortOrder: 1
+        ))
+        target.insert(RolloverRuleRecord(categoryID: category.id, rule: .reset, updatedAt: t0))
+        try target.save()
+
+        let payload = try ArchiveExporter.export(from: source, defaults: sourceDefaults, appVersion: "test", now: t0)
+        let summary = try ArchiveImporter.previewMerge(payload, into: target)
+
+        let conflict = try #require(summary.conflicts.first { $0.kind == .rolloverRule })
+        #expect(conflict.label == "Groceries", "a person choosing sees the category, not its identifier")
+    }
 }

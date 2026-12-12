@@ -387,9 +387,15 @@ enum ArchiveImporter {
             make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
         )
         // FIN-12's rollover rules, matched by category because the store keeps one rule per category.
+        // A conflict is shown to a person choosing between this device and the backup, so it is
+        // labelled with the category's name, built once here: this device's name for the category
+        // first, then the backup's, and a plain fallback for a category neither one carries.
+        var categoryNames: [UUID: String] = [:]
+        for item in payload.financialCategories ?? [] { categoryNames[item.id] = item.name }
+        for record in try context.fetch(FetchDescriptor<FinancialCategoryRecord>()) { categoryNames[record.id] = record.name }
         try mergeKind(
             payload.rolloverRules ?? [], kind: .rolloverRule, context: context, choices: choices, dryRun: dryRun, tally: &tally,
-            id: \.categoryID, label: { $0.categoryID.uuidString }, localID: \RolloverRuleRecord.categoryID,
+            id: \.categoryID, label: { categoryNames[$0.categoryID] ?? "Unnamed category" }, localID: \RolloverRuleRecord.categoryID,
             localDTO: { ArchiveRolloverRule($0) }, secondaryKey: nil, localSecondary: nil,
             similarKey: nil, localSimilar: nil,
             parentSkipped: nil,

@@ -255,33 +255,46 @@ enum BudgetManagement {
         var unallocatedReason: String?
         var available: [String: Decimal]?
         var availableReason: String?
-        if expected.isEmpty {
-            unallocated = nil
-            unallocatedReason = "No expected income is recorded for this period."
-            // Nothing is expected, but money carried in from the period before is still there to
-            // allocate. Reporting that nothing is recorded would hide it (FIN-12).
-            available = carriedIn.isEmpty ? nil : carriedIn
-            availableReason = carriedIn.isEmpty
-                ? "No expected income is recorded for this period and nothing was carried into it."
-                : nil
-        } else if let committedAmounts = committed.amountsByCurrency {
-            var totals: [String: Decimal] = [:]
-            var codes = Set(expected.keys)
-            codes.formUnion(allocated.keys)
-            codes.formUnion(committedAmounts.keys)
-            for code in codes {
-                totals[code] = (expected[code] ?? 0) - (committedAmounts[code] ?? 0) - (allocated[code] ?? 0)
+        if let committedAmounts = committed.amountsByCurrency {
+            if expected.isEmpty {
+                // Unallocated is an income figure, and with no income expected there is no figure to
+                // state. What can still be allocated is a different question, and it has an answer:
+                // nothing expected, less what is committed and planned, plus what carried in.
+                unallocated = nil
+                unallocatedReason = "No expected income is recorded for this period."
+            } else {
+                var totals: [String: Decimal] = [:]
+                var codes = Set(expected.keys)
+                codes.formUnion(allocated.keys)
+                codes.formUnion(committedAmounts.keys)
+                for code in codes {
+                    totals[code] = (expected[code] ?? 0) - (committedAmounts[code] ?? 0) - (allocated[code] ?? 0)
+                }
+                unallocated = totals
             }
-            unallocated = totals
-            // Available is the income left plus the carried balances: two figures with separate
-            // sources, added only where the question is what can still be allocated.
+            // Available is what the period has to allocate: expected income (zero when none is
+            // recorded) less commitments and allocations, plus the balances carried in. Missing
+            // income counts as zero rather than skipping the subtraction, so a period with 1000
+            // carried in and 5000 already planned shows -4000 and says it is overspent, instead of
+            // showing a positive 1000 and hiding the overspend.
             var availableTotals: [String: Decimal] = [:]
-            var availableCodes = Set(totals.keys)
+            var availableCodes = Set(expected.keys)
+            availableCodes.formUnion(allocated.keys)
+            availableCodes.formUnion(committedAmounts.keys)
             availableCodes.formUnion(carriedIn.keys)
             for code in availableCodes {
-                availableTotals[code] = (totals[code] ?? 0) + (carriedIn[code] ?? 0)
+                availableTotals[code] = (expected[code] ?? 0)
+                    - (committedAmounts[code] ?? 0)
+                    - (allocated[code] ?? 0)
+                    + (carriedIn[code] ?? 0)
             }
-            available = availableTotals
+            if availableTotals.isEmpty {
+                available = nil
+                availableReason = "No expected income is recorded for this period, nothing is allocated and nothing was carried into it."
+            } else {
+                available = availableTotals
+                availableReason = nil
+            }
         } else {
             unallocated = nil
             unallocatedReason = committed.unavailableReason

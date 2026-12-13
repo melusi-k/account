@@ -430,6 +430,24 @@ struct RolloverManagementTests {
         #expect(summary.availableUnavailableReason == nil)
     }
 
+    @Test func availableGoesNegativeWhenThePlanIsBeyondWhatThePeriodHas() throws {
+        let context = try makeContainer().mainContext
+        _ = try closedJanuary(context)
+        let february = try period(containing: "2026-02-15")
+        let housing = try category(context, "Housing")
+        try RolloverManagement.setRule(.carry, for: housing.id, in: context)
+        let plan = try plan(context, into: february)
+        #expect(try RolloverManagement.confirm(plan, in: context) == 1)
+        // 1000 carried in, 5000 planned, and nothing expected: the period is 4000 short.
+        try allocate(context, in: february, label: "Housing", value: "5000")
+
+        let budget = try #require(try BudgetManagement.budget(for: february, in: context))
+        let summary = try BudgetManagement.summary(budgetID: budget.id, in: context)
+        #expect(summary.available?["ZAR"] == -4000)
+        #expect(summary.isOverspent)
+        #expect(summary.unallocated == nil)
+    }
+
     @Test func aPeriodWithNeitherSaysSo() throws {
         let context = try makeContainer().mainContext
         let january = try period(containing: "2026-01-15")

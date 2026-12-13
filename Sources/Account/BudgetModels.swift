@@ -183,6 +183,14 @@ struct BudgetSummary: Equatable {
         guard let unallocated else { return false }
         return unallocated.values.contains { $0 < 0 }
     }
+
+    /// Whether more is planned for the period than it has to allocate: expected income plus what
+    /// carried in, less commitments and allocations, has gone negative. Stated plainly, never
+    /// clamped, and never hidden behind a positive income figure.
+    var isOverspent: Bool {
+        guard let available else { return false }
+        return available.values.contains { $0 < 0 }
+    }
 }
 
 // MARK: - Errors

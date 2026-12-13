@@ -151,7 +151,9 @@ enum MonthlyReviewEngine {
                 actual: row.actual,
                 state: row.state.rawValue,
                 sourceIDs: [row.categoryID],
-                explanation: explanations[key]
+                explanation: explanations[key],
+                carriedIn: row.opening,
+                closing: row.closing
             )
         }
         return SectionDraft(

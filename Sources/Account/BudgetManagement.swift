@@ -206,6 +206,17 @@ enum BudgetManagement {
         try IncomeManagement.expectedTotals(in: context, period: period)
     }
 
+    /// Balances carried into the period, per currency (FIN-12). Read from the confirmed events, the
+    /// same records the rollover screen reads, so the plan and that screen cannot disagree.
+    static func carriedInTotals(period: AccountingPeriod, in context: ModelContext) throws -> [String: Decimal] {
+        var totals: [String: Decimal] = [:]
+        for event in try RolloverManagement.events(intoPeriodStarting: period.startDate.iso8601, in: context) {
+            guard let amount = event.amount?.decimalValue else { continue }
+            totals[event.currencyCode, default: 0] += amount
+        }
+        return totals
+    }
+
     /// Total allocations for the budget, per currency (section 7: "Allocated").
     static func allocatedTotals(budgetID: UUID, in context: ModelContext) throws -> [String: Decimal] {
         var totals: [String: Decimal] = [:]
@@ -238,24 +249,57 @@ enum BudgetManagement {
         let expected = try expectedIncomeTotals(period: period, in: context)
         let allocated = try allocatedTotals(budgetID: budgetID, in: context)
         let committed = try committedObligations(period: period, in: context)
+        let carriedIn = try carriedInTotals(period: period, in: context)
 
         var unallocated: [String: Decimal]?
         var unallocatedReason: String?
-        if expected.isEmpty {
-            unallocated = nil
-            unallocatedReason = "No expected income is recorded for this period."
-        } else if let committedAmounts = committed.amountsByCurrency {
-            var totals: [String: Decimal] = [:]
-            var codes = Set(expected.keys)
-            codes.formUnion(allocated.keys)
-            codes.formUnion(committedAmounts.keys)
-            for code in codes {
-                totals[code] = (expected[code] ?? 0) - (committedAmounts[code] ?? 0) - (allocated[code] ?? 0)
+        var available: [String: Decimal]?
+        var availableReason: String?
+        if let committedAmounts = committed.amountsByCurrency {
+            if expected.isEmpty {
+                // Unallocated is an income figure, and with no income expected there is no figure to
+                // state. What can still be allocated is a different question, and it has an answer:
+                // nothing expected, less what is committed and planned, plus what carried in.
+                unallocated = nil
+                unallocatedReason = "No expected income is recorded for this period."
+            } else {
+                var totals: [String: Decimal] = [:]
+                var codes = Set(expected.keys)
+                codes.formUnion(allocated.keys)
+                codes.formUnion(committedAmounts.keys)
+                for code in codes {
+                    totals[code] = (expected[code] ?? 0) - (committedAmounts[code] ?? 0) - (allocated[code] ?? 0)
+                }
+                unallocated = totals
             }
-            unallocated = totals
+            // Available is what the period has to allocate: expected income (zero when none is
+            // recorded) less commitments and allocations, plus the balances carried in. Missing
+            // income counts as zero rather than skipping the subtraction, so a period with 1000
+            // carried in and 5000 already planned shows -4000 and says it is overspent, instead of
+            // showing a positive 1000 and hiding the overspend.
+            var availableTotals: [String: Decimal] = [:]
+            var availableCodes = Set(expected.keys)
+            availableCodes.formUnion(allocated.keys)
+            availableCodes.formUnion(committedAmounts.keys)
+            availableCodes.formUnion(carriedIn.keys)
+            for code in availableCodes {
+                availableTotals[code] = (expected[code] ?? 0)
+                    - (committedAmounts[code] ?? 0)
+                    - (allocated[code] ?? 0)
+                    + (carriedIn[code] ?? 0)
+            }
+            if availableTotals.isEmpty {
+                available = nil
+                availableReason = "No expected income is recorded for this period, nothing is allocated and nothing was carried into it."
+            } else {
+                available = availableTotals
+                availableReason = nil
+            }
         } else {
             unallocated = nil
             unallocatedReason = committed.unavailableReason
+            available = nil
+            availableReason = committed.unavailableReason
         }
 
         return BudgetSummary(
@@ -267,8 +311,11 @@ enum BudgetManagement {
             committedObligations: committed.amountsByCurrency,
             committedObligationsUnavailableReason: committed.unavailableReason,
             allocated: allocated,
+            carriedIn: carriedIn,
             unallocated: unallocated,
-            unallocatedUnavailableReason: unallocatedReason
+            unallocatedUnavailableReason: unallocatedReason,
+            available: available,
+            availableUnavailableReason: availableReason
         )
     }
 }

@@ -49,6 +49,10 @@ struct ReviewLine: Equatable, Identifiable, Sendable {
     /// What the user wrote about this line, in their words. Nil when they have not written anything,
     /// which is a real answer and never replaced with an inferred reason.
     var explanation: String?
+    /// The balance carried into this period for this line (FIN-12), nil when nothing carried.
+    var carriedIn: Decimal? = nil
+    /// The balance left when the period closes, nil when the line has neither a plan nor a carry.
+    var closing: Decimal? = nil
 
     var id: String { key }
 }

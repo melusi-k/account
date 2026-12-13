@@ -2,10 +2,10 @@ import SwiftData
 import SwiftUI
 
 /// FIN-05 (issue #80): the period's plan, reached from Settings. One budget per accounting period,
-/// a planned amount per category, and the four figures the plan is read by: expected income,
-/// committed obligations, allocations and what is unallocated. An allocation is an intention, so
-/// nothing here creates a transaction or moves money, and a plan that is short of income is stated
-/// as a fact rather than dressed up as an error.
+/// a planned amount per category, and the five figures the plan is read by: expected income,
+/// committed obligations, balances carried in from the period before (FIN-12), allocations and what
+/// is unallocated. An allocation is an intention, so nothing here creates a transaction or moves
+/// money, and a plan that is short of income is stated as a fact rather than dressed up as an error.
 struct BudgetView: View {
     @Environment(\.modelContext) private var modelContext
     @AppStorage("accountingDay") private var accountingDay = 1
@@ -87,7 +87,8 @@ struct BudgetView: View {
     }
 
     /// FIN-12 (issue #87): the rollover screen is reached from the budget it is about, not from a
-    /// separate tab, because the balances it carries are the ones this period's plan is read against.
+    /// separate tab. The balances it carries are this period's opening balances, read by the plan
+    /// above, so the two screens show one set of figures rather than two.
     private var rolloverSection: some View {
         Section {
             NavigationLink("Rollover") {
@@ -108,6 +109,11 @@ struct BudgetView: View {
                 } else {
                     ForEach(summary.expectedIncome.sorted(by: { $0.key < $1.key }), id: \.key) { code, value in
                         LabeledContent("Expected income (\(code))", value: money(value, code))
+                    }
+                }
+                if !summary.carriedIn.isEmpty {
+                    ForEach(summary.carriedIn.sorted(by: { $0.key < $1.key }), id: \.key) { code, value in
+                        LabeledContent("Carried in (\(code))", value: money(value, code))
                     }
                 }
                 if let committed = summary.committedObligations {
@@ -133,7 +139,7 @@ struct BudgetView: View {
                 }
                 if let unallocated = summary.unallocated {
                     ForEach(unallocated.sorted(by: { $0.key < $1.key }), id: \.key) { code, value in
-                        LabeledContent("Unallocated (\(code))", value: money(value, code))
+                        LabeledContent("Unallocated income (\(code))", value: money(value, code))
                     }
                     if summary.isShortfall {
                         Text("That is more planned than is expected for this period.")
@@ -141,8 +147,25 @@ struct BudgetView: View {
                             .foregroundStyle(.secondary)
                     }
                 } else {
-                    LabeledContent("Unallocated", value: "Unavailable")
+                    LabeledContent("Unallocated income", value: "Unavailable")
                     if let reason = summary.unallocatedUnavailableReason {
+                        Text(reason)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if let available = summary.available {
+                    ForEach(available.sorted(by: { $0.key < $1.key }), id: \.key) { code, value in
+                        LabeledContent("Available to allocate (\(code))", value: money(value, code))
+                    }
+                    if summary.isOverspent {
+                        Text("More is planned for this period than it has: income left plus the balances carried in do not cover it.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    LabeledContent("Available to allocate", value: "Unavailable")
+                    if let reason = summary.availableUnavailableReason {
                         Text(reason)
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -152,7 +175,7 @@ struct BudgetView: View {
         } header: {
             Text("This period")
         } footer: {
-            Text("Unallocated is expected income minus committed obligations minus what you planned. Planning less than you expect is a fact, not a warning, and planning more is stated plainly rather than treated as an error.")
+            Text("Unallocated income is expected income minus committed obligations minus what you planned. Available to allocate is that figure plus the balances carried in from the period before. Planning less than you expect is a fact, not a warning, and planning more is stated plainly rather than treated as an error.")
         }
     }
 

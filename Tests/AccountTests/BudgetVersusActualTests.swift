@@ -199,7 +199,7 @@ struct BudgetVersusActualTests {
         #expect(before.planned == Decimal(5000))
         #expect(before.actual == Decimal(0))
         #expect(before.hasRecordedMovements == false)
-        #expect(before.remaining == Decimal(5000))
+        #expect(before.closing == Decimal(5000))
         #expect(before.state == .plannedWithoutRecord)
 
         try payment(context, amount: "2000", date: "2026-01-09", categoryLabel: "Housing")
@@ -207,7 +207,7 @@ struct BudgetVersusActualTests {
         let after = try #require(try report(context, in: january).categories.first)
         #expect(after.planned == Decimal(5000), "the plan does not move when money is spent")
         #expect(after.actual == Decimal(2000))
-        #expect(after.remaining == Decimal(3000))
+        #expect(after.closing == Decimal(3000))
         #expect(after.state == .plannedAndRecorded)
         #expect(
             try BudgetManagement.allocatedTotals(budgetID: budget.id, in: context) == ["ZAR": Decimal(5000)],
@@ -583,7 +583,8 @@ struct BudgetVersusActualTests {
         #expect(row.state == .savedWithoutPlan)
         #expect(row.actual == 5000)
         #expect(row.planned == nil)
-        #expect(row.remaining == nil)
+        #expect(row.opening == nil)
+        #expect(row.closing == nil)
         #expect(row.overPlan == nil)
 
         // The rows still add up to the register's own total: keeping the row is what keeps that true.

@@ -24,27 +24,47 @@ enum CategoryComparisonState: String, Equatable, Sendable {
     /// than a plan missed: no screen may read it as overspending, and it cannot make a kept month
     /// look missed.
     case savedWithoutPlan
+    /// A balance carried in from the period before (FIN-12) and nothing planned for the category.
+    /// The opening balance is real money, so the row is kept even though there is no allocation to
+    /// compare it against.
+    case carriedInWithoutPlan
 }
 
 /// One category's plan and record for one period, in one currency. `planned` is nil when nothing is
 /// planned for the category; `actual` is what the register holds, which is a real zero when nothing
 /// is recorded, and `hasRecordedMovements` says which of the two it is. The two figures are never
-/// merged into one.
+/// merged into one. `opening` is the balance carried in from the period before (FIN-12): a record of
+/// what happened, kept beside the plan rather than folded into it, so the allocation stays the only
+/// figure the user sets for this period.
 struct CategoryPlanVersusActual: Equatable, Identifiable, Sendable {
     var categoryID: UUID
     var name: String
     var currencyCode: String
+    /// The balance carried into this period from the one before, nil when nothing carried.
+    var opening: Decimal?
     /// The allocation for this category in this currency, nil when none is recorded.
     var planned: Decimal?
     /// What the register recorded, net of refunds. Zero when nothing is recorded.
     var actual: Decimal
     /// Whether the register holds any movement for this category in this currency.
     var hasRecordedMovements: Bool
-    /// Planned less actual, nil when there is no plan to compare against.
-    var remaining: Decimal?
-    /// What the record is beyond the plan, nil when it is not beyond it or there is no plan.
-    var overPlan: Decimal?
     var state: CategoryComparisonState
+
+    /// The balance left when the period closes: the opening balance plus the allocation less what the
+    /// register recorded. Nil when there is neither a carried balance nor a plan, because a closing
+    /// figure with nothing behind it is not a number (rule 4.4).
+    var closing: Decimal? {
+        guard opening != nil || planned != nil else { return nil }
+        return (opening ?? 0) + (planned ?? 0) - actual
+    }
+
+    /// What the record is beyond the opening balance and the plan together, nil when it is not beyond
+    /// them. A carried surplus is money this period may spend on the category, so going past it is
+    /// what "over" means: going past the allocation alone is not over plan while the surplus lasts.
+    var overPlan: Decimal? {
+        guard let balance = closing, balance < 0 else { return nil }
+        return -balance
+    }
 
     var id: String { "\(categoryID.uuidString)-\(currencyCode)" }
 }
@@ -287,7 +307,7 @@ enum BudgetVersusActualEngine {
             ))
         }
 
-        // Categories: the union of what is planned and what is recorded.
+        // Categories: the union of what is planned, what is recorded and what was carried in.
         var plannedByCategory: [UUID: [String: Decimal]] = [:]
         if let budget {
             for allocation in try BudgetManagement.allocations(forBudgetID: budget.id, in: context) {
@@ -296,21 +316,34 @@ enum BudgetVersusActualEngine {
             }
         }
 
+        // FIN-12: a balance the person confirmed into this period is its opening balance. It is read
+        // here, beside the allocation, so the budget, the comparison and every review built on them
+        // show the figure the rollover screen shows instead of a second, quieter version of it.
+        var carriedInByCategory: [UUID: [String: Decimal]] = [:]
+        for event in try RolloverManagement.events(intoPeriodStarting: period.startDate.iso8601, in: context) {
+            guard let amount = event.amount?.decimalValue else { continue }
+            carriedInByCategory[event.categoryID, default: [:]][event.currencyCode, default: 0] += amount
+        }
+
         var categoryIDs = Set(plannedByCategory.keys)
         categoryIDs.formUnion(actuals.byCategory.keys)
+        categoryIDs.formUnion(carriedInByCategory.keys)
 
         var rows: [CategoryPlanVersusActual] = []
         for categoryID in categoryIDs {
             let plannedRow = plannedByCategory[categoryID] ?? [:]
             let recordedRow = actuals.byCategory[categoryID] ?? [:]
+            let carriedInRow = carriedInByCategory[categoryID] ?? [:]
             var codes = Set(plannedRow.keys)
             codes.formUnion(recordedRow.keys)
+            codes.formUnion(carriedInRow.keys)
             let name = try FinancialCategoryManagement.record(id: categoryID, in: context)?.name
                 ?? "Category no longer available"
 
             for code in codes.sorted() {
                 let planned = plannedRow[code]
                 let recorded = recordedRow[code]
+                let carriedIn = carriedInRow[code]
                 let actual = recorded ?? 0
                 let state: CategoryComparisonState
                 if planned == nil {
@@ -318,7 +351,15 @@ enum BudgetVersusActualEngine {
                     // comparison so the rows keep adding up to the register; only the state changes,
                     // which is what stops a contribution marking the month as overspent (FIN-11).
                     let kind = try FinancialCategoryManagement.record(id: categoryID, in: context)?.kind
-                    state = kind == .savings ? .savedWithoutPlan : .recordedWithoutPlan
+                    if kind == .savings {
+                        state = .savedWithoutPlan
+                    } else if carriedIn != nil {
+                        // A carried balance with nothing planned: the opening balance is real, and
+                        // the row is what keeps it visible instead of dropping it from the comparison.
+                        state = .carriedInWithoutPlan
+                    } else {
+                        state = .recordedWithoutPlan
+                    }
                 } else if recorded == nil {
                     state = .plannedWithoutRecord
                 } else {
@@ -328,11 +369,10 @@ enum BudgetVersusActualEngine {
                     categoryID: categoryID,
                     name: name,
                     currencyCode: code,
+                    opening: carriedIn,
                     planned: planned,
                     actual: actual,
                     hasRecordedMovements: recorded != nil,
-                    remaining: planned.map { $0 - actual },
-                    overPlan: planned.map { max(Decimal(0), actual - $0) },
                     state: state
                 ))
             }

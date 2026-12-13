@@ -209,21 +209,21 @@ struct RolloverView: View {
     @ViewBuilder
     private var figuresSection: some View {
         Section {
-            if figures.isEmpty {
+            if categoryRows.isEmpty {
                 Text("No category has a plan, a record or a carried balance in this period yet.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(figures) { figure in
+                ForEach(categoryRows) { row in
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(figure.name)
+                        Text(row.name)
                             .font(.headline)
-                        LabeledContent("Opening balance", value: figure.opening.map { money($0, figure.currencyCode) } ?? "Nothing carried")
-                        LabeledContent("New allocation", value: figure.planned.map { money($0, figure.currencyCode) } ?? "Not planned")
-                        LabeledContent("Actual spending", value: money(figure.actual, figure.currencyCode))
-                        LabeledContent("Closing balance", value: figure.closing.map { money($0, figure.currencyCode) } ?? "Not counted")
+                        LabeledContent("Opening balance", value: row.opening.map { money($0, row.currencyCode) } ?? "Nothing carried")
+                        LabeledContent("New allocation", value: row.planned.map { money($0, row.currencyCode) } ?? "Not planned")
+                        LabeledContent("Actual spending", value: money(row.actual, row.currencyCode))
+                        LabeledContent("Closing balance", value: row.closing.map { money($0, row.currencyCode) } ?? "Not counted")
                     }
-                    .accessibilityIdentifier("rollover-figure-\(figure.name)-\(figure.currencyCode)")
+                    .accessibilityIdentifier("rollover-figure-\(row.name)-\(row.currencyCode)")
                 }
             }
         } header: {
@@ -302,15 +302,13 @@ struct RolloverView: View {
         )
     }
 
-    private var figures: [RolloverManagement.Figures] {
+    /// The period's own rows. The opening and closing balances come from the report, the same figures
+    /// the budget and the review read, rather than being worked out again here.
+    private var categoryRows: [CategoryPlanVersusActual] {
         guard let currentPeriod, let today = IncomeDates.civil(from: .now),
               let report = try? BudgetVersusActualEngine.report(period: currentPeriod, today: today, in: modelContext)
         else { return [] }
-        var names: [UUID: String] = [:]
-        for category in categories {
-            names[category.id] = category.name
-        }
-        return RolloverManagement.figures(for: report, events: carriedInEvents, categoryNames: names)
+        return report.categories
     }
 
     private var unreadableRuleCategories: Set<UUID> {
@@ -341,7 +339,7 @@ struct RolloverView: View {
         switch reason {
         case .resetRule: return "Set to reset"
         case .periodNotCompleted: return "Period not completed"
-        case .noAllocation: return "No allocation"
+        case .noAllocation: return "No plan and nothing carried in"
         case .zeroBalance: return "Nothing left over"
         }
     }

@@ -40,17 +40,14 @@ struct BudgetRolloverTests {
     ) throws -> CategoryPlanVersusActual {
         let plannedValue = planned.flatMap { Decimal(string: $0) }
         let actualValue = Decimal(string: actual) ?? 0
-        let remaining = plannedValue.map { $0 - actualValue }
-        let overPlan = plannedValue.flatMap { actualValue > $0 ? actualValue - $0 : nil }
         return CategoryPlanVersusActual(
             categoryID: categoryID,
             name: name,
             currencyCode: currencyCode,
+            opening: nil,
             planned: plannedValue,
             actual: actualValue,
             hasRecordedMovements: actualValue != 0,
-            remaining: remaining,
-            overPlan: overPlan,
             state: plannedValue == nil
                 ? .recordedWithoutPlan
                 : (actualValue == 0 ? .plannedWithoutRecord : .plannedAndRecorded)

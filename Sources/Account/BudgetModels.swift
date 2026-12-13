@@ -150,15 +150,27 @@ struct BudgetSummary: Equatable {
     var committedObligationsUnavailableReason: String?
     /// Total allocations, per currency (section 7: "Allocated").
     var allocated: [String: Decimal]
-    /// Expected income minus committed obligations minus allocations, per currency. Nil when it
-    /// cannot be computed, and then the reason is stated: it is never shown as zero (rule 4.4).
+    /// Balances carried into this period from the one before, per currency (FIN-12). They are not
+    /// income and are not folded into `unallocated`: a carried surplus is money the period may spend
+    /// on a category, not money it expects to receive.
+    var carriedIn: [String: Decimal]
+    /// Income left after commitments and allocations, per currency. Nil when it cannot be computed,
+    /// and then the reason is stated: it is never shown as zero (rule 4.4). This figure is income
+    /// only; what a person can actually still allocate is `available`.
     var unallocated: [String: Decimal]?
     var unallocatedUnavailableReason: String?
+    /// What this period can still put into an allocation: unallocated income plus the balances carried
+    /// in from the period before (FIN-12), per currency. Nil when the income side cannot be counted,
+    /// and then the reason is stated. A period with no expected income and a carried balance shows
+    /// that balance here rather than reporting that nothing is recorded.
+    var available: [String: Decimal]?
+    var availableUnavailableReason: String?
 
     /// Every currency the plan touches, sorted, so a view can render each total once.
     var currencyCodes: [String] {
         var codes = Set(expectedIncome.keys)
         codes.formUnion(allocated.keys)
+        codes.formUnion(carriedIn.keys)
         if let committedObligations {
             codes.formUnion(committedObligations.keys)
         }
@@ -170,6 +182,14 @@ struct BudgetSummary: Equatable {
     var isShortfall: Bool {
         guard let unallocated else { return false }
         return unallocated.values.contains { $0 < 0 }
+    }
+
+    /// Whether more is planned for the period than it has to allocate: expected income plus what
+    /// carried in, less commitments and allocations, has gone negative. Stated plainly, never
+    /// clamped, and never hidden behind a positive income figure.
+    var isOverspent: Bool {
+        guard let available else { return false }
+        return available.values.contains { $0 < 0 }
     }
 }
 

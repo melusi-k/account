@@ -158,6 +158,11 @@ struct BudgetView: View {
                     ForEach(available.sorted(by: { $0.key < $1.key }), id: \.key) { code, value in
                         LabeledContent("Available to allocate (\(code))", value: money(value, code))
                     }
+                    if summary.isOverspent {
+                        Text("More is planned for this period than it has: income left plus the balances carried in do not cover it.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 } else {
                     LabeledContent("Available to allocate", value: "Unavailable")
                     if let reason = summary.availableUnavailableReason {

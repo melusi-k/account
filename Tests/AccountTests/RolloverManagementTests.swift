@@ -421,8 +421,10 @@ struct RolloverManagementTests {
         let plan = try plan(context, into: february)
         #expect(try RolloverManagement.confirm(plan, in: context) == 1)
 
-        let budget = try #require(try BudgetManagement.budget(for: february, in: context))
-        let summary = try BudgetManagement.summary(budgetID: budget.id, in: context)
+        // A budget has to exist for the period before there is a summary to read, and this test is
+        // about a period whose only money is what carried in.
+        let februaryBudget = try BudgetManagement.openBudget(period: february, in: context)
+        let summary = try BudgetManagement.summary(budgetID: februaryBudget.id, in: context)
         #expect(summary.unallocated == nil)
         #expect(summary.available?["ZAR"] == 1000)
         #expect(summary.availableUnavailableReason == nil)

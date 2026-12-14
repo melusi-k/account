@@ -128,7 +128,6 @@ enum RolloverManagement {
     static func confirm(
         _ plan: RolloverPlan,
         in context: ModelContext,
-        today: CivilDate = CivilDate.today(),
         now: Date = .now
     ) throws -> Int {
         let targetStart = plan.toPeriodStartISO
@@ -146,7 +145,9 @@ enum RolloverManagement {
         // row out would write a figure into this period and every later one that no record supports.
         // The screen states the same thing; this is where it is enforced, so no path can write it.
         if let source = period(startISO: plan.fromPeriodStartISO, endISO: plan.fromPeriodEndISO) {
-            let report = try BudgetVersusActualEngine.report(period: source, today: today, in: context)
+            let report = try BudgetVersusActualEngine.report(
+                period: source, today: CivilDate.today(), in: context
+            )
             guard report.spendingIsComplete else { throw RolloverManagementError.spendingIsIncomplete }
         }
         let prepared = try pending.map { carry in

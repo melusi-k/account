@@ -69,6 +69,7 @@ struct BudgetRolloverTests {
             plannedIncomeIsComplete: true,
             receivedIncome: [:],
             receivedIncomeIsComplete: true,
+            spendingIsComplete: true,
             incomeDifference: [:],
             committedObligations: [:],
             paidAgainstCommitments: [:],
@@ -545,3 +546,4 @@ struct RolloverArchiveTests {
         #expect(event.toPeriodStartISO == "2026-02-01")
     }
 }
+

@@ -295,4 +295,3 @@ extension MonthlyReviewPayloadV1 {
         }
     }
 }
-

@@ -11,8 +11,8 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Required semantic version to publish (for example 0.2.0). Releases are created only by manually dispatching this workflow on main."
-        required: true
+        description: "Optional semantic version to publish (for example 0.2.0). Leave it empty to release the merged head as 0.<milestone>.<run number>. A merge to main releases automatically."
+        required: false
         type: string
       prerelease:
         description: "Publish this milestone as a pre-release."
@@ -32,7 +32,11 @@ concurrency:
   # push landing on main while it runs would otherwise cancel the release
   # mid-flight and leave no tag, which is what happened to 0.2.709.
   group: ios-ci-${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && 'release' || github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+  #
+  # A push to main is a merge that owes a release, so a later merge must never
+  # cancel an earlier merge's run. Only pull-request runs and branch pushes
+  # supersede each other.
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
 
 jobs:
   build-and-test:
@@ -269,9 +273,6 @@ jobs:
           set -euo pipefail
           if [[ -n "$INPUT_VERSION" ]]; then
             FULL_VERSION="$INPUT_VERSION"
-          elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            echo "A semantic release_version input is required for a manually approved release." >&2
-            exit 1
           else
             # Push and pull_request runs are not releases: keep the milestone
             # base plus the run number so the Sideloadly artifact still builds.
@@ -352,13 +353,28 @@ jobs:
     name: publish-milestone-release
     needs:
       - package-sideloadly-ipa
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_version != ''
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
+      - name: Refuse to publish a head that is no longer main
+        id: tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TIP="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          if [[ "$TIP" != "$GITHUB_SHA" ]]; then
+            echo "main is now $TIP, so $GITHUB_SHA has been superseded. Not publishing; the newer head releases on its own run."
+            echo "superseded=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "superseded=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Download validated IPA artifact
+        if: steps.tip.outputs.superseded != 'true'
         uses: actions/download-artifact@v4
         with:
           name: account-sideloadly-unsigned-ipa
@@ -366,6 +382,7 @@ jobs:
 
       - name: Validate version, IPA metadata and tag uniqueness
         id: validate
+        if: steps.tip.outputs.superseded != 'true'
         env:
           RELEASE_VERSION: ${{ needs.package-sideloadly-ipa.outputs.marketing_version }}
           BUILD_NUMBER: ${{ needs.package-sideloadly-ipa.outputs.build_number }}
@@ -418,7 +435,7 @@ jobs:
           echo "Validated $TAG (build $BUILD_NUMBER) for commit $GITHUB_SHA."
 
       - name: Publish GitHub pre-release and create exact-commit tag
-        if: steps.validate.outputs.skip != 'true'
+        if: steps.tip.outputs.superseded != 'true' && steps.validate.outputs.skip != 'true'
         env:
           RELEASE_VERSION: ${{ needs.package-sideloadly-ipa.outputs.marketing_version }}
           PRERELEASE: ${{ inputs.prerelease }}
@@ -428,6 +445,11 @@ jobs:
           set -euo pipefail
           TAG="v$RELEASE_VERSION"
           ARGS=()
+          # A push-triggered release has no dispatch input: milestone builds are
+          # always pre-releases so they never displace a full release as "Latest".
+          if [[ -z "${PRERELEASE:-}" ]]; then
+            PRERELEASE=true
+          fi
           if [[ "$PRERELEASE" == "true" ]]; then
             ARGS+=(--prerelease)
           fi
@@ -440,3 +462,15 @@ jobs:
             --generate-notes \
             --target "$GITHUB_SHA" \
             "${ARGS[@]}"
+
+      - name: Record the head the build came from
+        if: steps.tip.outputs.superseded != 'true' && steps.validate.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.package-sideloadly-ipa.outputs.marketing_version }}
+          BUILD_NUMBER: ${{ needs.package-sideloadly-ipa.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          EXISTING="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body)"
+          printf '%s\n\n%s' "Built from main at $GITHUB_SHA (build $BUILD_NUMBER)." "$EXISTING" > "$RUNNER_TEMP/release-notes.md"
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/release-notes.md"

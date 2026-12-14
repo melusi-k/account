@@ -414,6 +414,8 @@ struct RolloverView: View {
                 return "That carried balance is no longer there, so the list has been reloaded."
             case .targetPeriodIsCompleted:
                 return "This period is completed, so its carried balances are history and cannot be removed."
+            case .spendingIsIncomplete:
+                return "The period this would carry from has a spending total that leaves a row out, so its closing balance is short. Fix that row first, then confirm."
             }
         }
         return BudgetCopy.message(for: error)

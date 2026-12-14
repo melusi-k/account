@@ -69,6 +69,7 @@ struct BudgetRolloverTests {
             plannedIncomeIsComplete: true,
             receivedIncome: [:],
             receivedIncomeIsComplete: true,
+            spendingIsComplete: true,
             incomeDifference: [:],
             committedObligations: [:],
             paidAgainstCommitments: [:],

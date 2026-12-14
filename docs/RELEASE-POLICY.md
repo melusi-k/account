@@ -18,7 +18,7 @@ This policy is identical in every project repository. It is written here to be r
 | 3 | `.github/workflows/release-owed.yml`. Every 30 minutes it compares main against its newest release, finds the merged heads that no release covers, and records each on an open issue titled `Release owed: <sha>` naming the head and the run. It re-runs that head's own iOS CI run while the head is still main's tip, at most three attempts. A run cut by capacity publishes nothing. |
 | 4 | The `package-sideloadly-ipa` job resolves the version as `0.<milestone>.<run number>` and the build number as the run number. The `release_version` dispatch input exists for a deliberate version, and is the exception. |
 | 5 | The publish step defaults `PRERELEASE` to `true` when there is no dispatch input, so a release triggered by a merge is always a pre-release. |
-| 6 | `release-owed.yml` comments on the owed head's issue: `Paid by <tag>, published from head <sha>. This head was carried by that release.` The issue is never closed automatically. |
+| 6 | `release-owed.yml` comments on the owed head's issue: `Paid by <tag>, published from head <sha>. This head was carried by that release.` and then closes that issue. The debt issues are the workflow's own bookkeeping, so an open one always means that head still owes a release. This is the only class of issue an agent closes here: product issues are never closed by an agent, they are his. |
 
 ## Where this repository cannot meet the policy
 

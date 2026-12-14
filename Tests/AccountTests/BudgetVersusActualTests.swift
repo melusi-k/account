@@ -634,4 +634,3 @@ struct BudgetVersusActualTests {
         #expect(savings.lines.contains { $0.title == "Emergency fund" && $0.actual == 5000 })
     }
 }
-

@@ -83,6 +83,9 @@ struct TransactionActuals: Equatable {
     /// Income rows the reader had to skip because their amount string does not parse. A receipt in
     /// this count is money the register recorded and the income total does not hold.
     var unreadableIncomeRowCount: Int = 0
+    /// Expense rows the reader had to skip because their amount string does not parse. An expense in
+    /// this count is money the register recorded and the spending totals do not hold.
+    var unreadableExpenseRowCount: Int = 0
     /// Rows whose kind does not parse, so the reader cannot tell whether they are receipts. Counted
     /// separately from the income rows because a row of unknown kind may or may not be one.
     var unreadableKindRowCount: Int = 0
@@ -402,6 +405,8 @@ enum TransactionManagement {
             guard let amount = row.amount else {
                 if kind == .income {
                     totals.unreadableIncomeRowCount += 1
+                } else if kind == .expense {
+                    totals.unreadableExpenseRowCount += 1
                 }
                 continue
             }
@@ -800,3 +805,4 @@ enum TransactionManagement {
         )
     }
 }
+

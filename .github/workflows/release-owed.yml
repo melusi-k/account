@@ -8,8 +8,9 @@ name: Release owed
 # release lands as soon as the head is verified.
 #
 # It never publishes anything itself, never re-runs a head that is no longer
-# main's tip, never closes an issue, and gives up after three attempts on the
-# same head so it cannot become a red light nobody reads.
+# main's tip, and gives up after three attempts on the same head so it cannot
+# become a red light nobody reads. The only issues it closes are the debt issues
+# it opened itself: an open one means that head still owes a release.
 
 on:
   schedule:
@@ -87,7 +88,7 @@ jobs:
               echo "- Run: ${RUN_URL:-no push run exists for this head}"
               echo "- What did not pass: $DETAIL"
               echo ""
-              echo "The release is published by the iOS CI run for this head once its own checks pass. This issue stays open as the record until a release covers the head."
+              echo "The release is published by the iOS CI run for this head once its own checks pass. This issue stays open until a release covers the head, and is closed by the workflow when that happens."
             } > "$RUNNER_TEMP/issue-body.md"
             ISSUE_URL="$(gh issue create --repo "$REPO" --title "$TITLE" --body-file "$RUNNER_TEMP/issue-body.md")"
             NUMBER="${ISSUE_URL##*/}"
@@ -145,7 +146,9 @@ jobs:
           done
 
           # A release that lands later covers an earlier owed head. Say so on the
-          # record, with the release and the head that carried it. Never close it.
+          # record, with the release and the head that carried it, then close the
+          # debt record so that an open one always means a head still owes a release.
+          # These are the workflow's own bookkeeping issues, not product issues.
           if [[ -z "$REL_TAG" || -z "$REL_SHA" ]]; then
             exit 0
           fi
@@ -161,7 +164,8 @@ jobs:
             if [[ "$COVERAGE" == "ahead" || "$COVERAGE" == "identical" ]]; then
               printf 'Paid by %s, published from head `%s`. This head was carried by that release.\n' "$REL_TAG" "$REL_SHA" > "$RUNNER_TEMP/paid.md"
               gh issue comment "$NUMBER" --repo "$REPO" --body-file "$RUNNER_TEMP/paid.md"
-              echo "Marked #$NUMBER as paid by $REL_TAG."
+              gh issue close "$NUMBER" --repo "$REPO" --reason completed
+              echo "Paid #$NUMBER with $REL_TAG and closed the debt record."
               echo "- #$NUMBER: paid by $REL_TAG from head $REL_SHA" >> "$SUMMARY"
             fi
           done

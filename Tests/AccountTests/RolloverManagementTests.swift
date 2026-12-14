@@ -146,9 +146,13 @@ struct RolloverManagementTests {
         let plan = try plan(context, into: february)
         #expect(plan.carries.count == 1, "the plan still says what would carry")
 
-        #expect(throws: RolloverManagementError.spendingIsIncomplete) {
-            try RolloverManagement.confirm(plan, in: context)
+        var refusal: RolloverManagementError?
+        do {
+            _ = try RolloverManagement.confirm(plan, in: context)
+        } catch let error as RolloverManagementError {
+            refusal = error
         }
+        #expect(refusal == .spendingIsIncomplete)
         #expect(try RolloverManagement.events(intoPeriodStarting: february.startDate.iso8601, in: context).isEmpty)
     }
 

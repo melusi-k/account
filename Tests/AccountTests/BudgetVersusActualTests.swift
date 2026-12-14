@@ -577,6 +577,15 @@ struct BudgetVersusActualTests {
         ], "the gap names the count and nothing else is reported missing")
     }
 
+    // MARK: Every gap has a section that shows it
+
+    /// A gap subject no review section owns is a gap nobody sees: the report computes it, the review
+    /// drops it, and the two disagree about what the period is missing. Adding a subject without
+    /// giving it a home has to fail here rather than go quiet.
+    @Test func everyGapSubjectIsOwnedByAReviewSection() throws {
+        #expect(Set(BudgetVersusActualGap.Subject.allCases) == MonthlyReviewEngine.ownedSubjects)
+    }
+
     // MARK: FIN-11
 
     /// FIN-11's rule: a contribution in a savings category the budget never planned is a saving, not

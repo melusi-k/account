@@ -36,6 +36,7 @@
 - Record test results against the exact commit/PR head. A green run on an earlier commit is not evidence for a later head.
 - CI coverage: the `build-and-test` job runs the whole `Account` scheme test action, which `project.yml` defines as `AccountTests` and `AccountUITests` together. The `thread-sanitizer` and `compile-check` jobs are unit-only. A UI test that has not run in `build-and-test` has not run at all.
 - Do not weaken, skip or retry tests merely to obtain a green check.
+- Releases follow `docs/RELEASE-POLICY.md`: every merge to main publishes a pre-release from the run that verified its head, and a head whose run was cut owes a release that is recorded in the open.
 - Keep `project.yml` as the source of truth and generate the Xcode project with XcodeGen. Never hand-edit generated `account.xcodeproj`.
 - Do not commit signing credentials, provisioning profiles, secrets or user data.
 - Never change branch protection, rulesets, CODEOWNERS or merge policy without explicit authorisation.

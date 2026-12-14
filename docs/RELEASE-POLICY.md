@@ -8,6 +8,7 @@ This policy is identical in every project repository. It is written here to be r
 4. Version and build number are computed from the run, never typed by hand. A deliberate version is possible but is the exception, not the path.
 5. Releases publish as pre-releases by default, so the newest build never pins itself as Latest ahead of the next one.
 6. When a release covers an owed head, the record says which release and which head carried it.
+7. The release name and the attached build file are the same name, so a download identifies its build without opening anything.
 
 ## How this repository meets it
 
@@ -19,6 +20,7 @@ This policy is identical in every project repository. It is written here to be r
 | 4 | The `package-sideloadly-ipa` job resolves the version as `0.<milestone>.<run number>` and the build number as the run number. The `release_version` dispatch input exists for a deliberate version, and is the exception. |
 | 5 | The publish step defaults `PRERELEASE` to `true` when there is no dispatch input, so a release triggered by a merge is always a pre-release. |
 | 6 | `release-owed.yml` comments on the owed head's issue: `Paid by <tag>, published from head <sha>. This head was carried by that release.` and then closes that issue. The debt issues are the workflow's own bookkeeping, so an open one always means that head still owes a release. This is the only class of issue an agent closes here: product issues are never closed by an agent, they are his. |
+| 7 | The packaging job names the IPA `account-v<version>.ipa` and the instructions `account-v<version>-INSTALL-SIDELOADLY.txt`, and the publish step titles the release `account-v<version>` and attaches those files under their own names. A release `account-v0.2.932` carries `account-v0.2.932.ipa`. |
 
 ## Where this repository cannot meet the policy
 

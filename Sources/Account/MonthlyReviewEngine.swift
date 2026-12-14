@@ -161,7 +161,9 @@ enum MonthlyReviewEngine {
             state: .stated,
             lines: lines,
             note: nil,
-            subjects: [.budget]
+            // The spending gap belongs here: an expense row the reader could not read is a gap in
+            // these category totals, and a subject no section owns is a gap nobody would see.
+            subjects: [.budget, .unreadableSpending]
         )
     }
 
@@ -293,3 +295,4 @@ extension MonthlyReviewPayloadV1 {
         }
     }
 }
+

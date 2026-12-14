@@ -206,31 +206,34 @@ struct CommitmentOccurrenceCaptureTests {
 
     // MARK: The ledger
 
-    /// Money settles the oldest occurrence first, so a late payment tops up the month it was meant
-    /// for and a second month is only settled once the first is covered.
+    /// The ledger allocates the period's payments oldest first, whatever wrote them. A single
+    /// payment that covers two occurrences settles the first and part-pays the second, which is what
+    /// the register produces when a person records one payment against a commitment for two months.
+    /// The capture itself refuses to create such a payment for the occurrence it is aimed at, so this
+    /// is the ledger's own rule, tested where it runs.
     @Test func paymentsSettleTheOldestOccurrenceFirst() throws {
         let context = try makeContainer().mainContext
         let january = try period(containing: "2026-01-15")
         let rent = try commitment(context)
-        let housing = try category(context, "Housing")
-
-        try CommitmentManagement.recordOccurrencePayment(
-            commitmentID: rent.id,
-            occurrenceOn: try date("2026-01-01"),
+        let pauses = try CommitmentManagement.storedPauseValues(for: rent.id, in: context)
+        let payment = CommitmentPayment(
+            id: UUID(),
+            dateISO: "2026-01-01",
+            periodStartISO: "2026-01-01",
             amount: try amount("1500"),
-            financialCategoryID: housing.id,
-            paidOn: try date("2026-01-01"),
-            accountingDay: 1,
-            in: context
+            refundedAmount: 0
         )
 
-        let occurrences = try states(context, rent, in: january)
+        let occurrences = try CommitmentOccurrenceLedger.states(
+            for: rent, pauses: pauses, payments: [payment], from: january.startDate, count: 12
+        )
         let first = try #require(occurrences.first)
         let second = try #require(occurrences.dropFirst().first)
         let firstDate = try date("2026-01-01")
         let secondDate = try date("2026-02-01")
         #expect(first.date == firstDate)
         #expect(first.isPaid)
+        #expect(first.outstanding == 0)
         #expect(second.date == secondDate)
         #expect(second.isPartPaid)
         #expect(second.settled == 500)

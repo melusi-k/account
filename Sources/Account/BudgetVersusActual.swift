@@ -77,6 +77,8 @@ struct BudgetVersusActualGap: Equatable, Identifiable, Sendable {
         case plannedIncome
         case receivedIncomeWithoutExpectation
         case unreadableReceivedIncome
+        /// An expense row whose amount cannot be read, so the spending figures leave it out (FIN-09).
+        case unreadableSpending
         case expectedIncomeWithoutAmount
         case committedObligations
         case paidAndOutstandingCommitments
@@ -116,6 +118,10 @@ struct BudgetVersusActual: Equatable, Sendable {
     /// whose amount string or kind does not parse, because then the received income total leaves out
     /// money the register recorded while still looking finished.
     var receivedIncomeIsComplete: Bool
+    /// Whether every expense row the period holds was counted. False when the reader had to skip an
+    /// expense row whose amount does not parse, because then the spending totals leave out money the
+    /// register recorded while still looking finished.
+    var spendingIsComplete: Bool
     /// Received less planned, per currency. Present only where an expectation exists, because a
     /// difference against no expectation is not a number.
     var incomeDifference: [String: Decimal]
@@ -197,6 +203,17 @@ enum BudgetVersusActualEngine {
             gaps.append(BudgetVersusActualGap(
                 subject: .unreadableReceivedIncome,
                 reason: "Received income leaves out \(unreadableIncomeParts.joined(separator: " and ")), so the total counts only the rows that could be read."
+            ))
+        }
+
+        // An expense row the reader could not read is money the register recorded and the spending
+        // totals do not hold. Counted and named here, so the totals are never presented as complete
+        // when they are not (FIN-09).
+        if actuals.unreadableExpenseRowCount > 0 {
+            let rows = actuals.unreadableExpenseRowCount == 1 ? "row" : "rows"
+            gaps.append(BudgetVersusActualGap(
+                subject: .unreadableSpending,
+                reason: "Spending leaves out \(actuals.unreadableExpenseRowCount) expense \(rows) whose amount could not be read, so the total counts only the rows that could be read."
             ))
         }
 
@@ -388,6 +405,7 @@ enum BudgetVersusActualEngine {
             plannedIncomeIsComplete: expectationsWithoutAmount.isEmpty,
             receivedIncome: actuals.income,
             receivedIncomeIsComplete: unreadableIncomeParts.isEmpty,
+            spendingIsComplete: actuals.unreadableExpenseRowCount == 0,
             incomeDifference: incomeDifference,
             committedObligations: committedTotals.amountsByCurrency,
             paidAgainstCommitments: paidAgainstCommitments,
@@ -411,3 +429,4 @@ enum BudgetVersusActualEngine {
         return try context.fetch(descriptor).first?.name
     }
 }
+

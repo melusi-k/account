@@ -805,4 +805,3 @@ enum TransactionManagement {
         )
     }
 }
-

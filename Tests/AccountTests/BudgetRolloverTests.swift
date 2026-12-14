@@ -546,4 +546,3 @@ struct RolloverArchiveTests {
         #expect(event.toPeriodStartISO == "2026-02-01")
     }
 }
-

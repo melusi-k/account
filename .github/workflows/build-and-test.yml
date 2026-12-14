@@ -310,6 +310,8 @@ jobs:
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
 
       - name: Package unsigned IPA for Sideloadly
+        env:
+          MARKETING_VERSION: ${{ steps.version.outputs.marketing_version }}
         run: |
           APP_PATH="$RUNNER_TEMP/account.xcarchive/Products/Applications/Account.app"
           test -d "$APP_PATH"
@@ -319,17 +321,17 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$OUTPUT_DIR/Payload/Account.app/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$OUTPUT_DIR/Payload/Account.app/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$OUTPUT_DIR/Payload/Account.app/Info.plist"
-          ditto -c -k --sequesterRsrc --keepParent "$OUTPUT_DIR/Payload" "$OUTPUT_DIR/account-sideloadly-unsigned.ipa"
-          unzip -t "$OUTPUT_DIR/account-sideloadly-unsigned.ipa"
+          ditto -c -k --sequesterRsrc --keepParent "$OUTPUT_DIR/Payload" "$OUTPUT_DIR/account-v$MARKETING_VERSION.ipa"
+          unzip -t "$OUTPUT_DIR/account-v$MARKETING_VERSION.ipa"
 
-          cat > "$OUTPUT_DIR/INSTALL-SIDELOADLY.txt" <<'EOF'
+          cat > "$OUTPUT_DIR/account-v$MARKETING_VERSION-INSTALL-SIDELOADLY.txt" <<'EOF'
           account — Sideloadly test build
 
           This IPA is intentionally unsigned. Import it into Sideloadly and let Sideloadly sign it with your own Apple ID for your connected test device.
 
           1. Download and install Sideloadly from its official website.
           2. Connect and trust your iPhone/iPad, then select it in Sideloadly.
-          3. Drag account-sideloadly-unsigned.ipa into Sideloadly.
+          3. Drag the .ipa file from this download into Sideloadly.
           4. Sign in to your Apple ID in Sideloadly when prompted, then start the sideload.
           5. If iOS requires it, enable Developer Mode and trust the developer profile under Settings.
 
@@ -343,8 +345,8 @@ jobs:
         with:
           name: account-sideloadly-unsigned-ipa
           path: |
-            ${{ runner.temp }}/sideloadly-output/account-sideloadly-unsigned.ipa
-            ${{ runner.temp }}/sideloadly-output/INSTALL-SIDELOADLY.txt
+            ${{ runner.temp }}/sideloadly-output/account-v${{ steps.version.outputs.marketing_version }}.ipa
+            ${{ runner.temp }}/sideloadly-output/account-v${{ steps.version.outputs.marketing_version }}-INSTALL-SIDELOADLY.txt
           if-no-files-found: error
           retention-days: 14
 
@@ -403,8 +405,8 @@ jobs:
           fi
           echo "skip=false" >> "$GITHUB_OUTPUT"
 
-          IPA_PATH="release-assets/account-sideloadly-unsigned.ipa"
-          INSTALL_PATH="release-assets/INSTALL-SIDELOADLY.txt"
+          IPA_PATH="release-assets/account-$TAG.ipa"
+          INSTALL_PATH="release-assets/account-$TAG-INSTALL-SIDELOADLY.txt"
           test -s "$IPA_PATH"
           test -s "$INSTALL_PATH"
 
@@ -454,11 +456,13 @@ jobs:
             ARGS+=(--prerelease)
           fi
 
+          # The release name and the attached build file are the same string, so
+          # a download identifies its build without opening anything.
           gh release create "$TAG" \
-            release-assets/account-sideloadly-unsigned.ipa#"account-$RELEASE_VERSION-build-$BUILD_NUMBER.ipa (unsigned)" \
-            release-assets/INSTALL-SIDELOADLY.txt#"Sideloadly installation instructions" \
+            "release-assets/account-$TAG.ipa" \
+            "release-assets/account-$TAG-INSTALL-SIDELOADLY.txt" \
             --repo "$GITHUB_REPOSITORY" \
-            --title "account $TAG (build $BUILD_NUMBER)" \
+            --title "account-$TAG" \
             --generate-notes \
             --target "$GITHUB_SHA" \
             "${ARGS[@]}"

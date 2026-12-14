@@ -311,6 +311,7 @@ struct BudgetVersusActualTests {
         #expect(open.isComplete)
         #expect(open.receivedIncome == ["ZAR": Decimal(32000)], "the receipt that reads is counted")
         #expect(open.receivedIncomeIsComplete, "every income row in this period could be read")
+        #expect(open.spendingIsComplete, "every expense row in this period could be read")
         #expect(open.plannedIncomeIsComplete)
         #expect(open.paidAgainstCommitmentsIsComplete)
         #expect(open.outstandingCommitmentsIsComplete)
@@ -542,6 +543,40 @@ struct BudgetVersusActualTests {
         ])
     }
 
+    // MARK: An expense the reader cannot read leaves spending incomplete
+
+    /// An expense row whose amount string does not parse is skipped by the reader. Without a flag and
+    /// a gap the report shows a finished spending total that quietly leaves the row out, which is the
+    /// same fault as an unreadable receipt: the figure looks complete and is not.
+    @Test func anExpenseTheReaderCannotReadLeavesSpendingIncomplete() throws {
+        let context = try makeContainer().mainContext
+        let january = try completePeriod(context)
+        context.insert(TransactionRecord(
+            kindRawValue: "expense",
+            amountCanonical: "not a number",
+            currencyCode: "ZAR",
+            dateISO: "2026-01-06",
+            periodStartISO: "2026-01-01",
+            periodEndISO: "2026-01-31",
+            note: "written with an amount the reader cannot parse"
+        ))
+        try context.save()
+
+        let report = try report(context, in: january, today: "2026-01-15")
+
+        let housing = try #require(report.categories.first)
+        #expect(report.categories.count == 1, "the row that does not read adds no category row")
+        #expect(housing.actual == Decimal(9500), "the total counts only what parsed")
+        #expect(report.spendingIsComplete == false)
+        #expect(report.isComplete == false)
+        #expect(report.gaps == [
+            BudgetVersusActualGap(
+                subject: .unreadableSpending,
+                reason: "Spending leaves out 1 expense row whose amount could not be read, so the total counts only the rows that could be read."
+            )
+        ], "the gap names the count and nothing else is reported missing")
+    }
+
     // MARK: FIN-11
 
     /// FIN-11's rule: a contribution in a savings category the budget never planned is a saving, not
@@ -599,3 +634,4 @@ struct BudgetVersusActualTests {
         #expect(savings.lines.contains { $0.title == "Emergency fund" && $0.actual == 5000 })
     }
 }
+

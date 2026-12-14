@@ -1,0 +1,109 @@
+import XCTest
+
+/// Screenshots of the app as a person meets it, for the owner to look at without a device.
+///
+/// This suite is a capture, not a gate: the build-and-test job skips it, and only the screen-capture
+/// workflow runs it. Each image is attached under the name of the screen it shows, and a screen that
+/// is an empty state says so in its name, so an empty list is never passed off as the feature.
+final class ScreenCaptureUITests: XCTestCase {
+    override func setUpWithError() throws {
+        // A capture keeps going after a missing element: the screens after it are still worth having,
+        // and the failure is recorded either way.
+        continueAfterFailure = true
+    }
+
+    @MainActor
+    func testCaptureLightAppearance() throws {
+        try capture(dark: false)
+    }
+
+    @MainActor
+    func testCaptureDarkAppearance() throws {
+        try capture(dark: true)
+    }
+
+    @MainActor
+    private func capture(dark: Bool) throws {
+        let app = XCUIApplication()
+        var arguments = ["-hasCompletedFirstLaunchSetup", "NO", "-automaticBackupEnabled", "NO"]
+        if dark { arguments += ["-AppleInterfaceStyle", "Dark"] }
+        app.launchArguments = arguments
+        app.launch()
+
+        let suffix = dark ? "dark" : "light"
+
+        // First launch, as it actually opens.
+        if app.staticTexts["Welcome"].waitForExistence(timeout: 30) {
+            shot(app, "01-first-launch-\(suffix)")
+            let saveButton = app.buttons["Save and start"]
+            var scrolls = 0
+            while !saveButton.isHittable && scrolls < 12 {
+                app.swipeUp()
+                scrolls += 1
+            }
+            saveButton.tap()
+        }
+
+        XCTAssertTrue(app.tabBars.buttons["Commitments"].waitForExistence(timeout: 30))
+        shot(app, "02-commitments-empty-state-\(suffix)")
+
+        // One commitment, recorded through the form exactly as a person would.
+        let addButton = app.buttons["Add commitment"].firstMatch
+        if addButton.waitForExistence(timeout: 15) {
+            addButton.tap()
+            let nameField = app.textFields["Name, required"]
+            if nameField.waitForExistence(timeout: 20) {
+                nameField.tap()
+                nameField.typeText("Rent")
+                let categoryPicker = app.buttons.matching(
+                    NSPredicate(format: "label BEGINSWITH %@", "Category")
+                ).firstMatch
+                if categoryPicker.waitForExistence(timeout: 10) {
+                    categoryPicker.tap()
+                    let household = app.buttons["Household"].firstMatch
+                    if household.waitForExistence(timeout: 10) { household.tap() }
+                }
+                let typePicker = app.buttons.matching(
+                    NSPredicate(format: "label BEGINSWITH %@", "Type")
+                ).firstMatch
+                if typePicker.waitForExistence(timeout: 10) {
+                    typePicker.tap()
+                    let onceOff = app.buttons["Once-off"].firstMatch
+                    if onceOff.waitForExistence(timeout: 10) { onceOff.tap() }
+                }
+                shot(app, "03-add-commitment-form-\(suffix)")
+                app.buttons["Save"].firstMatch.tap()
+            }
+        }
+
+        XCTAssertTrue(app.staticTexts["Rent"].waitForExistence(timeout: 30), "the recorded commitment is not in the list")
+        shot(app, "04-commitments-one-recorded-\(suffix)")
+
+        app.staticTexts["Rent"].firstMatch.tap()
+        if app.navigationBars.firstMatch.waitForExistence(timeout: 20) {
+            shot(app, "05-commitment-detail-\(suffix)")
+            let back = app.navigationBars.buttons.element(boundBy: 0)
+            if back.exists { back.tap() }
+        }
+
+        let accountTab = app.tabBars.buttons["Account"]
+        if accountTab.waitForExistence(timeout: 15) {
+            accountTab.tap()
+            shot(app, "06-account-empty-state-\(suffix)")
+        }
+
+        let settingsTab = app.tabBars.buttons["Settings"]
+        if settingsTab.waitForExistence(timeout: 15) {
+            settingsTab.tap()
+            shot(app, "07-settings-\(suffix)")
+        }
+    }
+
+    @MainActor
+    private func shot(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

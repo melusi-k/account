@@ -1,0 +1,111 @@
+name: Release owed
+
+# Every merge to main owes a release. iOS CI cuts that release in the same run
+# that verifies the head, so this workflow only covers the case where that run
+# was cut by runner capacity or failed before the publish job could run: it
+# works out from facts which merge is owed a release and re-runs that head's own
+# checks, so the release lands as soon as the head is verified.
+#
+# It never publishes anything itself, never touches a head that is no longer
+# main's tip, and gives up after three attempts on the same head so it cannot
+# become a red light nobody reads.
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: release-owed
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    name: reconcile
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Reconcile main against its releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          REPO="$GITHUB_REPOSITORY"
+          WORKFLOW="build-and-test.yml"
+          MAX_ATTEMPTS=3
+
+          TIP="$(gh api "repos/$REPO/commits/main" --jq .sha)"
+          echo "main is at $TIP"
+
+          RELEASED=""
+          for TAG in $(gh api "repos/$REPO/releases?per_page=20" --jq '.[].tag_name'); do
+            COMMIT="$(gh api "repos/$REPO/commits/$TAG" --jq .sha)"
+            if [[ "$COMMIT" == "$TIP" ]]; then
+              RELEASED="$TAG"
+              break
+            fi
+          done
+
+          if [[ -n "$RELEASED" ]]; then
+            echo "Release $RELEASED already covers $TIP. Nothing owed."
+            exit 0
+          fi
+
+          echo "No release covers $TIP yet, so a release is owed."
+
+          RUNS="$(gh api "repos/$REPO/actions/workflows/$WORKFLOW/runs?head_sha=$TIP&per_page=30")"
+          RUN_ID="$(jq -r '[.workflow_runs[] | select(.event=="push")] | sort_by(.created_at) | last | .id // ""' <<<"$RUNS")"
+
+          if [[ -z "$RUN_ID" ]]; then
+            echo "No push run exists for $TIP, so one is dispatched on main."
+            gh workflow run "$WORKFLOW" --ref main --repo "$REPO"
+            {
+              echo "### Release owed for $TIP"
+              echo ""
+              echo "No push run existed for this merge, so a run was dispatched on main."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          read -r STATUS CONCLUSION ATTEMPT URL < <(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq '[.status, (.conclusion // ""), (.run_attempt // 1), .html_url] | @tsv')
+          echo "Newest push run for $TIP: $URL ($STATUS, ${CONCLUSION:-not finished}, attempt $ATTEMPT of $MAX_ATTEMPTS)"
+
+          if [[ "$STATUS" != "completed" ]]; then
+            echo "Waiting for that run to finish. Nothing to do."
+            exit 0
+          fi
+
+          if (( ATTEMPT >= MAX_ATTEMPTS )); then
+            CUT="$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --jq '[.jobs[] | select(.conclusion=="cancelled" or .conclusion=="failure") | "\(.name): \(.conclusion)"] | join(", ")')"
+            echo "Giving up on $TIP after $ATTEMPT attempts. A person has to decide what happens next."
+            {
+              echo "### Release owed, attempts exhausted for $TIP"
+              echo ""
+              echo "Run: $URL"
+              echo ""
+              echo "Jobs that did not pass: ${CUT:-none recorded}"
+              echo ""
+              echo "This head needs a human re-run of its iOS CI run, or a newer merge will supersede it."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if [[ "$CONCLUSION" == "success" ]]; then
+            echo "That run is green but published no release, so its publish job must have failed. Re-running the failed jobs."
+            gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun-failed-jobs"
+          else
+            echo "That run did not finish green. Re-running it."
+            gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun"
+          fi
+
+          {
+            echo "### Release owed for $TIP"
+            echo ""
+            echo "Run: $URL (attempt $ATTEMPT of $MAX_ATTEMPTS)"
+            echo ""
+            echo "Re-ran it. The release is cut by that run's publish job once the head passes."
+          } >> "$GITHUB_STEP_SUMMARY"

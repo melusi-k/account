@@ -96,10 +96,13 @@ jobs:
           # project.yml defines that scheme's test action as AccountTests and AccountUITests.
           # The UI suite runs here and nowhere else; thread-sanitizer and compile-check are
           # unit-only. Removing the UI bundle from this step would mean it never runs in CI.
+          # ScreenCaptureUITests is skipped on purpose: it exists to take screenshots, not to gate a
+          # pull request, and the screen-capture workflow runs it by name.
           xcodebuild test-without-building \
             -project account.xcodeproj \
             -scheme Account \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
+            -skip-testing:AccountUITests/ScreenCaptureUITests \
             -resultBundlePath "$RUNNER_TEMP/AccountTests.xcresult" \
             CODE_SIGNING_ALLOWED=NO
 

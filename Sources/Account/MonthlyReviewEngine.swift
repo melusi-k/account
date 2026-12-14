@@ -30,6 +30,25 @@ enum MonthlyReviewEngine {
         )
     }
 
+    /// Every gap subject a section owns. A subject no section owns is a gap nobody sees, so a test
+    /// holds this against `BudgetVersusActualGap.Subject.allCases`: adding a subject to the report
+    /// without giving it a home fails the suite instead of going quiet.
+    static var ownedSubjects: Set<BudgetVersusActualGap.Subject> {
+        [
+            .plannedIncome,
+            .receivedIncomeWithoutExpectation,
+            .expectedIncomeWithoutAmount,
+            .unreadableReceivedIncome,
+            .committedObligations,
+            .paidAndOutstandingCommitments,
+            .unreconciledPayments,
+            .paymentsWithoutCommitmentLine,
+            .budget,
+            .unreadableSpending,
+            .unreadableSavingsContributions
+        ]
+    }
+
     /// A section and the FIN-09 subjects whose gaps belong to it.
     private struct SectionDraft {
         let kind: ReviewSectionKind

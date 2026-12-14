@@ -583,7 +583,8 @@ struct BudgetVersusActualTests {
     /// drops it, and the two disagree about what the period is missing. Adding a subject without
     /// giving it a home has to fail here rather than go quiet.
     @Test func everyGapSubjectIsOwnedByAReviewSection() throws {
-        #expect(Set(BudgetVersusActualGap.Subject.allCases) == MonthlyReviewEngine.ownedSubjects)
+        let owned = MonthlyReviewEngine.ownedSubjects
+        #expect(Set(BudgetVersusActualGap.Subject.allCases) == owned)
     }
 
     // MARK: FIN-11

@@ -72,7 +72,7 @@ struct CategoryPlanVersusActual: Equatable, Identifiable, Sendable {
 /// A figure this period cannot produce, with the reason. A screen shows the reason; it never shows a
 /// zero in place of a missing input (rule 4.4).
 struct BudgetVersusActualGap: Equatable, Identifiable, Sendable {
-    enum Subject: String, Sendable {
+    enum Subject: String, Sendable, CaseIterable {
         case budget
         case plannedIncome
         case receivedIncomeWithoutExpectation

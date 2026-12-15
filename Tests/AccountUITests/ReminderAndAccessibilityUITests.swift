@@ -423,7 +423,9 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
     /// header reads "Commitment 1 of N", never "Commitment 1 of 1").
     @MainActor
     func testTheMonthlyAccountAndHistoryJourneyUsesLabelledControlsOnly() throws {
-        let app = launchFresh(permission: "notDetermined")
+        // Launched with the answer-path timing flag (issue #197) so the app measures each step of an
+        // answer and shows the numbers for this test to print. It changes no control and no wait.
+        let app = launchFresh(permission: "notDetermined", extraArguments: ["-answerPathTiming"])
         finishSetup(app)
         addCommitment(named: "Labelled journey commitment", in: app)
 
@@ -473,6 +475,13 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
                     "Paid from the joint account",
                     "The note text never reached the field, so anything after this would be testing an empty note.\n\(app.debugDescription)"
                 )
+                // Issue #197: the app's own measurement of that answer, printed so the run's log
+                // carries the numbers. Nothing is asserted on it: the assertion above is the proof
+                // of the note, and this says which step held the main thread while it was typed.
+                let timing = app.staticTexts["walkthrough.answerTiming"]
+                if timing.waitForExistence(timeout: 2) {
+                    print("ANSWER-PATH TIMING: \(timing.label)")
+                }
                 // Dismiss the keyboard so the advance button stays hittable; the
                 // note itself is saved by the advance button's action either way.
                 if app.keyboards.buttons["return"].waitForExistence(timeout: 2) {

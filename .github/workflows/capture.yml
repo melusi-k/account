@@ -1,0 +1,81 @@
+name: Screen capture
+
+# Rolling screenshots of the app for the owner: the app run in a simulator, one PNG per screen,
+# light and dark, published on a branch so the images can be looked at without a device. This is a
+# dispatch, not a gate: it never runs on a pull request and cannot fail one.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  capture:
+    name: capture
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Select an available iPhone simulator
+        id: simulator
+        run: |
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); devices=[d for group in data["devices"].values() for d in group if d.get("isAvailable") and d.get("name","").startswith("iPhone")]; print(devices[0]["udid"] if devices else "")')"
+          if [ -z "$DEVICE_ID" ]; then
+            echo "No available iPhone simulator was found on this runner." >&2
+            exit 1
+          fi
+          echo "id=$DEVICE_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Warm up the simulator
+        run: |
+          # The first launches on a cold simulator stall and get killed, which would take the first
+          # capture with them. Boot first and build once before asking for any screenshots.
+          xcrun simctl boot "${{ steps.simulator.outputs.id }}" || true
+          xcrun simctl bootstatus "${{ steps.simulator.outputs.id }}" -b
+          xcodebuild build-for-testing \
+            -project account.xcodeproj \
+            -scheme Account \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Capture the screens
+        run: |
+          xcodebuild test-without-building \
+            -project account.xcodeproj \
+            -scheme Account \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
+            -only-testing:AccountUITests/ScreenCaptureUITests \
+            -resultBundlePath "$RUNNER_TEMP/Capture.xcresult" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Extract the PNGs
+        run: |
+          mkdir -p shots
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Capture.xcresult" --output-path shots
+          echo "--- exported files"
+          ls -la shots
+          if [ -f shots/manifest.json ]; then cat shots/manifest.json; fi
+
+      - name: Publish the screenshots on a branch
+        run: |
+          BRANCH="shots-${{ github.run_number }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          mkdir -p "docs/screenshots/$BRANCH"
+          find shots -name '*.png' -maxdepth 2 -exec cp {} "docs/screenshots/$BRANCH/" \;
+          ls -la "docs/screenshots/$BRANCH"
+          git add docs/screenshots
+          git commit -m "Screenshots from run ${{ github.run_number }}" || echo "nothing to commit"
+          git push origin "$BRANCH"

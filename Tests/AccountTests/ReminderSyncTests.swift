@@ -35,6 +35,10 @@ struct ReminderSyncTests {
         func removePendingReminders() async {
             calls.append(.removeAll)
         }
+
+        func scheduleDueReminder(_ candidate: DueReminderCandidate, at time: LocalTimeOfDay) async throws {}
+
+        func removeDueReminders() async {}
     }
 
     private func makeContainer() throws -> ModelContainer {

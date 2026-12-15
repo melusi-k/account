@@ -132,4 +132,3 @@ final class CommitmentJourneyUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Turn on reminders"].exists)
     }
 }
-

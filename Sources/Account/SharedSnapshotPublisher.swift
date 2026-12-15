@@ -16,18 +16,25 @@ enum SharedSnapshotPublisher {
     ) {
         // The period is the one containing `now`, not the wall clock, so a snapshot can be written
         // for a known date and the widget's period label matches the store it read.
-        guard let overview = try? MonthlyAccountStore.currentPeriodOverview(
-                  accountingDay: accountingDay,
-                  in: context,
-                  today: CivilDate(localDate: now)
-              )
-        else { return }
+        // Issue #197: the steps below are timed, because this whole call runs on the main thread in
+        // the same turn as the answer that triggered it.
+        let timing = AnswerPathTiming.shared
+        let overview = timing.measure("snapshotOverview") {
+            try? MonthlyAccountStore.currentPeriodOverview(
+                accountingDay: accountingDay,
+                in: context,
+                today: CivilDate(localDate: now)
+            )
+        }
+        guard let overview else { return }
 
         var entries: [SharedSnapshotEntry] = []
         var isInProgress = false
         var isCompleted = false
         if let workingID = overview.workingAccountID,
-           let walkthrough = try? MonthlyAccountStore.walkthroughEntries(for: workingID, sort: .alphabetical, in: context) {
+           let walkthrough = timing.measure("snapshotEntries", {
+               try? MonthlyAccountStore.walkthroughEntries(for: workingID, sort: .alphabetical, in: context)
+           }) {
             // Quick actions (AC-052): each entry carries its commitment identity, whether
             // it is recurring and whether an open pause covers today, so the widget can
             // offer pause or resume. The pause state read is best-effort like the rest of
@@ -88,22 +95,26 @@ enum SharedSnapshotPublisher {
         // the file write for the same reason, because a failed write is not a reason to leave the
         // Watch showing yesterday.
         let deliver = sendToWatch ?? { snapshot in WatchSnapshotSender.shared.send(snapshot) }
-        deliver(snapshot)
+        timing.measure("snapshotWatch") { deliver(snapshot) }
 
         // The file, and the widget that reads it, are the parts that need the container.
         guard store.isAvailable else { return }
         var wrote = true
-        do {
-            try store.write(snapshot)
-        } catch {
-            // A widget that cannot be told is not a reason the app fails, but it is also not a
-            // reason to reload a timeline that would read the old file.
-            wrote = false
+        timing.measure("snapshotWrite") {
+            do {
+                try store.write(snapshot)
+            } catch {
+                // A widget that cannot be told is not a reason the app fails, but it is also not a
+                // reason to reload a timeline that would read the old file.
+                wrote = false
+            }
         }
         if wrote {
             // The widget's own timeline only refreshes every thirty minutes, so without this a
             // change the user just made in the app stayed invisible on the home screen until then.
-            WidgetCenter.shared.reloadTimelines(ofKind: "AccountStatusWidget")
+            timing.measure("snapshotWidgetReload") {
+                WidgetCenter.shared.reloadTimelines(ofKind: "AccountStatusWidget")
+            }
         }
     }
 }

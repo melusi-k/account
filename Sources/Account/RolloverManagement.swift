@@ -9,6 +9,10 @@ enum RolloverManagementError: Error, Equatable {
     case eventNotFound
     /// The period the balance would carry into, or did carry into, is closed. Its figures are history.
     case targetPeriodIsCompleted
+    /// The source period's spending total leaves out a row the reader could not read, so the closing
+    /// balance it produces is short and a carry written from it would put that shortfall into every
+    /// later period.
+    case spendingIsIncomplete
 }
 
 /// FIN-12 (issue #87): where the rollover rules and carried balances are read and written.
@@ -137,6 +141,15 @@ enum RolloverManagement {
         }
         let pending = try pendingCarries(of: plan, in: context)
         guard !pending.isEmpty else { return 0 }
+        // A carry is signed and compounds: confirming one from a spending total that we know leaves a
+        // row out would write a figure into this period and every later one that no record supports.
+        // The screen states the same thing; this is where it is enforced, so no path can write it.
+        if let source = period(startISO: plan.fromPeriodStartISO, endISO: plan.fromPeriodEndISO) {
+            let report = try BudgetVersusActualEngine.report(
+                period: source, today: CivilDate.today(), in: context
+            )
+            guard report.spendingIsComplete else { throw RolloverManagementError.spendingIsIncomplete }
+        }
         let prepared = try pending.map { carry in
             (carry, try canonicalText(for: carry.amount, currencyCode: carry.currencyCode))
         }

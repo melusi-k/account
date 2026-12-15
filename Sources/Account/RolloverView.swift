@@ -133,6 +133,17 @@ struct RolloverView: View {
                 } header: {
                     Text("Confirm")
                 }
+            } else if !previousSpendingGaps.isEmpty {
+                Section {
+                    ForEach(previousSpendingGaps, id: \.self) { reason in
+                        Text(reason)
+                    }
+                    Text("Nothing carries while that total is incomplete: a closing balance worked out from it is short, and a carried balance is signed and follows the period into every later one.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                } header: {
+                    Text("Confirm")
+                }
             } else if !pendingCarries.isEmpty {
                 Section {
                     ForEach(pendingCarries) { carry in
@@ -243,6 +254,15 @@ struct RolloverView: View {
     private var previousPeriod: AccountingPeriod? {
         guard let currentPeriod else { return nil }
         return try? AccountingCalendarEngine.previousPeriod(before: currentPeriod, accountingDay: accountingDay)
+    }
+
+    /// The previous period's spending gaps, in the words the monthly review uses. A carry worked out
+    /// from a total that leaves a row out is a figure nothing supports, so the screen states it and
+    /// offers no confirmation.
+    private var previousSpendingGaps: [String] {
+        (previousReport?.gaps ?? [])
+            .filter { $0.subject == .unreadableSpending }
+            .map(\.reason)
     }
 
     private var previousReport: BudgetVersusActual? {
@@ -394,6 +414,8 @@ struct RolloverView: View {
                 return "That carried balance is no longer there, so the list has been reloaded."
             case .targetPeriodIsCompleted:
                 return "This period is completed, so its carried balances are history and cannot be removed."
+            case .spendingIsIncomplete:
+                return "The period this would carry from has a spending total that leaves a row out, so its closing balance is short. Fix that row first, then confirm."
             }
         }
         return BudgetCopy.message(for: error)

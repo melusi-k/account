@@ -122,6 +122,40 @@ struct RolloverManagementTests {
         #expect(try RolloverManagement.events(intoPeriodStarting: february.startDate.iso8601, in: context).isEmpty)
     }
 
+    // MARK: A carry is refused from an incomplete spending total
+
+    /// A carry is signed and compounds. Confirming one from a spending total that leaves a row out
+    /// writes a figure no record supports into this period and every later one, so it is refused
+    /// rather than warned about.
+    @Test func aCarryIsRefusedWhenTheSpendingTotalLeavesARowOut() throws {
+        let context = try makeContainer().mainContext
+        try closedJanuary(context)
+        context.insert(TransactionRecord(
+            kindRawValue: "expense",
+            amountCanonical: "not a number",
+            currencyCode: "ZAR",
+            dateISO: "2026-01-20",
+            periodStartISO: "2026-01-01",
+            periodEndISO: "2026-01-31",
+            note: "written with an amount the reader cannot parse"
+        ))
+        try context.save()
+        let february = try period(containing: "2026-02-15")
+        let housing = try category(context, "Housing")
+        try RolloverManagement.setRule(.carry, for: housing.id, in: context)
+        let plan = try plan(context, into: february)
+        #expect(plan.carries.count == 1, "the plan still says what would carry")
+
+        var refusal: RolloverManagementError?
+        do {
+            _ = try RolloverManagement.confirm(plan, in: context)
+        } catch let error as RolloverManagementError {
+            refusal = error
+        }
+        #expect(refusal == .spendingIsIncomplete)
+        #expect(try RolloverManagement.events(intoPeriodStarting: february.startDate.iso8601, in: context).isEmpty)
+    }
+
     // MARK: AC-2: an open period carries nothing out of it
 
     @Test func anOpenSourceBudgetCarriesNothing() throws {

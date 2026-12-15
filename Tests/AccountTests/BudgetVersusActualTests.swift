@@ -669,7 +669,10 @@ struct BudgetVersusActualTests {
         try allocate(context, budgetID: budget.id, label: "Housing", value: "5000")
 
         let model = BudgetVersusActualScreenModel(report: try report(context, in: january))
-        let row = try #require(try #require(model.report).categories.first)
+        // Two steps on purpose: a #require nested inside a #require expands recursively, which the
+        // compiler refuses.
+        let stated = try #require(model.report)
+        let row = try #require(stated.categories.first)
 
         #expect(model.state == .stated)
         #expect(model.hasCategories)

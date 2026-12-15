@@ -131,4 +131,61 @@ final class CommitmentJourneyUITests: XCTestCase {
         }
         XCTAssertTrue(app.buttons["Turn on reminders"].exists)
     }
+
+    /// Each field keeps the text that was typed into it.
+    ///
+    /// The three fields on this form shared one Bool focus value, and a Bool shared by three
+    /// fields makes them all claim the same focus: SwiftUI resolves it to the first of them in
+    /// the hierarchy, so tapping Amount or Note can send the keyboard, and the text, back to
+    /// Name. This types into all three in turn and asserts each one holds its own text, which is
+    /// the assertion that fails on that behaviour.
+    @MainActor
+    func testEachFieldKeepsItsOwnText() throws {
+        let app = XCUIApplication()
+        app.launch()
+        completeFirstLaunchSetupIfPresent(app)
+
+        openAddCommitmentSheet(app)
+
+        let nameField = app.textFields["Name, required"]
+        nameField.tapAndTypeText("Rent", in: app)
+
+        let amountField = app.textFields["Amount"]
+        scrollTo(amountField, in: app)
+        amountField.tapAndTypeText("250.00", in: app)
+
+        let noteField = app.textFields["One-line note"]
+        scrollTo(noteField, in: app)
+        noteField.tapAndTypeText("Paid from the joint account", in: app)
+
+        XCTAssertEqual(
+            nameField.value as? String,
+            "Rent",
+            "The name field does not hold its own text. \(app.debugDescription)"
+        )
+        XCTAssertEqual(
+            amountField.value as? String,
+            "250.00",
+            "The amount field does not hold its own text. \(app.debugDescription)"
+        )
+        XCTAssertEqual(
+            noteField.value as? String,
+            "Paid from the joint account",
+            "The note field does not hold its own text. \(app.debugDescription)"
+        )
+    }
+
+    /// Scrolls the form until the element can be tapped, so a field below the fold is reachable.
+    @MainActor
+    private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {
+        var scrolls = 0
+        while !element.isHittable && scrolls < 8 {
+            app.swipeUp()
+            scrolls += 1
+        }
+        XCTAssertTrue(
+            element.isHittable,
+            "Could not bring \(element) on screen to tap it. \(app.debugDescription)"
+        )
+    }
 }

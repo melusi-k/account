@@ -1,24 +1,35 @@
 name: Release owed
 
 # A merge to main owes a release, and iOS CI publishes it in the same run that
-# verifies the head. This workflow only covers the case where that did not
-# happen: the run was cut by runner capacity, it failed, or its publish job
-# failed. It works the debt out from facts, records it in the open on an issue
-# that names the head and the run, and re-runs the head's own checks so the
-# release lands as soon as the head is verified.
+# verifies the head. This workflow covers the case where that did not happen:
+# the run was cut by runner capacity, it failed, or its publish job did not
+# publish. It works the debt out from facts and records it in the open on an
+# issue that names the head and the run.
 #
-# It never publishes anything itself, never re-runs a head that is no longer
-# main's tip, and gives up after three attempts on the same head so it cannot
-# become a red light nobody reads. The only issues it closes are the debt issues
-# it opened itself: an open one means that head still owes a release.
+# It is triggered by iOS CI finishing on main, because a debt can only be created
+# when a merge's own CI run finishes. The schedule is a backstop for the case
+# where that event never arrives; the schedule has never fired in this repository,
+# which is why the event is the trigger that matters.
+#
+# It records and it reports. It never publishes a release and never re-runs CI:
+# if it could, it would eventually do that at the wrong moment. The only issues it
+# closes are the debt issues it opened itself, when a later release covers them.
 
 on:
+  workflow_run:
+    workflows: ["iOS CI"]
+    types: [completed]
+    branches: [main]
   schedule:
     - cron: '7,37 * * * *'
   workflow_dispatch:
+    inputs:
+      head:
+        description: "A head sha to record as owing a release. Leave empty for a normal reconcile."
+        required: false
+        type: string
 
 permissions:
-  actions: write
   contents: read
   issues: write
 
@@ -35,123 +46,113 @@ jobs:
       - name: Reconcile main against its releases
         env:
           GH_TOKEN: ${{ github.token }}
+          REQUESTED_HEAD: ${{ inputs.head }}
         run: |
           set -euo pipefail
           REPO="$GITHUB_REPOSITORY"
           WORKFLOW="build-and-test.yml"
-          MAX_ATTEMPTS=3
           SUMMARY="$GITHUB_STEP_SUMMARY"
 
+          # Every decision goes to the summary, including the quiet ones, so a run
+          # that does nothing still says what it saw and why it did nothing.
+          say() {
+            echo "$*"
+            echo "- $*" >> "$SUMMARY"
+          }
+
           TIP="$(gh api "repos/$REPO/commits/main" --jq .sha)"
-          echo "main is at $TIP"
-
-          # The newest release and the head it was published from.
-          REL_TAG="$(gh api "repos/$REPO/releases?per_page=1" --jq '.[0].tag_name // ""')"
-          REL_SHA=""
-          if [[ -n "$REL_TAG" ]]; then
-            REL_SHA="$(gh api "repos/$REPO/commits/$REL_TAG" --jq .sha)"
-            echo "newest release is $REL_TAG from $REL_SHA"
-          fi
-
-          # Every head merged since that release still owes a release of its own.
-          UNRELEASED=""
-          if [[ -n "$REL_SHA" ]]; then
-            UNRELEASED="$(gh api "repos/$REPO/compare/$REL_SHA...main" --jq '.commits[].sha' || true)"
-          fi
-
-          if [[ -z "$UNRELEASED" ]]; then
-            UNRELEASED="$TIP"
-          fi
-
-          if [[ "$REL_SHA" == "$TIP" ]]; then
-            echo "Release $REL_TAG already covers main's tip. Nothing owed."
-            exit 0
-          fi
+          say "main is at \`$TIP\`"
 
           gh api "repos/$REPO/issues?state=all&per_page=100" > "$RUNNER_TEMP/issues.json" || echo '[]' > "$RUNNER_TEMP/issues.json"
 
           record_debt() {
-            local SHA="$1" RUN_URL="$2" DETAIL="$3"
+            local SHA="$1" DETAIL="$2"
             local SHORT="${SHA:0:7}"
             local TITLE="Release owed: $SHORT"
             local NUMBER
             NUMBER="$(jq -r --arg t "$TITLE" '[.[] | select(.title == $t) | .number] | first // ""' "$RUNNER_TEMP/issues.json")"
             if [[ -n "$NUMBER" ]]; then
-              echo "Debt for $SHORT is already recorded on #$NUMBER."
-              echo "- #$NUMBER already records the debt for $SHORT" >> "$SUMMARY"
+              say "the debt for $SHORT is already recorded on #$NUMBER"
               return
             fi
             {
-              echo "This head is merged to main and owes a release."
+              echo "This head is merged to main and owes a release of its own."
               echo ""
               echo "- Head: \`$SHA\`"
-              echo "- Run: ${RUN_URL:-no push run exists for this head}"
-              echo "- What did not pass: $DETAIL"
+              echo "- What is recorded: $DETAIL"
               echo ""
-              echo "The release is published by the iOS CI run for this head once its own checks pass. This issue stays open until a release covers the head, and is closed by the workflow when that happens."
+              echo "This workflow records and reports. It never publishes a release and never re-runs CI."
+              echo "A release is published by the iOS CI run for this head once that head's own checks pass."
+              echo "This issue stays open until a release covers the head, and is closed by this workflow when that happens."
             } > "$RUNNER_TEMP/issue-body.md"
             ISSUE_URL="$(gh issue create --repo "$REPO" --title "$TITLE" --body-file "$RUNNER_TEMP/issue-body.md")"
             NUMBER="${ISSUE_URL##*/}"
-            echo "Recorded the debt for $SHORT on #$NUMBER."
-            echo "- #$NUMBER records the debt for $SHORT ($DETAIL)" >> "$SUMMARY"
+            say "recorded the debt for $SHORT on #$NUMBER"
           }
+
+          # A named head, recorded deliberately. This is how a head that slipped
+          # past before this workflow worked gets onto the record.
+          if [[ -n "$REQUESTED_HEAD" ]]; then
+            SHA="$(gh api "repos/$REPO/commits/$REQUESTED_HEAD" --jq .sha)"
+            say "back-fill requested for $REQUESTED_HEAD, resolved to \`$SHA\`"
+            record_debt "$SHA" "recorded on request, for the record"
+            exit 0
+          fi
+
+          REL_TAG="$(gh api "repos/$REPO/releases?per_page=1" --jq '.[0].tag_name // ""')"
+          REL_SHA=""
+          if [[ -n "$REL_TAG" ]]; then
+            REL_SHA="$(gh api "repos/$REPO/commits/$REL_TAG" --jq .sha)"
+            say "the newest release is $REL_TAG from \`$REL_SHA\`"
+          fi
+
+          if [[ "$REL_SHA" == "$TIP" ]]; then
+            say "release $REL_TAG already covers main's tip, nothing owed"
+            exit 0
+          fi
+
+          UNRELEASED=""
+          if [[ -n "$REL_SHA" ]]; then
+            UNRELEASED="$(gh api "repos/$REPO/compare/$REL_SHA...main" --jq '.commits[].sha' || true)"
+          fi
+          if [[ -z "$UNRELEASED" ]]; then
+            UNRELEASED="$TIP"
+          fi
 
           for SHA in $UNRELEASED; do
             SHORT="${SHA:0:7}"
             RUNS="$(gh api "repos/$REPO/actions/workflows/$WORKFLOW/runs?head_sha=$SHA&per_page=30")"
-            read -r RUN_ID STATUS CONCLUSION ATTEMPT RUN_URL < <(jq -r '[.workflow_runs[] | select(.event=="push")] | sort_by(.created_at) | last | [(.id // ""), (.status // ""), (.conclusion // ""), (.run_attempt // 1), (.html_url // "")] | @tsv' <<<"$RUNS")
+            read -r RUN_ID STATUS CONCLUSION RUN_URL < <(jq -r '[.workflow_runs[] | select(.event=="push")] | sort_by(.created_at) | last | [(.id // ""), (.status // ""), (.conclusion // ""), (.html_url // "")] | @tsv' <<<"$RUNS")
 
             if [[ -z "$RUN_ID" ]]; then
-              echo "$SHORT has no push run."
-              record_debt "$SHA" "" "no push run exists for this head"
-              if [[ "$SHA" == "$TIP" ]]; then
-                echo "Dispatching a run for main's tip."
-                gh workflow run "$WORKFLOW" --ref main --repo "$REPO"
-              fi
+              say "$SHORT has no push run, so it cannot have published a release"
+              record_debt "$SHA" "no push run exists for this head"
               continue
             fi
 
             if [[ "$STATUS" != "completed" ]]; then
-              echo "$SHORT is still being verified by $RUN_URL. Not owed yet."
+              say "$SHORT is still being verified by $RUN_URL, not owed yet"
               continue
             fi
 
             if [[ "$CONCLUSION" == "success" ]]; then
-              echo "$SHORT is green but no release covers it, so its publish job failed."
-              record_debt "$SHA" "$RUN_URL" "the run passed but no release was published"
+              say "$SHORT is green but no release covers it, so its publish job did not publish"
+              record_debt "$SHA" "the run passed but no release was published"
             else
               CUT="$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --jq '[.jobs[] | select(.conclusion=="cancelled" or .conclusion=="failure") | "\(.name): \(.conclusion)"] | join(", ")')"
-              echo "$SHORT did not finish green ($CONCLUSION)."
-              record_debt "$SHA" "$RUN_URL" "${CUT:-$CONCLUSION}"
+              say "$SHORT did not finish green ($CONCLUSION)"
+              record_debt "$SHA" "${CUT:-$CONCLUSION}"
             fi
-
-            if [[ "$SHA" != "$TIP" ]]; then
-              echo "$SHORT is no longer main's tip, so it is recorded and not re-run. The next release will cover it."
-              continue
-            fi
-
-            if (( ATTEMPT >= MAX_ATTEMPTS )); then
-              echo "Giving up on $SHORT after $ATTEMPT attempts. A person has to decide what happens next."
-              echo "- $SHORT: attempts exhausted after $ATTEMPT, needs a human re-run ($RUN_URL)" >> "$SUMMARY"
-              continue
-            fi
-
-            if [[ "$CONCLUSION" == "success" ]]; then
-              gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun-failed-jobs"
-            else
-              gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun"
-            fi
-            echo "Re-ran $RUN_URL (attempt $ATTEMPT of $MAX_ATTEMPTS)."
-            echo "- $SHORT: re-ran $RUN_URL (attempt $ATTEMPT of $MAX_ATTEMPTS)" >> "$SUMMARY"
           done
 
           # A release that lands later covers an earlier owed head. Say so on the
           # record, with the release and the head that carried it, then close the
           # debt record so that an open one always means a head still owes a release.
-          # These are the workflow's own bookkeeping issues, not product issues.
           if [[ -z "$REL_TAG" || -z "$REL_SHA" ]]; then
+            say "there is no release to compare against, so no debt record can be closed"
             exit 0
           fi
+          CLOSED=0
           for NUMBER in $(jq -r '[.[] | select(.state=="open" and (.title | startswith("Release owed: "))) | .number] | .[]' "$RUNNER_TEMP/issues.json"); do
             HEAD="$(jq -r --argjson n "$NUMBER" '[.[] | select(.number==$n) | .body] | first' "$RUNNER_TEMP/issues.json" | sed -nE 's/.*Head: `([0-9a-f]{40})`.*/\1/p' | head -1)"
             if [[ -z "$HEAD" ]]; then
@@ -165,7 +166,10 @@ jobs:
               printf 'Paid by %s, published from head `%s`. This head was carried by that release.\n' "$REL_TAG" "$REL_SHA" > "$RUNNER_TEMP/paid.md"
               gh issue comment "$NUMBER" --repo "$REPO" --body-file "$RUNNER_TEMP/paid.md"
               gh issue close "$NUMBER" --repo "$REPO" --reason completed
-              echo "Paid #$NUMBER with $REL_TAG and closed the debt record."
-              echo "- #$NUMBER: paid by $REL_TAG from head $REL_SHA" >> "$SUMMARY"
+              say "#$NUMBER paid by $REL_TAG from head \`$REL_SHA\` and closed"
+              CLOSED=$((CLOSED+1))
             fi
           done
+          if [[ "$CLOSED" == "0" ]]; then
+            say "no open debt record was paid by $REL_TAG"
+          fi

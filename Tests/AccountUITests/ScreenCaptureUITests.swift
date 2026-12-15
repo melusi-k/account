@@ -25,7 +25,17 @@ final class ScreenCaptureUITests: XCTestCase {
     @MainActor
     private func capture(dark: Bool) throws {
         let app = XCUIApplication()
-        var arguments = ["-hasCompletedFirstLaunchSetup", "NO", "-automaticBackupEnabled", "NO"]
+        var arguments = [
+            "-hasCompletedFirstLaunchSetup", "NO",
+            "-automaticBackupEnabled", "NO",
+            // A store of this test's own. The two appearance runs used to share the default store,
+            // so the dark run's "Rent" was still there when the light run saved its own: the app
+            // raised its duplicate-name warning, XCTest's default handler cancelled it, the sheet
+            // stayed open, and the "Rent" the test then waited on was the text in the form rather
+            // than a row in the list. It could never become hittable, which is the failure the
+            // capture has been reporting at line 91.
+            "-uiTestStoreName", "capture-\(dark ? "dark" : "light")-\(UUID().uuidString)"
+        ]
         if dark { arguments += ["-AppleInterfaceStyle", "Dark"] }
         app.launchArguments = arguments
         app.launch()
@@ -45,6 +55,14 @@ final class ScreenCaptureUITests: XCTestCase {
         }
 
         XCTAssertTrue(app.tabBars.buttons["Commitments"].waitForExistence(timeout: 30))
+        // The store is this capture's own only while the app honours `-uiTestStoreName`. If it stops,
+        // both appearance runs silently share the default store again and the screenshots start
+        // showing each other's records. This is the check that catches that: an empty list here
+        // means the named store was used.
+        XCTAssertTrue(
+            app.staticTexts["No commitments yet"].waitForExistence(timeout: 30),
+            "The commitments list was not empty, so -uiTestStoreName was not honoured and this capture is sharing the default store. \(app.debugDescription)"
+        )
         shot(app, "02-commitments-empty-state-\(suffix)")
 
         // One commitment, recorded through the form exactly as a person would.

@@ -34,12 +34,15 @@ struct LiveActivityProgressSync: View {
     /// the controller still believes this session owns the activity, so an activity the user
     /// dismissed, or one already ended on completion, is left alone.
     private func sync() {
-        guard let sessionID = LiveActivityController.state(in: .standard).activeSessionID,
-              let content = try? MonthlyAccountStore.liveActivityContent(
+        guard let sessionID = LiveActivityController.state(in: .standard).activeSessionID else { return }
+        // Issue #197: timed, because this runs on the main thread in the same turn as the answer
+        // that changed the store, and it reads the whole store to do it.
+        AnswerPathTiming.shared.measure("liveActivitySync") {
+            guard let content = try? MonthlyAccountStore.liveActivityContent(
                 workingAccountID: sessionID,
                 in: modelContext
-              )
-        else { return }
-        LiveActivityEnvironment.coordinator.progressChanged(sessionID: sessionID, content: content)
+            ) else { return }
+            LiveActivityEnvironment.coordinator.progressChanged(sessionID: sessionID, content: content)
+        }
     }
 }

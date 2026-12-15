@@ -28,6 +28,11 @@ on:
         description: "A head sha to record as owing a release. Leave empty for a normal reconcile."
         required: false
         type: string
+      dry_run:
+        description: "Report what would be paid and closed, without commenting or closing anything."
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -47,6 +52,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REQUESTED_HEAD: ${{ inputs.head }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
           REPO="$GITHUB_REPOSITORY"
@@ -90,6 +96,43 @@ jobs:
             say "recorded the debt for $SHORT on #$NUMBER"
           }
 
+          # A release covers every head merged before it, including the one that is main's tip right
+          # now. This runs before the "nothing owed" early exit on purpose: a record sitting on the
+          # tip is paid by the release cut from that same tip, and the exit used to skip it, so such
+          # a record could never close until a later release landed.
+          close_paid_records() {
+            if [[ -z "$REL_TAG" || -z "$REL_SHA" ]]; then
+              say "there is no release to compare against, so no debt record can be closed"
+              return
+            fi
+            local CLOSED=0 NUMBER HEAD COVERAGE
+            for NUMBER in $(jq -r '[.[] | select(.state=="open" and (.title | startswith("Release owed: "))) | .number] | .[]' "$RUNNER_TEMP/issues.json"); do
+              HEAD="$(jq -r --argjson n "$NUMBER" '[.[] | select(.number==$n) | .body] | first' "$RUNNER_TEMP/issues.json" | sed -nE 's/.*Head: `([0-9a-f]{40})`.*/\1/p' | head -1)"
+              if [[ -z "$HEAD" ]]; then
+                continue
+              fi
+              if gh issue view "$NUMBER" --repo "$REPO" --json comments --jq '[.comments[].body] | join("\n")' | grep -qF "Paid by $REL_TAG"; then
+                continue
+              fi
+              COVERAGE="$(gh api "repos/$REPO/compare/$HEAD...$REL_SHA" --jq .status || echo "")"
+              if [[ "$COVERAGE" == "ahead" || "$COVERAGE" == "identical" ]]; then
+                if [[ "${DRY_RUN:-false}" == "true" ]]; then
+                  say "dry run: #$NUMBER (head \`${HEAD:0:7}\`) is paid by $REL_TAG from \`$REL_SHA\` and would be closed"
+                  CLOSED=$((CLOSED+1))
+                  continue
+                fi
+                printf 'Paid by %s, published from head `%s`. This head was carried by that release.\n' "$REL_TAG" "$REL_SHA" > "$RUNNER_TEMP/paid.md"
+                gh issue comment "$NUMBER" --repo "$REPO" --body-file "$RUNNER_TEMP/paid.md"
+                gh issue close "$NUMBER" --repo "$REPO" --reason completed
+                say "#$NUMBER paid by $REL_TAG from head \`$REL_SHA\` and closed"
+                CLOSED=$((CLOSED+1))
+              fi
+            done
+            if [[ "$CLOSED" == "0" ]]; then
+              say "no open debt record was paid by $REL_TAG"
+            fi
+          }
+
           # A named head, recorded deliberately. This is how a head that slipped
           # past before this workflow worked gets onto the record.
           if [[ -n "$REQUESTED_HEAD" ]]; then
@@ -105,6 +148,8 @@ jobs:
             REL_SHA="$(gh api "repos/$REPO/commits/$REL_TAG" --jq .sha)"
             say "the newest release is $REL_TAG from \`$REL_SHA\`"
           fi
+
+          close_paid_records()
 
           if [[ "$REL_SHA" == "$TIP" ]]; then
             say "release $REL_TAG already covers main's tip, nothing owed"
@@ -153,31 +198,6 @@ jobs:
             fi
           done
 
-          # A release that lands later covers an earlier owed head. Say so on the
-          # record, with the release and the head that carried it, then close the
-          # debt record so that an open one always means a head still owes a release.
-          if [[ -z "$REL_TAG" || -z "$REL_SHA" ]]; then
-            say "there is no release to compare against, so no debt record can be closed"
-            exit 0
-          fi
-          CLOSED=0
-          for NUMBER in $(jq -r '[.[] | select(.state=="open" and (.title | startswith("Release owed: "))) | .number] | .[]' "$RUNNER_TEMP/issues.json"); do
-            HEAD="$(jq -r --argjson n "$NUMBER" '[.[] | select(.number==$n) | .body] | first' "$RUNNER_TEMP/issues.json" | sed -nE 's/.*Head: `([0-9a-f]{40})`.*/\1/p' | head -1)"
-            if [[ -z "$HEAD" ]]; then
-              continue
-            fi
-            if gh issue view "$NUMBER" --repo "$REPO" --json comments --jq '[.comments[].body] | join("\n")' | grep -qF "Paid by $REL_TAG"; then
-              continue
-            fi
-            COVERAGE="$(gh api "repos/$REPO/compare/$HEAD...$REL_SHA" --jq .status || echo "")"
-            if [[ "$COVERAGE" == "ahead" || "$COVERAGE" == "identical" ]]; then
-              printf 'Paid by %s, published from head `%s`. This head was carried by that release.\n' "$REL_TAG" "$REL_SHA" > "$RUNNER_TEMP/paid.md"
-              gh issue comment "$NUMBER" --repo "$REPO" --body-file "$RUNNER_TEMP/paid.md"
-              gh issue close "$NUMBER" --repo "$REPO" --reason completed
-              say "#$NUMBER paid by $REL_TAG from head \`$REL_SHA\` and closed"
-              CLOSED=$((CLOSED+1))
-            fi
-          done
-          if [[ "$CLOSED" == "0" ]]; then
-            say "no open debt record was paid by $REL_TAG"
-          fi
+          # A release that lands later covers an earlier owed head; that is handled above, before
+          # the early exit for a release that already covers the tip, so a record on the tip closes
+          # on the same run that would otherwise have said there was nothing owed.

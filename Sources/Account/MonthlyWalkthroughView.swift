@@ -327,6 +327,16 @@ struct MonthlyWalkthroughView: View {
                         noteDraft.move(to: entries, at: currentIndex)
                     }
                 }
+
+                if AnswerPathTiming.shared.isEnabled {
+                    // Issue #197 evidence: what the app itself measured for the last answer, in one
+                    // line a UI test can read. Below the buttons so it moves no control, and only
+                    // under the launch flag.
+                    Text(AnswerPathTiming.shared.report)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("walkthrough.answerTiming")
+                }
             }
             .padding()
         }
@@ -516,23 +526,33 @@ struct MonthlyWalkthroughView: View {
 
     private func select(_ answer: AccountAnswer, for entry: WalkthroughEntry) {
         let noteHadFocus = noteFieldFocused
+        // Issue #197: every step of an answer is timed, so one run says which of them holds the main
+        // thread while a note is being typed. Silent unless the app was launched with the flag.
+        let timing = AnswerPathTiming.shared
+        timing.beginAnswer()
         do {
-            try MonthlyAccountStore.recordAnswer(
-                entryID: entry.id,
-                answer: answer,
-                note: noteDraft.text,
-                in: modelContext
-            )
+            try timing.measure("recordAnswer") {
+                try MonthlyAccountStore.recordAnswer(
+                    entryID: entry.id,
+                    answer: answer,
+                    note: noteDraft.text,
+                    in: modelContext
+                )
+            }
             let index = currentIndex
-            entries = try MonthlyAccountStore.walkthroughEntries(
-                for: accountID,
-                sort: sortPreference,
-                groupingEnabled: groupingEnabled,
-                in: modelContext
-            )
+            entries = try timing.measure("reloadEntries") {
+                try MonthlyAccountStore.walkthroughEntries(
+                    for: accountID,
+                    sort: sortPreference,
+                    groupingEnabled: groupingEnabled,
+                    in: modelContext
+                )
+            }
             currentIndex = min(index, entries.count)
             noteDraft.adoptReload(entries, at: currentIndex)
-            pendingChanges = (try? AccountHistoryStore.pendingChanges(workingAccountID: accountID, in: modelContext)) ?? []
+            pendingChanges = timing.measure("pendingChanges") {
+                (try? AccountHistoryStore.pendingChanges(workingAccountID: accountID, in: modelContext)) ?? []
+            }
             restoreNoteFocus(noteHadFocus)
             if currentIndex < entries.count,
                MonthlyAccountEngine.requiresOnceOffDecision(entries[currentIndex]) {
@@ -540,7 +560,9 @@ struct MonthlyWalkthroughView: View {
             }
             // The progress update is pushed by LiveActivityProgressSync, which watches the store;
             // this screen no longer writes the activity's copy itself, so there is one writer.
-            SharedSnapshotPublisher.publish(in: modelContext, accountingDay: accountingDay)
+            timing.measure("snapshotPublish") {
+                SharedSnapshotPublisher.publish(in: modelContext, accountingDay: accountingDay)
+            }
         } catch {
             saveError = "The answer could not be saved. Nothing was stored; try again. \(error.localizedDescription)"
         }

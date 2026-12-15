@@ -51,8 +51,7 @@ final class CommitmentJourneyUITests: XCTestCase {
         openAddCommitmentSheet(app)
 
         let nameField = app.textFields["Name, required"]
-        nameField.tap()
-        nameField.typeText("Rent")
+        nameField.tapAndTypeText("Rent", in: app)
 
         // SwiftUI exposes a labelled Picker as "<title>, <label>" (for example
         // "Category, Category, required"), so match on the prefix rather than the
@@ -133,3 +132,4 @@ final class CommitmentJourneyUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Turn on reminders"].exists)
     }
 }
+

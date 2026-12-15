@@ -160,4 +160,3 @@ final class IncomeEditUITests: XCTestCase {
         app.navigationBars["Edit income received"].buttons["Cancel"].firstMatch.tap()
     }
 }
-

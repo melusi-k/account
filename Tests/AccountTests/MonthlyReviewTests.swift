@@ -312,4 +312,56 @@ struct MonthlyReviewTests {
         #expect(reconciliation.outstanding == Decimal(7500), "the commitment's own accounting is what it was")
         #expect(reconciliation.state == .partiallyPaid)
     }
+
+    // MARK: - The screen's state handling (#85's review screen)
+
+    /// The review screen's four states: no period, nothing to review, a stated review, and a
+    /// completed period whose review is history and cannot be explained here.
+    @Test func theScreenStatesTheReviewAndRefusesToEditACompletedOne() throws {
+        let context = try makeContainer().mainContext
+        let january = try period(containing: "2026-01-15")
+
+        let empty = MonthlyReviewScreenModel(review: try review(context, in: january), isFrozen: false)
+        #expect(empty.state == .nothingToShow, "a period with no lines says so instead of showing empty sections")
+        #expect(empty.canEditExplanations)
+
+        try expectedIncome(context)
+        try commitment(context, name: "Rent", firstDue: "2026-01-01")
+        let stated = MonthlyReviewScreenModel(review: try review(context, in: january), isFrozen: false)
+        #expect(stated.state == .stated)
+        #expect(stated.sections.contains { $0.kind == .savings && $0.state == .notConfigured },
+                "an unconfigured section reaches the screen as it is, not as a zero")
+        #expect(stated.canEditExplanations)
+
+        let frozen = MonthlyReviewScreenModel(review: try review(context, in: january), isFrozen: true)
+        #expect(!frozen.canEditExplanations, "a completed period's review is history")
+
+        let unavailable = MonthlyReviewScreenModel(review: nil, isFrozen: false)
+        #expect(unavailable.state == .periodUnavailable)
+        #expect(!unavailable.canEditExplanations)
+    }
+
+    /// A line's state is said in plain words, an explanation is shown as the person wrote it, and a
+    /// state the screen does not know is stated rather than guessed at.
+    @Test func theScreenSaysEachLineInPlainWordsAndKeepsTheExplanationAsWritten() throws {
+        let context = try makeContainer().mainContext
+        let january = try period(containing: "2026-01-15")
+        try expectedIncome(context)
+        let rent = try commitment(context, name: "Rent", firstDue: "2026-01-01")
+        try payment(context, toward: rent, amount: "2000", date: "2026-01-03")
+        try MonthlyReviewManagement.setExplanation(
+            "Short because the car needed tyres",
+            forLineKey: "commitment|\(rent.id.uuidString)",
+            period: january,
+            in: context
+        )
+
+        let model = MonthlyReviewScreenModel(review: try review(context, in: january), isFrozen: false)
+        let line = try #require(model.review?.lines.first { $0.key == "commitment|\(rent.id.uuidString)" })
+
+        #expect(MonthlyReviewCopy.lineStateLabel(line.state) == "Partly paid.")
+        #expect(line.explanation == "Short because the car needed tyres", "the screen shows the person's own words")
+        #expect(MonthlyReviewCopy.lineStateLabel("somethingTheEngineAdded") == "Recorded as somethingTheEngineAdded.",
+                "an unknown state is stated plainly rather than guessed at")
+    }
 }

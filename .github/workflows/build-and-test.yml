@@ -299,6 +299,8 @@ jobs:
       - thread-sanitizer
     runs-on: macos-latest
     timeout-minutes: 45
+    # Only main can publish what this packages, so only main pays for it (issue #207).
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     outputs:
       marketing_version: ${{ steps.version.outputs.marketing_version }}
       build_number: ${{ steps.version.outputs.build_number }}

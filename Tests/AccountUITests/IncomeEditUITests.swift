@@ -57,13 +57,16 @@ final class IncomeEditUITests: XCTestCase {
     /// Replaces a field's text exactly. An empty text field reports its placeholder as its value,
     /// so the delete count is only ever a no-op on an empty field.
     @MainActor
-    private func replaceText(_ field: XCUIElement, with value: String) {
-        field.tap()
+    private func replaceText(_ field: XCUIElement, with value: String, in app: XCUIApplication) {
         let current = (field.value as? String) ?? ""
-        if !current.isEmpty {
-            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count + 1))
+        if current.isEmpty {
+            field.tapAndTypeText(value, in: app)
+        } else {
+            field.tapAndTypeText(
+                String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count + 1) + value,
+                in: app
+            )
         }
-        field.typeText(value)
     }
 
     @MainActor
@@ -76,12 +79,10 @@ final class IncomeEditUITests: XCTestCase {
 
         let name = app.textFields["Name"].firstMatch
         XCTAssertTrue(name.waitForExistence(timeout: 15))
-        name.tap()
-        name.typeText("Edit Path Salary")
+        name.tapAndTypeText("Edit Path Salary", in: app)
 
         let amount = app.textFields["Expected amount"].firstMatch
-        amount.tap()
-        amount.typeText("4950")
+        amount.tapAndTypeText("4950", in: app)
 
         app.navigationBars["New income source"].buttons["Save"].firstMatch.tap()
 
@@ -97,7 +98,7 @@ final class IncomeEditUITests: XCTestCase {
 
         let editAmount = app.textFields["Expected amount"].firstMatch
         XCTAssertTrue(editAmount.waitForExistence(timeout: 10), "The editor did not load the source's amount. \(app.debugDescription)")
-        replaceText(editAmount, with: "5500")
+        replaceText(editAmount, with: "5500", in: app)
         app.navigationBars["Edit income source"].buttons["Save"].firstMatch.tap()
 
         XCTAssertTrue(app.navigationBars["Income"].waitForExistence(timeout: 15), "Saving the source edit did not return to the income screen. \(app.debugDescription)")
@@ -125,8 +126,7 @@ final class IncomeEditUITests: XCTestCase {
 
         let amount = app.textFields["Amount received"].firstMatch
         XCTAssertTrue(amount.waitForExistence(timeout: 15))
-        amount.tap()
-        amount.typeText("20")
+        amount.tapAndTypeText("20", in: app)
         app.navigationBars["Income received"].buttons["Save"].firstMatch.tap()
 
         // A receipt recorded on its own reads "Not expected"; that is the row to tap.
@@ -141,7 +141,7 @@ final class IncomeEditUITests: XCTestCase {
 
         let editAmount = app.textFields["Amount received"].firstMatch
         XCTAssertTrue(editAmount.waitForExistence(timeout: 10), "The editor did not load the receipt's amount. \(app.debugDescription)")
-        replaceText(editAmount, with: "25")
+        replaceText(editAmount, with: "25", in: app)
         app.navigationBars["Edit income received"].buttons["Save"].firstMatch.tap()
 
         XCTAssertTrue(app.navigationBars["Income"].waitForExistence(timeout: 15), "Saving the receipt edit did not return to the income screen. \(app.debugDescription)")

@@ -36,11 +36,24 @@ struct CommitmentFormView: View {
     @AppStorage("accountingDay") private var accountingDay = 1
 
     @State private var name = ""
-    /// Whether a field in the form holds the keyboard. A sheet that closes while a field still
-    /// holds focus can leave the keyboard on screen over the screen behind it, which is what makes
-    /// the row that was just saved unreachable: ScreenCaptureUITests waits for the "Rent" row to be
-    /// hittable after Save and it never becomes so. Focus is dropped before the sheet is dismissed.
-    @FocusState private var fieldFocused: Bool
+
+    /// Which field in the form holds the keyboard, one case per field.
+    ///
+    /// Not a single Bool: a Bool shared by three fields makes all three claim the same focus, and
+    /// SwiftUI resolves that to the first of them in the hierarchy, so tapping Amount or Note can
+    /// put the keyboard back on Name and send what the person types into the wrong field.
+    ///
+    /// Cleared before the sheet is dismissed. A sheet that closes while a field still holds focus
+    /// can leave the keyboard on screen over the screen behind it, which is what made the row that
+    /// was just saved unreachable: ScreenCaptureUITests waits for the "Rent" row to be hittable
+    /// after Save and it never became so.
+    private enum FormField: Hashable {
+        case name
+        case amount
+        case note
+    }
+
+    @FocusState private var focusedField: FormField?
     @State private var selectedCategoryID: UUID? = nil
     @State private var kind: CommitmentKind? = nil
     @State private var onceOffDueDate = Date()
@@ -187,7 +200,7 @@ struct CommitmentFormView: View {
 
             Section("Commitment") {
                 TextField("Name", text: $name)
-                    .focused($fieldFocused)
+                    .focused($focusedField, equals: .name)
                     .accessibilityLabel("Name, required")
                 Picker("Category", selection: $selectedCategoryID) {
                     Text("Choose a category").tag(UUID?.none)
@@ -224,7 +237,7 @@ struct CommitmentFormView: View {
 
             Section("Amount (optional)") {
                 TextField("Amount", text: $amountText)
-                    .focused($fieldFocused)
+                    .focused($focusedField, equals: .amount)
                     .keyboardType(.decimalPad)
                 Picker("Currency", selection: $currencyCode) {
                     Text("Choose a currency").tag(String?.none)
@@ -236,7 +249,7 @@ struct CommitmentFormView: View {
 
             Section("Note (optional)") {
                 TextField("One-line note", text: $note)
-                    .focused($fieldFocused)
+                    .focused($focusedField, equals: .note)
             }
         }
         .navigationTitle(mode.title)
@@ -331,7 +344,7 @@ struct CommitmentFormView: View {
                     in: modelContext
                 )
             }
-            fieldFocused = false
+            focusedField = nil
             dismiss()
         } catch CommitmentManagementError.possibleDuplicate(let names) {
             duplicateNames = names

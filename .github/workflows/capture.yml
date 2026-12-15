@@ -5,6 +5,11 @@ name: Screen capture
 # dispatch, not a gate: it never runs on a pull request and cannot fail one.
 
 on:
+  # Nightly at 04:00 SAST (02:00 UTC), plus a manual dispatch when a UI change needs visual proof.
+  # Not on every merge: this job competes for the same macOS pool as the release job, and a merge
+  # that cannot cut its release because a screenshot job took the runner is the worse trade.
+  schedule:
+    - cron: '0 2 * * *'
   workflow_dispatch:
 
 permissions:
@@ -68,6 +73,8 @@ jobs:
           if [ -f shots/manifest.json ]; then cat shots/manifest.json; fi
 
       - name: Publish the screenshots on a branch
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           BRANCH="shots-${{ github.run_number }}"
           git config user.name "github-actions[bot]"
@@ -75,6 +82,24 @@ jobs:
           git checkout -b "$BRANCH"
           mkdir -p "docs/screenshots/$BRANCH"
           find shots -name '*.png' -maxdepth 2 -exec cp {} "docs/screenshots/$BRANCH/" \;
+          # The set names the head it shot, and says so if main moved while the run was going.
+          # A screenshot set that implies a build it was not taken from is worse than none.
+          HEAD_SHA="${{ github.sha }}"
+          TIP="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          if [[ "$TIP" == "$HEAD_SHA" ]]; then
+            MOVED="no, main is still at this head"
+          else
+            MOVED="yes, main is now $TIP"
+          fi
+          {
+            echo "# Screenshots from run ${{ github.run_number }}"
+            echo ""
+            echo "- Head these screenshots were taken from: \`$HEAD_SHA\`"
+            echo "- Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo "- Triggered by: ${{ github.event_name }}"
+            echo "- main at publish time: \`$TIP\`"
+            echo "- main moved during the run: $MOVED"
+          } > "docs/screenshots/$BRANCH/README.md"
           ls -la "docs/screenshots/$BRANCH"
           git add docs/screenshots
           git commit -m "Screenshots from run ${{ github.run_number }}" || echo "nothing to commit"

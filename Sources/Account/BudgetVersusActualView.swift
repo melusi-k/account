@@ -14,7 +14,6 @@ struct BudgetVersusActualView: View {
     @AppStorage("accountingDay") private var accountingDay = 1
 
     @State private var model = BudgetVersusActualScreenModel(report: nil)
-    @State private var loadError: String?
 
     var body: some View {
         List {
@@ -22,6 +21,11 @@ struct BudgetVersusActualView: View {
             case .periodUnavailable:
                 Section {
                     Text("The accounting day in Settings could not be read, so this period cannot be worked out.")
+                        .foregroundStyle(.secondary)
+                }
+            case .readFailed(let reason):
+                Section {
+                    Text("The period's figures could not be read. \(reason)")
                         .foregroundStyle(.secondary)
                 }
             case .nothingToShow:
@@ -37,12 +41,6 @@ struct BudgetVersusActualView: View {
                     commitmentsSection(report)
                     categoriesSection(report)
                     gapsSection
-                }
-            }
-            if let loadError {
-                Section {
-                    Text("The period's figures could not be read. \(loadError)")
-                        .foregroundStyle(.secondary)
                 }
             }
         }
@@ -202,14 +200,20 @@ struct BudgetVersusActualView: View {
             model = BudgetVersusActualScreenModel(report: nil)
             return
         }
+        let period: AccountingPeriod
         do {
-            let period = try BudgetRules.period(containing: today, accountingDay: accountingDay)
+            period = try BudgetRules.period(containing: today, accountingDay: accountingDay)
+        } catch {
+            // The accounting day is the one thing that can stop the period being worked out, so this
+            // is the only place that reason is used.
+            model = BudgetVersusActualScreenModel(report: nil)
+            return
+        }
+        do {
             let report = try BudgetVersusActualEngine.report(period: period, today: today, in: modelContext)
             model = BudgetVersusActualScreenModel(report: report)
-            loadError = nil
         } catch {
-            model = BudgetVersusActualScreenModel(report: nil)
-            loadError = error.localizedDescription
+            model = BudgetVersusActualScreenModel(loadFailure: error.localizedDescription)
         }
     }
 
@@ -232,6 +236,9 @@ struct BudgetVersusActualScreenModel: Equatable {
     enum ScreenState: Equatable {
         /// The accounting day could not be read, so there is no period to report on.
         case periodUnavailable
+        /// The period exists, but its figures could not be read. The reason travels with the state so
+        /// the screen shows the real one instead of blaming the accounting day for it.
+        case readFailed(String)
         /// The period holds nothing planned and nothing recorded. Stated as such, with its gaps,
         /// rather than shown as a page of zeros.
         case nothingToShow
@@ -273,6 +280,16 @@ struct BudgetVersusActualScreenModel: Equatable {
             || !outstanding.isEmpty
             || !report.categories.isEmpty
         self.state = hasContent ? .stated : .nothingToShow
+    }
+
+    /// The period's figures could not be read at all, with the reason the read gave.
+    init(loadFailure reason: String) {
+        self.report = nil
+        self.showsGaps = false
+        self.gapReasons = []
+        self.completenessLine = nil
+        self.hasCategories = false
+        self.state = .readFailed(reason)
     }
 
     /// What one category's state is called on screen. Neutral and factual: a row says what the

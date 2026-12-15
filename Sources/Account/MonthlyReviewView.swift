@@ -15,7 +15,6 @@ struct MonthlyReviewView: View {
     @AppStorage("accountingDay") private var accountingDay = 1
 
     @State private var model = MonthlyReviewScreenModel(review: nil, isFrozen: false)
-    @State private var loadError: String?
     @State private var saveError: String?
     @State private var explainingLine: ReviewLine?
 
@@ -25,6 +24,11 @@ struct MonthlyReviewView: View {
             case .periodUnavailable:
                 Section {
                     Text("The accounting day in Settings could not be read, so this period cannot be worked out.")
+                        .foregroundStyle(.secondary)
+                }
+            case .readFailed(let reason):
+                Section {
+                    Text("The review could not be read. \(reason)")
                         .foregroundStyle(.secondary)
                 }
             case .nothingToShow:
@@ -37,12 +41,6 @@ struct MonthlyReviewView: View {
                 periodSection
                 ForEach(model.sections) { section in
                     sectionView(section)
-                }
-            }
-            if let loadError {
-                Section {
-                    Text("The review could not be read. \(loadError)")
-                        .foregroundStyle(.secondary)
                 }
             }
         }
@@ -155,15 +153,21 @@ struct MonthlyReviewView: View {
             model = MonthlyReviewScreenModel(review: nil, isFrozen: false)
             return
         }
+        let period: AccountingPeriod
         do {
-            let period = try BudgetRules.period(containing: today, accountingDay: accountingDay)
+            period = try BudgetRules.period(containing: today, accountingDay: accountingDay)
+        } catch {
+            // The accounting day is the one thing that can stop the period being worked out, so this
+            // is the only place that reason is used.
+            model = MonthlyReviewScreenModel(review: nil, isFrozen: false)
+            return
+        }
+        do {
             let review = try MonthlyReviewEngine.review(period: period, today: today, in: modelContext)
             let frozen = try IncomeManagement.isCompleted(period, in: modelContext)
             model = MonthlyReviewScreenModel(review: review, isFrozen: frozen)
-            loadError = nil
         } catch {
-            model = MonthlyReviewScreenModel(review: nil, isFrozen: false)
-            loadError = error.localizedDescription
+            model = MonthlyReviewScreenModel(loadFailure: error.localizedDescription)
         }
     }
 
@@ -254,8 +258,11 @@ private struct MonthlyReviewExplanationSheet: View {
 /// It holds no figures of its own: the review's sections and lines are carried through unchanged.
 struct MonthlyReviewScreenModel: Equatable {
     enum ScreenState: Equatable {
-        /// The period could not be worked out, or the review could not be read.
+        /// The accounting day could not be read, so there is no period to review.
         case periodUnavailable
+        /// The period exists, but its review could not be read. The reason travels with the state so
+        /// the screen shows the real one instead of blaming the accounting day for it.
+        case readFailed(String)
         /// The period holds no lines to review. Said plainly rather than shown as empty sections.
         case nothingToShow
         case stated
@@ -282,6 +289,15 @@ struct MonthlyReviewScreenModel: Equatable {
         }
     }
 
+    /// The review could not be read at all, with the reason the read gave.
+    init(loadFailure reason: String) {
+        self.review = nil
+        self.isFrozen = false
+        self.sections = []
+        self.completenessLine = nil
+        self.state = .readFailed(reason)
+    }
+
     /// Whether the screen offers to write an explanation. A completed period's review is history, so
     /// it does not, and the screen says why.
     var canEditExplanations: Bool { review != nil && !isFrozen }
@@ -301,6 +317,8 @@ enum MonthlyReviewCopy {
         case "recordedWithoutPlan": return "Recorded, with nothing planned."
         case "savedWithoutPlan": return "A saving, with nothing planned."
         case "carriedInWithoutPlan": return "Carried in, with nothing planned."
+        case "contributed": return "Contributed this period."
+        case "noContribution": return "Nothing contributed this period."
         case "notYetDue": return "Not due yet."
         case "due": return "Due, unpaid."
         case "partiallyPaid": return "Partly paid."

@@ -110,15 +110,17 @@ struct CommitmentCaptureTests {
         #expect(!offer.canSkip)
     }
 
-    /// A commitment with no amount cannot record "the occurrence's amount", but a part payment is
-    /// still an amount the person enters.
+    /// A commitment with no amount cannot record "the occurrence's amount". With no amount there is
+    /// no currency either, so there is nothing to record a part payment in and only the skip is
+    /// offered.
     @Test func aCommitmentWithNoAmountOffersNoPaidAnswer() throws {
         let context = try makeContainer().mainContext
         let rent = try commitment(context, amountText: "")
 
         let offer = try #require(try offers(context, today: "2026-01-01")[rent.id])
         #expect(!offer.canRecordPayment)
-        #expect(offer.canRecordPartPayment)
+        #expect(!offer.canRecordPartPayment)
+        #expect(offer.canSkip)
     }
 
     // MARK: Applying the answers

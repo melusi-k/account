@@ -116,4 +116,3 @@ final class ScreenCaptureUITests: XCTestCase {
         add(attachment)
     }
 }
-

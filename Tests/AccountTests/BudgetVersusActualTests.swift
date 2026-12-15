@@ -643,4 +643,69 @@ struct BudgetVersusActualTests {
         #expect(savings.state == .stated)
         #expect(savings.lines.contains { $0.title == "Emergency fund" && $0.actual == 5000 })
     }
+
+    // MARK: - The screen's state handling (#84's screen)
+
+    /// An empty period is not a page of zeros: the screen says there is nothing yet and lists the
+    /// figures the period cannot produce.
+    @Test func anEmptyPeriodSaysNothingIsPlannedOrRecordedAndNamesItsGaps() throws {
+        let context = try makeContainer().mainContext
+        let january = try period(containing: "2026-01-15")
+
+        let model = BudgetVersusActualScreenModel(report: try report(context, in: january))
+
+        #expect(model.state == .nothingToShow)
+        #expect(!model.hasCategories)
+        #expect(model.showsGaps, "a period with no plan and no record states what it cannot show")
+        #expect(model.gapReasons.contains { $0.contains("No budget is open") })
+    }
+
+    /// A plan with nothing recorded is stated as exactly that, in words that keep the plan and the
+    /// record apart.
+    @Test func aPlanWithNothingRecordedIsStatedInWordsThatKeepTheTwoApart() throws {
+        let context = try makeContainer().mainContext
+        let january = try period(containing: "2026-01-15")
+        let budget = try BudgetManagement.openBudget(period: january, in: context)
+        try allocate(context, budgetID: budget.id, label: "Housing", value: "5000")
+
+        let model = BudgetVersusActualScreenModel(report: try report(context, in: january))
+        let row = try #require(try #require(model.report).categories.first)
+
+        #expect(model.state == .stated)
+        #expect(model.hasCategories)
+        #expect(row.planned == Decimal(5000))
+        #expect(!row.hasRecordedMovements, "nothing is recorded, which is not the same as recording zero")
+        #expect(BudgetVersusActualScreenModel.stateLabel(row.state) == "Planned, with nothing recorded.")
+        #expect(model.completenessLine == "Some figures are incomplete. The reasons are listed at the end.")
+    }
+
+    /// A record past the plan reads as over the plan, and a period with every figure produced lists
+    /// no gap at all: the two ends of the same screen.
+    @Test func aRecordPastThePlanIsStatedAndACompletePeriodListsNoGap() throws {
+        let context = try makeContainer().mainContext
+        let january = try period(containing: "2026-01-15")
+        let budget = try BudgetManagement.openBudget(period: january, in: context)
+        try allocate(context, budgetID: budget.id, label: "Housing", value: "1000")
+        try payment(context, amount: "1500", date: "2026-01-05", categoryLabel: "Housing")
+
+        let row = try #require(try report(context, in: january).categories.first)
+        #expect(row.overPlan == Decimal(500))
+        #expect(row.closing == Decimal(-500))
+        #expect(BudgetVersusActualScreenModel.stateLabel(row.state) == "Planned and recorded.")
+
+        let completeContext = try makeContainer().mainContext
+        let complete = try completePeriod(completeContext)
+        let model = BudgetVersusActualScreenModel(report: try report(completeContext, in: complete))
+        #expect(model.state == .stated)
+        #expect(!model.showsGaps, "a period that produced every figure has nothing to list")
+        #expect(model.completenessLine == "Every figure this period should produce was produced.")
+    }
+
+    /// A period that cannot be worked out is its own state, not an empty report.
+    @Test func aPeriodThatCannotBeWorkedOutIsItsOwnState() throws {
+        let model = BudgetVersusActualScreenModel(report: nil)
+        #expect(model.state == .periodUnavailable)
+        #expect(model.report == nil)
+        #expect(!model.showsGaps)
+    }
 }

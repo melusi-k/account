@@ -38,6 +38,7 @@ struct CommitmentsHomeView: View {
     @State private var categoryFilter: UUID? = nil
     @State private var showingAdd = false
     @State private var showingCategories = false
+    @State private var captureOffers: [UUID: CommitmentCaptureOffer] = [:]
 
     private var sortPreference: CommitmentSortPreference {
         CommitmentSortPreference(storageKey: sortStorageKey) ?? .alphabetical
@@ -201,18 +202,42 @@ struct CommitmentsHomeView: View {
         .task {
             try? CommitmentManagement.seedStarterCategoriesIfNeeded(in: modelContext)
         }
+        .task(id: captureRefreshKey) {
+            refreshCaptureOffers()
+        }
     }
 
     private func row(for item: CommitmentListItem) -> some View {
-        NavigationLink(destination: CommitmentDetailView(commitmentID: item.id)) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.name)
-                Text(subtitle(for: item))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        HStack(spacing: 12) {
+            NavigationLink(destination: CommitmentDetailView(commitmentID: item.id)) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.name)
+                    Text(subtitle(for: item))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
             }
-            .accessibilityElement(children: .combine)
+            if let offer = captureOffers[item.id] {
+                CommitmentCaptureControl(offer: offer, onRecorded: refreshCaptureOffers)
+            }
         }
+    }
+
+    /// #158: the row offers an answer only for an occurrence that has arrived and is still open, so
+    /// the list of offers is rebuilt from the same ledger the detail uses whenever the records change.
+    private var captureRefreshKey: String {
+        let latest = commitments.map(\.updatedAt).max()?.timeIntervalSince1970 ?? 0
+        return "\(commitments.count)|\(pauses.count)|\(latest)|\(accountingDay)"
+    }
+
+    private func refreshCaptureOffers() {
+        captureOffers = (try? CommitmentCapture.offers(
+            commitments: commitments,
+            accountingDay: accountingDay,
+            today: CivilDate.today(),
+            in: modelContext
+        )) ?? [:]
     }
 
     private func subtitle(for item: CommitmentListItem) -> String {

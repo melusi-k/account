@@ -12,6 +12,8 @@ struct SettingsView: View {
     @AppStorage(ReminderPreferences.monthEndEnabledKey) private var monthEndEnabled = true
     @AppStorage(ReminderPreferences.monthEndTimeKey) private var monthEndTime = ""
     @AppStorage(ReminderPreferences.midMonthNudgeEnabledKey) private var midMonthNudgeEnabled = false
+    @AppStorage(ReminderPreferences.dueMorningEnabledKey) private var dueMorningEnabled = false
+    @AppStorage(ReminderPreferences.dueMorningTimeKey) private var dueMorningTime = ""
 
     @Environment(AppLockCoordinator.self) private var appLock
     @Environment(\.modelContext) private var modelContext
@@ -38,6 +40,28 @@ struct SettingsView: View {
         Binding(
             get: { ReminderTimePicker.displayDate(for: monthEndTime) },
             set: { monthEndTime = ReminderTimePicker.canonicalString(for: $0) }
+        )
+    }
+
+    /// #158: the due-morning reminder keeps its own time. Turning it on with no time stored yet
+    /// stores the morning the picker already shows, so the reminder is never silently unscheduled
+    /// by a switch that looks on.
+    private var dueMorningTimeBinding: Binding<Date> {
+        Binding(
+            get: { ReminderTimePicker.displayDate(for: dueMorningTime, defaultHour: 8) },
+            set: { dueMorningTime = ReminderTimePicker.canonicalString(for: $0) }
+        )
+    }
+
+    private var dueMorningToggleBinding: Binding<Bool> {
+        Binding(
+            get: { dueMorningEnabled },
+            set: { newValue in
+                dueMorningEnabled = newValue
+                if newValue, dueMorningTime.isEmpty {
+                    dueMorningTime = "08:00"
+                }
+            }
         )
     }
 
@@ -127,10 +151,18 @@ struct SettingsView: View {
                     reminderStatus
                 }
                 Toggle("Mid-month nudge", isOn: $midMonthNudgeEnabled)
+                Toggle("Reminder on the morning it is due", isOn: dueMorningToggleBinding)
+                if dueMorningEnabled {
+                    DatePicker(
+                        "Due reminder time",
+                        selection: dueMorningTimeBinding,
+                        displayedComponents: .hourAndMinute
+                    )
+                }
             } header: {
                 Text("Reminders")
             } footer: {
-                Text("The month-end reminder arrives on the last day of the accounting month, only for a month that has commitments. The optional mid-month nudge asks once, halfway through the month. No notification is ever scheduled without your explicit turn-on.")
+                Text("The month-end reminder arrives on the last day of the accounting month, only for a month that has commitments. The optional mid-month nudge asks once, halfway through the month. The due reminder arrives on the morning an occurrence is due, only when that occurrence is still open: a paused, skipped or already paid one is not reminded. No notification is ever scheduled without your explicit turn-on.")
             }
             Section {
                 Toggle("Live Activities", isOn: liveActivityBinding)
@@ -240,13 +272,13 @@ struct SettingsView: View {
 /// a picker edits (BL-06). Date is only a picker transport here; the stored value
 /// stays a wall-clock time with no time-zone policy.
 enum ReminderTimePicker {
-    static func displayDate(for canonical: String) -> Date {
-        let time = LocalTimeOfDay(canonical: canonical) ?? (try? LocalTimeOfDay(hour: 18, minute: 0))
+    static func displayDate(for canonical: String, defaultHour: Int = 18) -> Date {
+        let time = LocalTimeOfDay(canonical: canonical) ?? (try? LocalTimeOfDay(hour: defaultHour, minute: 0))
         var components = DateComponents()
         components.year = 2000
         components.month = 1
         components.day = 1
-        components.hour = time?.hour ?? 18
+        components.hour = time?.hour ?? defaultHour
         components.minute = time?.minute ?? 0
         return Calendar.current.date(from: components) ?? Date(timeIntervalSince1970: 0)
     }

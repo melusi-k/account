@@ -13,11 +13,17 @@ protocol NotificationScheduling: Sendable {
     func scheduleMonthEndReminder(on date: CivilDate, at time: LocalTimeOfDay) async throws
     func scheduleMidMonthNudge(on date: CivilDate, at time: LocalTimeOfDay) async throws
     func removePendingReminders() async
+    /// #158: one reminder on the morning an occurrence is due, identified per occurrence so the
+    /// pending set can be rebuilt without leaving a stale one behind.
+    func scheduleDueReminder(_ candidate: DueReminderCandidate, at time: LocalTimeOfDay) async throws
+    func removeDueReminders() async
 }
 
 enum ReminderNotificationKind {
     static let monthEndIdentifier = "account.reminder.month-end"
     static let midMonthIdentifier = "account.reminder.mid-month"
+    /// Every due-morning reminder shares this prefix, so they are found and rebuilt as a set.
+    static let duePrefix = "account.reminder.due."
 }
 
 /// The live scheduler: a thin wrapper over UNUserNotificationCenter. It holds no
@@ -68,6 +74,32 @@ struct LiveNotificationScheduler: NotificationScheduling, @unchecked Sendable {
             ReminderNotificationKind.monthEndIdentifier,
             ReminderNotificationKind.midMonthIdentifier
         ])
+    }
+
+    func scheduleDueReminder(_ candidate: DueReminderCandidate, at time: LocalTimeOfDay) async throws {
+        let content = UNMutableNotificationContent()
+        content.title = "\(candidate.commitmentName) is due today"
+        if let amountText = candidate.amountText {
+            content.body = "\(amountText) due today. Mark it paid, part paid or skipped in account."
+        } else {
+            content.body = "Mark it paid, part paid or skipped in account."
+        }
+        content.sound = .default
+        try await schedule(
+            identifier: candidate.notificationIdentifier,
+            content: content,
+            on: candidate.date,
+            at: time
+        )
+    }
+
+    func removeDueReminders() async {
+        let pending = await center.pendingNotificationRequests()
+        let identifiers = pending
+            .map(\.identifier)
+            .filter { $0.hasPrefix(ReminderNotificationKind.duePrefix) }
+        guard !identifiers.isEmpty else { return }
+        center.removePendingNotificationRequests(withIdentifiers: identifiers)
     }
 
     private func schedule(
@@ -121,6 +153,20 @@ enum ReminderSync {
             try await scheduler.scheduleMidMonthNudge(on: date, at: time)
         }
     }
+
+    /// #158: rebuilds the due-morning reminders as a set. Every pending due reminder is removed
+    /// first, so a paid, skipped, paused or ended occurrence cannot leave one behind.
+    static func synchronizeDue(
+        _ decision: DueReminderDecision,
+        time: LocalTimeOfDay?,
+        scheduler: NotificationScheduling
+    ) async throws {
+        await scheduler.removeDueReminders()
+        guard case .schedule(let candidates) = decision, let time else { return }
+        for candidate in candidates {
+            try await scheduler.scheduleDueReminder(candidate, at: time)
+        }
+    }
 }
 
 /// Recomputes reminder decisions from live state and applies them (BL-06). Sync is
@@ -161,6 +207,21 @@ enum ReminderCoordinator {
                 monthEnd: monthEnd,
                 midMonth: midMonth,
                 time: preferences.monthEndTime,
+                scheduler: scheduler
+            )
+            let candidates = (try? DueReminderCandidates.gather(
+                in: context,
+                from: today,
+                accountingDay: accountingDay
+            )) ?? []
+            let due = DueReminderEngine.decision(
+                candidates: candidates,
+                preferences: preferences,
+                permission: permission
+            )
+            try await ReminderSync.synchronizeDue(
+                due,
+                time: preferences.dueMorningTime,
                 scheduler: scheduler
             )
         } catch {
@@ -222,5 +283,7 @@ struct UITestNotificationScheduler: NotificationScheduling {
     func scheduleMonthEndReminder(on date: CivilDate, at time: LocalTimeOfDay) async throws {}
     func scheduleMidMonthNudge(on date: CivilDate, at time: LocalTimeOfDay) async throws {}
     func removePendingReminders() async {}
+    func scheduleDueReminder(_ candidate: DueReminderCandidate, at time: LocalTimeOfDay) async throws {}
+    func removeDueReminders() async {}
 }
 #endif

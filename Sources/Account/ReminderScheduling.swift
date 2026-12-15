@@ -43,10 +43,16 @@ struct ReminderPreferences: Equatable, Sendable {
     static let monthEndEnabledKey = "monthEndReminderEnabled"
     static let monthEndTimeKey = "monthEndReminderTime"
     static let midMonthNudgeEnabledKey = "midMonthNudgeEnabled"
+    /// #158: the reminder on the morning an occurrence is due. Off until the person turns it on,
+    /// with its own time, because it is a new reminder and not the month-end one moved.
+    static let dueMorningEnabledKey = "dueMorningReminderEnabled"
+    static let dueMorningTimeKey = "dueMorningReminderTime"
 
     var monthEndEnabled: Bool
     var monthEndTime: LocalTimeOfDay?
     var midMonthNudgeEnabled: Bool
+    var dueMorningEnabled: Bool = false
+    var dueMorningTime: LocalTimeOfDay? = nil
 
     static func load(defaults: UserDefaults = .standard) -> ReminderPreferences {
         let enabled = defaults.object(forKey: monthEndEnabledKey) == nil
@@ -54,13 +60,23 @@ struct ReminderPreferences: Equatable, Sendable {
             : defaults.bool(forKey: monthEndEnabledKey)
         let time = defaults.string(forKey: monthEndTimeKey).flatMap { LocalTimeOfDay(canonical: $0) }
         let nudge = defaults.bool(forKey: midMonthNudgeEnabledKey)
-        return ReminderPreferences(monthEndEnabled: enabled, monthEndTime: time, midMonthNudgeEnabled: nudge)
+        let dueEnabled = defaults.bool(forKey: dueMorningEnabledKey)
+        let dueTime = defaults.string(forKey: dueMorningTimeKey).flatMap { LocalTimeOfDay(canonical: $0) }
+        return ReminderPreferences(
+            monthEndEnabled: enabled,
+            monthEndTime: time,
+            midMonthNudgeEnabled: nudge,
+            dueMorningEnabled: dueEnabled,
+            dueMorningTime: dueTime
+        )
     }
 
     func save(to defaults: UserDefaults = .standard) {
         defaults.set(monthEndEnabled, forKey: Self.monthEndEnabledKey)
         defaults.set(monthEndTime?.canonical, forKey: Self.monthEndTimeKey)
         defaults.set(midMonthNudgeEnabled, forKey: Self.midMonthNudgeEnabledKey)
+        defaults.set(dueMorningEnabled, forKey: Self.dueMorningEnabledKey)
+        defaults.set(dueMorningTime?.canonical, forKey: Self.dueMorningTimeKey)
     }
 }
 

@@ -111,9 +111,17 @@ jobs:
             exit 0
           fi
 
+          # Only a merge commit on main's first-parent chain is a head that owed a release of its
+          # own. A pull request's head commit is carried into the range by the merge, but it was
+          # never merged on its own, so recording it as a debt records something nobody owes.
+          # The walk stops at the newest release's head: everything before it is already covered.
           UNRELEASED=""
           if [[ -n "$REL_SHA" ]]; then
-            UNRELEASED="$(gh api "repos/$REPO/compare/$REL_SHA...main" --jq '.commits[].sha' || true)"
+            while read -r MERGED; do
+              [[ -z "$MERGED" ]] && break
+              [[ "$MERGED" == "$REL_SHA" ]] && break
+              UNRELEASED="$UNRELEASED $MERGED"
+            done < <(gh api "repos/$REPO/commits?sha=main&per_page=100" --paginate --jq '.[] | select((.parents | length) == 2) | .sha')
           fi
           if [[ -z "$UNRELEASED" ]]; then
             UNRELEASED="$TIP"

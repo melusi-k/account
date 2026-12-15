@@ -872,3 +872,75 @@ enum CommitmentManagement {
         }
     }
 }
+
+// MARK: - Daily capture (#158)
+
+extension CommitmentManagement {
+    /// Records a payment for one occurrence of a commitment, through the register's own path.
+    ///
+    /// `amount` nil means the occurrence's own amount: the whole thing was paid. A smaller amount
+    /// records a part payment, and the remainder stays outstanding on the same occurrence, because
+    /// the occurrence's state is derived from what the register holds rather than stored beside it.
+    /// A capture is an explicit answer about one occurrence, so the register's duplicate heuristic is
+    /// not applied here: what stops a second payment is the occurrence's own state.
+    @discardableResult
+    static func recordOccurrencePayment(
+        commitmentID: UUID,
+        occurrenceOn date: CivilDate,
+        amount requestedAmount: DecimalAmount?,
+        financialCategoryID: UUID,
+        paidOn: CivilDate,
+        accountingDay: Int,
+        in context: ModelContext
+    ) throws -> TransactionRecord {
+        try requireCleanContext(context)
+        let id = commitmentID
+        let descriptor = FetchDescriptor<CommitmentRecord>(predicate: #Predicate { $0.id == id })
+        guard let record = try context.fetch(descriptor).first else {
+            throw CommitmentOccurrenceCaptureError.commitmentNotFound
+        }
+        guard record.kindRawValue == CommitmentKind.recurring.rawValue else {
+            throw CommitmentOccurrenceCaptureError.notARecurringCommitment
+        }
+        let period = try TransactionRules.period(containing: date, accountingDay: accountingDay)
+        let pauses = try storedPauseValues(for: id, in: context)
+        let payments = try CommitmentPayments.linkedPayments(in: period, in: context)[id] ?? []
+        let states = try CommitmentOccurrenceLedger.states(
+            for: record,
+            pauses: pauses,
+            payments: payments,
+            from: period.startDate,
+            count: 31
+        )
+        guard let state = states.first(where: { $0.date == date }) else {
+            throw CommitmentOccurrenceCaptureError.occurrenceNotScheduled
+        }
+        guard !state.isSkipped else { throw CommitmentOccurrenceCaptureError.occurrenceIsSkipped }
+        guard !state.isPaid else { throw CommitmentOccurrenceCaptureError.occurrenceAlreadyPaid }
+        guard let amount = requestedAmount ?? state.amount else {
+            throw CommitmentOccurrenceCaptureError.amountRequired
+        }
+        guard amount.decimalValue > 0 else { throw CommitmentOccurrenceCaptureError.amountNotPositive }
+        if let stateAmount = state.amount {
+            guard amount.currencyCode == stateAmount.currencyCode else {
+                throw CommitmentOccurrenceCaptureError.currencyDoesNotMatchCommitment
+            }
+            guard let outstanding = state.outstanding, amount.decimalValue <= outstanding else {
+                throw CommitmentOccurrenceCaptureError.amountBeyondOutstanding
+            }
+        }
+        var draft = TransactionDraft()
+        draft.kind = .expense
+        draft.amount = amount
+        draft.date = paidOn
+        draft.descriptionText = record.name
+        draft.categoryID = financialCategoryID
+        draft.linkedCommitmentID = id
+        return try TransactionManagement.create(
+            draft,
+            confirmDuplicate: true,
+            accountingDay: accountingDay,
+            in: context
+        )
+    }
+}

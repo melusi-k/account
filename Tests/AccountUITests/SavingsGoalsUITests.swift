@@ -61,13 +61,11 @@ final class SavingsGoalsUITests: XCTestCase {
 
         let nameField = app.textFields["savings-goal-name"]
         XCTAssertTrue(nameField.waitForExistence(timeout: 15))
-        nameField.tap()
-        nameField.typeText(name)
+        nameField.tapAndTypeText(name, in: app)
 
         if let target {
             let targetField = app.textFields["savings-goal-target"]
-            targetField.tap()
-            targetField.typeText(target)
+            targetField.tapAndTypeText(target, in: app)
         }
 
         app.buttons["savings-goal-save"].firstMatch.tap()
@@ -94,8 +92,7 @@ final class SavingsGoalsUITests: XCTestCase {
 
         let amount = app.textFields["savings-contribution-amount"]
         XCTAssertTrue(amount.waitForExistence(timeout: 15), "The contribution form did not open. \(app.debugDescription)")
-        amount.tap()
-        amount.typeText("500")
+        amount.tapAndTypeText("500", in: app)
         app.buttons["savings-contribution-save"].firstMatch.tap()
 
         // The row's own progress text, named for this goal, rather than any text that contains 500.
@@ -142,3 +139,4 @@ final class SavingsGoalsUITests: XCTestCase {
         )
     }
 }
+

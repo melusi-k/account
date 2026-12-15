@@ -56,13 +56,47 @@ jobs:
 
       - name: Capture the screens
         run: |
+          # The log is kept as a file as well as printed: when a capture fails, the failure has to
+          # be readable afterwards. pipefail keeps the step's exit status tied to xcodebuild.
+          set -o pipefail
           xcodebuild test-without-building \
             -project account.xcodeproj \
             -scheme Account \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
             -only-testing:AccountUITests/ScreenCaptureUITests \
             -resultBundlePath "$RUNNER_TEMP/Capture.xcresult" \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/capture.log"
+
+      - name: Name the failing test when the capture fails
+        if: always()
+        run: |
+          LOG="$RUNNER_TEMP/capture.log"
+          {
+            echo "## Screen capture result"
+            echo ""
+            if [ ! -f "$LOG" ]; then
+              echo "No capture log was written, so the failure is not named here."
+            else
+              FAILURES="$(grep -E 'error: -\[|error:|XCTAssert.*failed|Failed to ' "$LOG" | head -20 || true)"
+              if [ -n "$FAILURES" ]; then
+                echo '```'
+                printf '%s\n' "$FAILURES"
+                echo '```'
+              else
+                echo "The capture log has no error lines."
+              fi
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the capture result bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capture-result-${{ github.run_number }}
+          path: |
+            ${{ runner.temp }}/Capture.xcresult
+            ${{ runner.temp }}/capture.log
+          if-no-files-found: warn
 
       - name: Extract the PNGs
         run: |

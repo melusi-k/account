@@ -161,8 +161,7 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         tapWhenReady(add, in: app, timeout: 15)
         let nameField = app.textFields["Name, required"]
         XCTAssertTrue(nameField.waitForExistence(timeout: 15))
-        nameField.tap()
-        nameField.typeText(name)
+        nameField.tapAndTypeText(name, in: app)
 
         let category = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Category")).firstMatch
         chooseMenuOption("Household", afterOpening: category, in: app)
@@ -391,8 +390,7 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
 
         let nameField = app.textFields["Name, required"]
         XCTAssertTrue(nameField.waitForExistence(timeout: 10))
-        nameField.tap()
-        nameField.typeText(" bill")
+        nameField.tapAndTypeText(" bill", in: app)
         // On a slow runner the field value can lag the typed text, so wait for it.
         let typed = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "value == %@", "Water bill"),
@@ -469,8 +467,7 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
                 // read it back, so a lost keystroke fails here where it happened.
                 expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: note)
                 waitForExpectations(timeout: 5)
-                note.tap()
-                note.typeText("Paid from the joint account")
+                note.tapAndTypeText("Paid from the joint account", in: app)
                 XCTAssertEqual(
                     note.value as? String,
                     "Paid from the joint account",
@@ -581,3 +578,4 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         XCTAssertEqual(monthEnd.value as? String, "1")
     }
 }
+

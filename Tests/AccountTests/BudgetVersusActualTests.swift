@@ -711,4 +711,14 @@ struct BudgetVersusActualTests {
         #expect(model.report == nil)
         #expect(!model.showsGaps)
     }
+
+    /// A failure to read the figures is stated with its own reason. The accounting-day line belongs
+    /// to the accounting day and nowhere else, or the screen blames the wrong thing.
+    @Test func aFailedReadShowsItsOwnReasonAndNotTheAccountingDay() throws {
+        let model = BudgetVersusActualScreenModel(loadFailure: "The store could not be read.")
+        #expect(model.state == .readFailed("The store could not be read."))
+        #expect(model.state != .periodUnavailable)
+        #expect(model.report == nil)
+        #expect(!model.showsGaps)
+    }
 }

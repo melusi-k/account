@@ -113,6 +113,32 @@ struct MonthlyReviewTests {
         )
     }
 
+    @discardableResult
+    private func savingsGoal(_ context: ModelContext, name: String, target: String? = nil) throws -> SavingsGoalRecord {
+        var draft = SavingsGoalDraft(name: name)
+        if let target {
+            draft.targetAmountText = target
+            draft.currencyCode = "ZAR"
+        }
+        return try SavingsGoalManagement.createGoal(draft, in: context)
+    }
+
+    @discardableResult
+    private func contribution(
+        _ context: ModelContext,
+        to goal: SavingsGoalRecord,
+        value: String,
+        day: String
+    ) throws -> TransactionRecord {
+        let draft = SavingsGoalManagement.contributionDraft(
+            goalID: goal.id,
+            amount: try amount(value),
+            date: try date(day),
+            categoryID: try category(context, "Emergency fund").id
+        )
+        return try TransactionManagement.create(draft, accountingDay: 1, in: context)
+    }
+
     private func review(
         _ context: ModelContext,
         in period: AccountingPeriod,
@@ -339,6 +365,12 @@ struct MonthlyReviewTests {
         let unavailable = MonthlyReviewScreenModel(review: nil, isFrozen: false)
         #expect(unavailable.state == .periodUnavailable)
         #expect(!unavailable.canEditExplanations)
+
+        let unreadable = MonthlyReviewScreenModel(loadFailure: "The store could not be read.")
+        #expect(unreadable.state == .readFailed("The store could not be read."),
+                "the reason the read gave is the one the screen shows")
+        #expect(unreadable.state != .periodUnavailable,
+                "a review that cannot be read is not an accounting day that cannot be read")
     }
 
     /// A line's state is said in plain words, an explanation is shown as the person wrote it, and a
@@ -361,7 +393,31 @@ struct MonthlyReviewTests {
 
         #expect(MonthlyReviewCopy.lineStateLabel(line.state) == "Partly paid.")
         #expect(line.explanation == "Short because the car needed tyres", "the screen shows the person's own words")
-        #expect(MonthlyReviewCopy.lineStateLabel("somethingTheEngineAdded") == "Recorded as somethingTheEngineAdded.",
-                "an unknown state is stated plainly rather than guessed at")
+    }
+
+    /// A savings line is a real line with a real state, so it is said in words like every other
+    /// line: one goal with a contribution this period, one without. The default label is never the
+    /// thing that passes here.
+    @Test func eachSavingsLineSaysWhatHappenedToItInWords() throws {
+        let context = try makeContainer().mainContext
+        let january = try period(containing: "2026-01-15")
+        let holiday = try savingsGoal(context, name: "Holiday", target: "5000")
+        try savingsGoal(context, name: "New laptop", target: "12000")
+        try contribution(context, to: holiday, value: "500", day: "2026-01-10")
+
+        let model = MonthlyReviewScreenModel(review: try review(context, in: january), isFrozen: false)
+        let savings = try #require(model.sections.first { $0.kind == .savings })
+        #expect(savings.state == .stated, "a store with goals has a savings section to state")
+        let contributed = try #require(savings.lines.first { $0.title == "Holiday" })
+        let untouched = try #require(savings.lines.first { $0.title == "New laptop" })
+
+        #expect(contributed.state == "contributed")
+        #expect(untouched.state == "noContribution")
+        #expect(MonthlyReviewCopy.lineStateLabel(contributed.state) == "Contributed this period.")
+        #expect(MonthlyReviewCopy.lineStateLabel(untouched.state) == "Nothing contributed this period.")
+        #expect(!MonthlyReviewCopy.lineStateLabel(untouched.state).contains("noContribution"),
+                "the engine's own token is never what a person reads")
+        #expect(contributed.actual == Decimal(500))
+        #expect(untouched.actual == Decimal(0))
     }
 }

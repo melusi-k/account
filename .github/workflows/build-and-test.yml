@@ -102,20 +102,47 @@ jobs:
           # unit-only. Removing the UI bundle from this step would mean it never runs in CI.
           # ScreenCaptureUITests is skipped on purpose: it exists to take screenshots, not to gate a
           # pull request, and the screen-capture workflow runs it by name.
+          # The log is kept as a file as well as printed, so a red run can name the test
+          # that failed without anyone reading the log. pipefail keeps the step's exit
+          # status tied to xcodebuild rather than to tee.
+          set -o pipefail
           xcodebuild test-without-building \
             -project account.xcodeproj \
             -scheme Account \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
             -skip-testing:AccountUITests/ScreenCaptureUITests \
             -resultBundlePath "$RUNNER_TEMP/AccountTests.xcresult" \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/tests.log"
+
+      - name: Name the failing test when the suite fails
+        if: always()
+        run: |
+          LOG="$RUNNER_TEMP/tests.log"
+          {
+            echo "## Account scheme test result"
+            echo ""
+            if [ ! -f "$LOG" ]; then
+              echo "No test log was written, so the failure is not named here."
+            else
+              FAILURES="$(grep -E 'error: -\[|error:|XCTAssert.*failed|Failed to ' "$LOG" | head -20 || true)"
+              if [ -n "$FAILURES" ]; then
+                echo '```'
+                printf '%s\n' "$FAILURES"
+                echo '```'
+              else
+                echo "The test log has no error lines."
+              fi
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: account-test-results
-          path: ${{ runner.temp }}/AccountTests.xcresult
+          path: |
+            ${{ runner.temp }}/AccountTests.xcresult
+            ${{ runner.temp }}/tests.log
           if-no-files-found: ignore
 
   thread-sanitizer:
@@ -171,6 +198,7 @@ jobs:
 
       - name: Run unit tests with Thread Sanitizer
         run: |
+          set -o pipefail
           xcodebuild test-without-building \
             -project account.xcodeproj \
             -scheme Account \
@@ -178,14 +206,37 @@ jobs:
             -only-testing:AccountTests \
             -enableThreadSanitizer YES \
             -resultBundlePath "$RUNNER_TEMP/AccountThreadSanitizer.xcresult" \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/sanitizer.log"
+
+      - name: Name the failing test when the sanitizer suite fails
+        if: always()
+        run: |
+          LOG="$RUNNER_TEMP/sanitizer.log"
+          {
+            echo "## Thread sanitizer test result"
+            echo ""
+            if [ ! -f "$LOG" ]; then
+              echo "No sanitizer log was written, so the failure is not named here."
+            else
+              FAILURES="$(grep -E 'error: -\[|error:|XCTAssert.*failed|Failed to ' "$LOG" | head -20 || true)"
+              if [ -n "$FAILURES" ]; then
+                echo '```'
+                printf '%s\n' "$FAILURES"
+                echo '```'
+              else
+                echo "The sanitizer log has no error lines."
+              fi
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload sanitizer results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: account-thread-sanitizer-results
-          path: ${{ runner.temp }}/AccountThreadSanitizer.xcresult
+          path: |
+            ${{ runner.temp }}/AccountThreadSanitizer.xcresult
+            ${{ runner.temp }}/sanitizer.log
           if-no-files-found: ignore
 
   review-rules:

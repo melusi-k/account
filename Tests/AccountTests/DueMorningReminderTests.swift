@@ -89,16 +89,19 @@ struct DueMorningReminderTests {
 
     // MARK: Which occurrences raise a reminder
 
-    /// An occurrence that is due and still open raises one, on its own morning.
+    /// An occurrence that is due and still open raises one, on its own morning. The next occurrences
+    /// in the horizon are gathered with it, so a reminder exists before the day arrives.
     @Test func anOpenDueOccurrenceRaisesAReminder() throws {
         let context = try makeContainer().mainContext
-        _ = try commitment(context)
+        let rent = try commitment(context)
 
+        let firstDay = try date("2026-01-01")
         let found = try candidates(context, from: "2026-01-01")
-        #expect(found.count == 1)
-        #expect(found.first?.date == (try date("2026-01-01")))
+        #expect(found.first?.date == firstDay)
         #expect(found.first?.commitmentName == "Rent")
         #expect(found.first?.amountText == "ZAR 1000")
+        #expect(found.allSatisfy { $0.commitmentID == rent.id })
+        #expect(found.allSatisfy { $0.date >= firstDay })
     }
 
     /// An occurrence already covered by a payment raises none: the money is answered.
@@ -119,7 +122,9 @@ struct DueMorningReminderTests {
             in: context
         )
 
-        #expect(try candidates(context, from: "2026-01-01").isEmpty)
+        let firstDay = try date("2026-01-01")
+        let found = try candidates(context, from: "2026-01-01")
+        #expect(!found.contains { $0.date == firstDay })
     }
 
     /// A skipped occurrence raises none: it has left the schedule.
@@ -140,7 +145,9 @@ struct DueMorningReminderTests {
             in: context
         )
 
-        #expect(try candidates(context, from: "2026-01-01").isEmpty)
+        let firstDay = try date("2026-01-01")
+        let found = try candidates(context, from: "2026-01-01")
+        #expect(!found.contains { $0.date == firstDay })
     }
 
     /// A paused commitment raises none: a pause removes its dates from the schedule.

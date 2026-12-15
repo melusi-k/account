@@ -21,6 +21,11 @@ struct MonthlyWalkthroughView: View {
     @State private var entries: [WalkthroughEntry] = []
     @State private var currentIndex = 0
     @State private var noteDraft = WalkthroughNoteDraft()
+    /// Whether the note field holds focus. Answering an entry reloads the page and rebuilds it
+    /// under the keyboard; a field that loses focus there silently drops the rest of what is being
+    /// typed, which is how the note ends up holding a prefix ("Paid from t" on run e95e68a). The
+    /// field's identity is already pinned to the entry; this keeps the keyboard pointed at it too.
+    @FocusState private var noteFieldFocused: Bool
     @State private var saveError: String?
     @State private var loadError: String?
     @State private var carryForwardEntry: WalkthroughEntry?
@@ -289,6 +294,7 @@ struct MonthlyWalkthroughView: View {
                         // screen. Answering reloads the entries, and a field rebuilt under the
                         // keyboard loses focus and silently drops whatever is typed next.
                         .id(entry.id)
+                        .focused($noteFieldFocused)
                         .textFieldStyle(.roundedBorder)
                         // The placeholder is the field's label, so a UI test that looks it up by that
                         // text loses the field the moment it holds a value. The identifier is the
@@ -490,6 +496,7 @@ struct MonthlyWalkthroughView: View {
     }
 
     private func reloadEntries() {
+        let noteHadFocus = noteFieldFocused
         do {
             entries = try MonthlyAccountStore.walkthroughEntries(
                 for: accountID,
@@ -501,12 +508,14 @@ struct MonthlyWalkthroughView: View {
             noteDraft.adoptReload(entries, at: currentIndex)
             pendingChanges = (try? AccountHistoryStore.pendingChanges(workingAccountID: accountID, in: modelContext)) ?? []
             loadLatestCompleted()
+            restoreNoteFocus(noteHadFocus)
         } catch {
             loadError = "The account could not be reloaded. \(error.localizedDescription)"
         }
     }
 
     private func select(_ answer: AccountAnswer, for entry: WalkthroughEntry) {
+        let noteHadFocus = noteFieldFocused
         do {
             try MonthlyAccountStore.recordAnswer(
                 entryID: entry.id,
@@ -524,6 +533,7 @@ struct MonthlyWalkthroughView: View {
             currentIndex = min(index, entries.count)
             noteDraft.adoptReload(entries, at: currentIndex)
             pendingChanges = (try? AccountHistoryStore.pendingChanges(workingAccountID: accountID, in: modelContext)) ?? []
+            restoreNoteFocus(noteHadFocus)
             if currentIndex < entries.count,
                MonthlyAccountEngine.requiresOnceOffDecision(entries[currentIndex]) {
                 carryForwardEntry = entries[currentIndex]
@@ -533,6 +543,15 @@ struct MonthlyWalkthroughView: View {
             SharedSnapshotPublisher.publish(in: modelContext, accountingDay: accountingDay)
         } catch {
             saveError = "The answer could not be saved. Nothing was stored; try again. \(error.localizedDescription)"
+        }
+    }
+
+    /// Put focus back on the note field after a reload rebuilt the page under the keyboard.
+    /// Only restores focus that was already there: this never steals it from anywhere else.
+    private func restoreNoteFocus(_ hadFocus: Bool) {
+        guard hadFocus else { return }
+        Task { @MainActor in
+            noteFieldFocused = true
         }
     }
 

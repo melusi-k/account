@@ -19,7 +19,7 @@ struct CommitmentDetailView: View {
     @State private var endDate = Date()
     @State private var showingDeleteConfirmation = false
     @State private var actionErrorMessage: String? = nil
-    @State private var occurrenceToSkip: CivilDate?
+    @State private var occurrenceStates: [CommitmentOccurrenceState] = []
 
     init(commitmentID: UUID) {
         self.commitmentID = commitmentID
@@ -140,71 +140,59 @@ struct CommitmentDetailView: View {
                 }
             }
         }
-        .alert(skipAlertTitle, isPresented: Binding(
-            get: { occurrenceToSkip != nil },
-            set: { if !$0 { occurrenceToSkip = nil } }
-        )) {
-            Button("Skip") {
-                if let date = occurrenceToSkip {
-                    skip(date)
-                }
-                occurrenceToSkip = nil
-            }
-            Button("Cancel", role: .cancel) {
-                occurrenceToSkip = nil
-            }
-        } message: {
-            Text("Only this occurrence is removed from the schedule. The commitment and everything else stay as they are.")
-        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             // iOS 26's floating tab bar overlaps the bottom of the list; keep the
             // action rows clear of it.
             Color.clear.frame(height: 64)
         }
+        .task {
+            refreshOccurrenceStates()
+        }
     }
 
-    private func upcomingOccurrences(_ record: CommitmentRecord) -> [UpcomingOccurrence] {
-        let pauses = pauseRecords.compactMap { stored -> PauseIntervalValue? in
-            guard let start = civilDate(stored.startDateISO) else { return nil }
-            return try? PauseIntervalValue(
-                id: stored.id,
-                startDate: start,
-                endDate: civilDate(stored.endDateISO)
-            )
+    /// #158: the detail lists the same occurrences the row acts on, with what the register has
+    /// settled against each one.
+    private func refreshOccurrenceStates() {
+        guard let record else {
+            occurrenceStates = []
+            return
         }
-        return (try? RecurringOccurrences.upcoming(
-            for: record, pauses: pauses, from: CivilDate.today(), count: 6
+        occurrenceStates = (try? CommitmentCapture.states(
+            for: record,
+            accountingDay: accountingDay,
+            today: CivilDate.today(),
+            count: 6,
+            in: modelContext
         )) ?? []
+    }
+
+    private func captureOffer(for state: CommitmentOccurrenceState) -> CommitmentCaptureOffer? {
+        guard let record else { return nil }
+        return CommitmentCapture.offer(for: record, state: state, today: CivilDate.today())
     }
 
     @ViewBuilder
     private func upcomingSection(_ record: CommitmentRecord) -> some View {
-        let occurrences = record.isEnded ? [] : upcomingOccurrences(record)
-        if !occurrences.isEmpty {
+        let states = record.isEnded ? [] : occurrenceStates
+        if !states.isEmpty {
             Section {
-                ForEach(occurrences) { occurrence in
-                    HStack {
-                        Text(format(occurrence.date))
-                            .strikethrough(occurrence.isSkipped)
-                        if occurrence.isSkipped {
-                            Text("Skipped")
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button(occurrence.isSkipped ? "Restore" : "Skip") {
-                            if occurrence.isSkipped {
-                                restore(occurrence.date)
-                            } else {
-                                occurrenceToSkip = occurrence.date
-                            }
-                        }
-                        .buttonStyle(.borderless)
+                ForEach(states) { state in
+                    if let offer = captureOffer(for: state) {
+                        CommitmentOccurrenceCaptureRow(
+                            offer: offer,
+                            state: state,
+                            onRestore: { date in
+                                restore(date)
+                                refreshOccurrenceStates()
+                            },
+                            onRecorded: refreshOccurrenceStates
+                        )
                     }
                 }
             } header: {
                 Text("Next occurrences")
             } footer: {
-                Text("Skipping removes one occurrence from the schedule. Nothing else changes, and you can restore it.")
+                Text("Answering an occurrence records it against the register: paid records the occurrence's amount, part paid records what you enter and leaves the rest outstanding, and skipped removes only that day from the schedule. Nothing else changes, and a skipped occurrence can be restored.")
             }
         }
     }
@@ -230,23 +218,6 @@ struct CommitmentDetailView: View {
             SharedSnapshotPublisher.publish(in: modelContext, accountingDay: accountingDay)
         } catch {
             actionErrorMessage = "The commitment could not be updated. Nothing changed; try again. (\(error.localizedDescription))"
-        }
-    }
-
-    private var skipAlertTitle: String {
-        "Skip \(occurrenceToSkip.map(format) ?? "this occurrence")?"
-    }
-
-    private func skip(_ date: CivilDate) {
-        do {
-            try CommitmentManagement.skipOccurrence(
-                commitmentID: commitmentID,
-                on: date,
-                today: CivilDate.today(),
-                in: modelContext
-            )
-        } catch {
-            actionErrorMessage = "That occurrence could not be skipped. Nothing changed; try again. (\(error.localizedDescription))"
         }
     }
 

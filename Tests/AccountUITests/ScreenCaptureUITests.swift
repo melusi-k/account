@@ -78,7 +78,17 @@ final class ScreenCaptureUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Rent"].waitForExistence(timeout: 30), "the recorded commitment is not in the list")
         shot(app, "04-commitments-one-recorded-\(suffix)")
 
-        app.staticTexts["Rent"].firstMatch.tap()
+        // Saving the sheet leaves the keyboard on screen for a moment, and a row underneath it
+        // is not hittable until it goes. Wait for the row to be hittable rather than tapping into
+        // a state that is still settling. This is the state the tap needs, not a fixed pause.
+        let rentRow = app.staticTexts["Rent"].firstMatch
+        let rowIsHittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: rentRow)
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [rowIsHittable], timeout: 20),
+            .completed,
+            "The recorded commitment row never became hittable, so tapping it would have failed. \(app.debugDescription)"
+        )
+        rentRow.tap()
         if app.navigationBars.firstMatch.waitForExistence(timeout: 20) {
             shot(app, "05-commitment-detail-\(suffix)")
             let back = app.navigationBars.buttons.element(boundBy: 0)

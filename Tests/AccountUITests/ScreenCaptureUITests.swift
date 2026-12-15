@@ -53,8 +53,7 @@ final class ScreenCaptureUITests: XCTestCase {
             addButton.tap()
             let nameField = app.textFields["Name, required"]
             if nameField.waitForExistence(timeout: 20) {
-                nameField.tap()
-                nameField.typeText("Rent")
+                nameField.tapAndTypeText("Rent", in: app)
                 let categoryPicker = app.buttons.matching(
                     NSPredicate(format: "label BEGINSWITH %@", "Category")
                 ).firstMatch
@@ -107,3 +106,4 @@ final class ScreenCaptureUITests: XCTestCase {
         add(attachment)
     }
 }
+

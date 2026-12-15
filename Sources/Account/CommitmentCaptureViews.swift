@@ -46,6 +46,7 @@ struct CommitmentCaptureControl: View {
         .buttonStyle(.borderless)
         .accessibilityIdentifier("Capture-\(offer.commitmentName)")
         .accessibilityLabel("Record \(offer.commitmentName), due \(formattedDate)")
+        .accessibilityHint("Records the occurrence against the register as paid, part paid or skipped.")
         .sheet(isPresented: $showingPartPaid) {
             partPaidSheet
         }

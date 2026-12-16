@@ -35,7 +35,10 @@ struct AnswerPathCostTests {
             // A due date inside January 2027, so every commitment is eligible in the period timed.
             draft.onceOffDueDate = try CivilDate(iso8601: "2027-01-\(String(format: "%02d", index % 20 + 1))")
             let validated = try #require(CommitmentDraftValidation.validated(draft))
-            _ = try CommitmentManagement.createCommitment(validated, accountingDay: 1, in: context)
+            // allowDuplicate: the names differ by one digit, and the duplicate check is an edit
+            // distance of one or two edits, so every consecutive "Cost N" would collide with the
+            // one before it. This seed is a store of a given size, not a test of that check.
+            _ = try CommitmentManagement.createCommitment(validated, allowDuplicate: true, accountingDay: 1, in: context)
         }
     }
 

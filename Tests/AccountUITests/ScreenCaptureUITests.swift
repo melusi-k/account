@@ -136,6 +136,12 @@ final class ScreenCaptureUITests: XCTestCase {
                         shot(app, "08-walkthrough-answer-row-\(suffix)")
                         note.tapAndTypeText("Paid from the joint account", in: app)
                         shot(app, "09-walkthrough-note-typed-\(suffix)")
+                        // Typing leaves the keyboard up over the tab bar, and the next step's tab tap
+                        // then lands on the keyboard and does nothing: run 16 lost the Settings and
+                        // comparison screenshots exactly there, with no failure reported. Leaving the
+                        // field through Review closes the keyboard and stays inside the same account.
+                        let review = app.buttons["Review"].firstMatch
+                        if review.waitForExistence(timeout: 10) { review.tap() }
                     }
                 }
             }
@@ -143,6 +149,13 @@ final class ScreenCaptureUITests: XCTestCase {
 
         let settingsTab = app.tabBars.buttons["Settings"]
         if settingsTab.waitForExistence(timeout: 15) {
+            // A keyboard still up over the tab bar makes this tap land on the keyboard. Settle it
+            // before tapping, rather than publishing a set that silently stops here.
+            var keyboardWaits = 0
+            while !settingsTab.isHittable && keyboardWaits < 5 {
+                app.swipeDown()
+                keyboardWaits += 1
+            }
             settingsTab.tap()
             shot(app, "07-settings-\(suffix)")
         }

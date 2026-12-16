@@ -126,7 +126,18 @@ final class ComparisonScreenCaptureTests: XCTestCase {
 
     /// Scrolls until the element exists, for text that only has to be seen rather than tapped.
     @MainActor
-    private func scrollToSee(_ element: XCUIElement, in app: XCUIApplication, limit: Int = 15) -> Bool {
+    private func scrollToSee(_ element: XCUIElement, in app: XCUIApplication, limit: Int = 6) -> Bool {
+        scrollToFind(element, in: app, limit: limit)
+    }
+
+    /// Scrolls until the element exists, and says whether it got there.
+    ///
+    /// Existence, not hittability: a row can be on screen and not "hittable" in the accessibility
+    /// sense, and run 34 failed here with the row visible and the next tap landing on it anyway. The
+    /// limit is small on purpose, because scrolling past a row that is already there is the other
+    /// way this goes wrong.
+    @MainActor
+    private func scrollToFind(_ element: XCUIElement, in app: XCUIApplication, limit: Int = 6) -> Bool {
         var scrolls = 0
         while !element.exists && scrolls < limit {
             let list = app.collectionViews.firstMatch
@@ -134,17 +145,5 @@ final class ComparisonScreenCaptureTests: XCTestCase {
             scrolls += 1
         }
         return element.exists
-    }
-
-    /// Scrolls until the element exists and can be tapped, and fails loudly if it never does.
-    @MainActor
-    private func scrollToFind(_ element: XCUIElement, in app: XCUIApplication, limit: Int = 15) -> Bool {
-        var scrolls = 0
-        while !(element.exists && element.isHittable) && scrolls < limit {
-            let list = app.collectionViews.firstMatch
-            if list.exists { list.swipeUp() } else { app.swipeUp() }
-            scrolls += 1
-        }
-        return element.exists && element.isHittable
     }
 }

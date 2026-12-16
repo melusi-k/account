@@ -151,11 +151,11 @@ final class ScreenCaptureUITests: XCTestCase {
         // first where the form can be driven, so the image shows a plan against a record; where it
         // cannot, the screen states the figures it cannot produce and the image's name says so.
         let budgetLink = app.buttons["Budget"].firstMatch
-        if budgetLink.waitForExistence(timeout: 15) {
+        if scrollToFind(budgetLink, in: app) {
             budgetLink.tap()
             let planned = addOnePlannedCategory(app)
             let comparisonLink = app.buttons["Budget versus actual"].firstMatch
-            if comparisonLink.waitForExistence(timeout: 15) {
+            if scrollToFind(comparisonLink, in: app) {
                 comparisonLink.tap()
                 if app.navigationBars["Budget versus actual"].waitForExistence(timeout: 20) {
                     shot(app, planned
@@ -173,7 +173,7 @@ final class ScreenCaptureUITests: XCTestCase {
     @MainActor
     private func addOnePlannedCategory(_ app: XCUIApplication) -> Bool {
         let start = app.buttons["Start this period's plan"].firstMatch
-        if start.waitForExistence(timeout: 15) { start.tap() }
+        if scrollToFind(start, in: app) { start.tap() }
         // The plan's add button is the trailing toolbar item. It is looked up by its own label
         // first and only falls back to the last navigation-bar button, so a future toolbar change
         // cannot quietly turn this into a capture of the wrong screen.
@@ -196,6 +196,23 @@ final class ScreenCaptureUITests: XCTestCase {
         amountField.tapAndTypeText("1200.00", in: app)
         app.buttons["Save"].firstMatch.tap()
         return app.staticTexts["Household"].waitForExistence(timeout: 20)
+    }
+
+    /// Scrolls until an element exists and can be tapped, and says whether it got there.
+    ///
+    /// A SwiftUI List keeps rows below the fold out of the accessibility tree, so a plain wait finds
+    /// nothing on a long screen. That is not a failure the run reports: the capture simply ends one
+    /// screen short and publishes a clean set without it, which is how the comparison screen was
+    /// missing from run 15 even though the step was there. Scrolling to the row is the same thing a
+    /// person does, and it is what the first-launch step already does for "Save and start".
+    @MainActor
+    private func scrollToFind(_ element: XCUIElement, in app: XCUIApplication, limit: Int = 10) -> Bool {
+        var scrolls = 0
+        while !(element.exists && element.isHittable) && scrolls < limit {
+            app.swipeUp()
+            scrolls += 1
+        }
+        return element.exists && element.isHittable
     }
 
     @MainActor

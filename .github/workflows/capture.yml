@@ -190,13 +190,16 @@ jobs:
         run: |
           # The test launches the app with -answerPathTiming itself, so each iteration prints its
           # own report line. A failing iteration does not stop the loop: the point is to see all
-          # five, and a red one is the observation, not a reason to abort. The runner starts bash
-          # with -e, so -e has to be turned off explicitly or the first red iteration ends the step.
-          set +e
+          # five, and a red one is the observation, not a reason to abort.
           set -uo pipefail
           for i in 1 2 3 4 5; do
             LOG="$RUNNER_TEMP/iteration-$i.log"
             echo "::group::iteration $i"
+            # Each iteration starts from a fresh app state. Without this the second run finds an
+            # accounting period already begun and fails at line 435 before it ever reaches the note,
+            # which is what happened to iterations 2 to 5 in run 49704329948.
+            xcrun simctl terminate "${{ steps.simulator.outputs.id }}" com.melusi.account > /dev/null 2>&1 || true
+            xcrun simctl uninstall "${{ steps.simulator.outputs.id }}" com.melusi.account > /dev/null 2>&1 || true
             xcodebuild test-without-building \
               -project account.xcodeproj \
               -scheme Account \

@@ -214,6 +214,86 @@ struct CSVImportPreviewTests {
         #expect(preview.rows[0].status == .valid)
     }
 
+    @Test("A kind cell that reverses the amount sign is refused, not imported")
+    func refusesKindCellThatReversesTheSign() throws {
+        let source = """
+        date,description,amount,category,type
+        2026-12-01,Coffee beans,-12.50,Groceries,income
+        """
+        var signedWithKind = mapping()
+        signedWithKind.columnByField[.kind] = 4
+        let preview = try CSVImportPreviewBuilder.build(
+            records: try records(source),
+            mapping: signedWithKind,
+            resolveCategoryID: { _ in UUID() }
+        )
+
+        #expect(preview.rows[0].status == .invalid)
+        #expect(preview.rows[0].issues.contains(.amountSignConflictsWithKind(kind: .income)))
+        #expect(preview.writeSet.isEmpty)
+        #expect(!preview.canCommit)
+    }
+
+    @Test("A kind cell that contradicts a debit fill is refused")
+    func refusesKindCellThatContradictsADebitFill() throws {
+        let source = """
+        date,description,debit,credit,category,type
+        2026-12-01,Coffee beans,12.50,,Groceries,income
+        """
+        var pairedWithKind = mapping(amount: .debitAndCredit)
+        pairedWithKind.columnByField[.kind] = 5
+        let preview = try CSVImportPreviewBuilder.build(
+            records: try records(source),
+            mapping: pairedWithKind,
+            resolveCategoryID: { _ in UUID() }
+        )
+
+        #expect(preview.rows[0].status == .invalid)
+        #expect(preview.rows[0].issues.contains(.amountSignConflictsWithKind(kind: .income)))
+        #expect(preview.writeSet.isEmpty)
+    }
+
+    @Test("Debit and credit words in a type column agree with the filled column")
+    func readsDebitAndCreditWordsInTypeColumn() throws {
+        let source = """
+        date,description,debit,credit,category,type
+        2026-12-01,Coffee beans,12.50,,Groceries,debit
+        2026-12-02,Salary,,1500.00,,credit
+        """
+        var pairedWithKind = mapping(amount: .debitAndCredit)
+        pairedWithKind.columnByField[.kind] = 5
+        let preview = try CSVImportPreviewBuilder.build(
+            records: try records(source),
+            mapping: pairedWithKind,
+            resolveCategoryID: { _ in UUID() }
+        )
+
+        #expect(preview.rows[0].status == .valid)
+        #expect(preview.rows[0].candidate?.kind == .expense)
+        #expect(preview.rows[1].status == .valid)
+        #expect(preview.rows[1].candidate?.kind == .income)
+        #expect(preview.canCommit)
+    }
+
+    @Test("An unrecognised kind cell leaves the row in review rather than invalidating the file")
+    func keepsUnrecognisedKindInReview() throws {
+        let source = """
+        date,description,amount,category,type
+        2026-12-02,Salary,1500.00,,pos purchase
+        """
+        var signedWithKind = mapping()
+        signedWithKind.columnByField[.kind] = 4
+        let preview = try CSVImportPreviewBuilder.build(
+            records: try records(source),
+            mapping: signedWithKind
+        )
+
+        #expect(preview.rows[0].status == .needsReview)
+        #expect(preview.rows[0].issues.contains(.unsupportedKind(value: "pos purchase")))
+        #expect(preview.rows[0].candidate == nil)
+        #expect(!preview.canCommit)
+    }
+
     @Test("A file with only a header has no rows and nothing to commit")
     func emptyAfterHeaderHasNothingToCommit() throws {
         let preview = try CSVImportPreviewBuilder.build(

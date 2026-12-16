@@ -1,0 +1,416 @@
+import Foundation
+
+/// FIN-17 (#92): the preview model. It turns parsed records plus a confirmed mapping into one row per
+/// source record, each carrying its status, so a person can see every row before anything is written.
+///
+/// The preview never writes. It has no store, no schema change and no batch commit; #212 owns the
+/// evidence that a batch can be written all-or-nothing, and the write path stays gated on it.
+
+/// Something the mapping or a row needs a person to resolve.
+enum CSVImportIssue: Equatable, Sendable {
+    case missingValue(field: CSVImportField)
+    case unparseableDate(value: String, format: CSVDateFormat)
+    case unparseableAmount(value: String, convention: CSVDecimalConvention)
+    case amountNotPositive
+    case amountColumnsConflict
+    case amountSignConflictsWithKind(kind: TransactionKind)
+    case descriptionRequired
+    case missingCurrency
+    case unparseableCurrency(value: String)
+    case kindRequired
+    case unsupportedKind(value: String)
+    case transferRowNotSupported
+    case missingCategory(kind: TransactionKind)
+    case unresolvedCategory(label: String)
+    case categoryNotAllowed(kind: TransactionKind)
+}
+
+extension CSVImportIssue {
+    /// A reviewable issue is one a person can settle in the preview. Every other issue makes the row
+    /// invalid until the mapping or the file changes.
+    var isReviewable: Bool {
+        switch self {
+        case .missingCategory, .unresolvedCategory:
+            return true
+        default:
+            return false
+        }
+    }
+}
+
+/// A row that parsed and normalised cleanly, before any duplicate check. A statement adapter must emit
+/// this same shape rather than a second candidate type (FIN-17 contract, "Shared import representation").
+struct CSVImportCandidate: Equatable, Sendable {
+    let kind: TransactionKind
+    let date: CivilDate
+    let amount: DecimalAmount
+    let descriptionText: String
+    /// The source label as written, kept so the mapping decision stays visible.
+    let categoryLabel: String?
+    /// Resolved only when the caller supplied a resolver; nil means the label is not yet a real category.
+    let categoryID: UUID?
+    let note: String?
+}
+
+enum CSVImportRowStatus: String, CaseIterable, Sendable {
+    case valid
+    case possibleDuplicate
+    case needsReview
+    case invalid
+    case excluded
+}
+
+struct CSVImportPreviewRow: Equatable, Sendable {
+    /// The parser's 1-based logical record number, so every row can be traced back to the file.
+    let sourceRecordNumber: Int
+    /// The source cells as read, kept for the active preview only.
+    let rawFields: [String]
+    let candidate: CSVImportCandidate?
+    let issues: [CSVImportIssue]
+    /// Existing movements this row may repeat. A duplicate is a review candidate, never a merge.
+    let duplicateIDs: [UUID]
+    let status: CSVImportRowStatus
+}
+
+struct CSVImportPreview: Equatable, Sendable {
+    let hasHeaderRow: Bool
+    let rows: [CSVImportPreviewRow]
+    /// Duplicate rows the person has chosen to include after review.
+    let includedDuplicateRecordNumbers: Set<Int>
+
+    func count(of status: CSVImportRowStatus) -> Int {
+        rows.reduce(into: 0) { total, row in
+            if row.status == status { total += 1 }
+        }
+    }
+
+    /// Every row the person would write if they confirmed now: clean rows, plus duplicate rows they
+    /// explicitly included. Nothing is inferred from a status alone.
+    var writeSet: [CSVImportPreviewRow] {
+        rows.filter { row in
+            switch row.status {
+            case .valid:
+                return true
+            case .possibleDuplicate:
+                return includedDuplicateRecordNumbers.contains(row.sourceRecordNumber)
+            case .needsReview, .invalid, .excluded:
+                return false
+            }
+        }
+    }
+
+    /// Rows that still need a decision before the batch can be confirmed: review rows, and duplicate
+    /// rows the person has neither included nor excluded.
+    var unresolvedRows: [CSVImportPreviewRow] {
+        rows.filter { row in
+            switch row.status {
+            case .needsReview:
+                return true
+            case .possibleDuplicate:
+                return !includedDuplicateRecordNumbers.contains(row.sourceRecordNumber)
+            case .valid, .invalid, .excluded:
+                return false
+            }
+        }
+    }
+
+    /// Confirmation is only possible with something to write and nothing left unresolved. The caller
+    /// still has to ask the person; this is the precondition, not the confirmation.
+    var canCommit: Bool {
+        !writeSet.isEmpty && unresolvedRows.isEmpty
+    }
+}
+
+enum CSVImportPreviewBuilder {
+    /// Builds the preview. `resolveCategoryID` maps a source category label to a real category, and
+    /// `existingDuplicateIDs` answers which existing movements a candidate may repeat. Both default to
+    /// "nothing known", which keeps every expense row in review rather than inventing a category.
+    static func build(
+        records: [CSVParsedRecord],
+        mapping: CSVColumnMapping,
+        excludedRecordNumbers: Set<Int> = [],
+        includedDuplicateRecordNumbers: Set<Int> = [],
+        resolveCategoryID: (String) -> UUID? = { _ in nil },
+        existingDuplicateIDs: (CSVImportCandidate) -> [UUID] = { _ in [] }
+    ) throws -> CSVImportPreview {
+        let columnCount = records.map(\.fields.count).max() ?? 0
+        guard !records.isEmpty else {
+            return CSVImportPreview(
+                hasHeaderRow: mapping.hasHeaderRow,
+                rows: [],
+                includedDuplicateRecordNumbers: includedDuplicateRecordNumbers
+            )
+        }
+        try mapping.validate(columnCount: columnCount)
+
+        let dataRecords = mapping.hasHeaderRow ? Array(records.dropFirst()) : records
+        var rows: [CSVImportPreviewRow] = []
+        rows.reserveCapacity(dataRecords.count)
+
+        for record in dataRecords {
+            let outcome = normalise(
+                record: record,
+                mapping: mapping,
+                resolveCategoryID: resolveCategoryID
+            )
+            let duplicates = outcome.candidate.map(existingDuplicateIDs) ?? []
+            let status = status(
+                for: outcome.issues,
+                duplicateIDs: duplicates,
+                isExcluded: excludedRecordNumbers.contains(record.sourceRecordNumber)
+            )
+            rows.append(CSVImportPreviewRow(
+                sourceRecordNumber: record.sourceRecordNumber,
+                rawFields: record.fields,
+                candidate: outcome.candidate,
+                issues: outcome.issues,
+                duplicateIDs: duplicates,
+                status: status
+            ))
+        }
+
+        return CSVImportPreview(
+            hasHeaderRow: mapping.hasHeaderRow,
+            rows: rows,
+            includedDuplicateRecordNumbers: includedDuplicateRecordNumbers
+        )
+    }
+
+    private static func status(
+        for issues: [CSVImportIssue],
+        duplicateIDs: [UUID],
+        isExcluded: Bool
+    ) -> CSVImportRowStatus {
+        if isExcluded { return .excluded }
+        if issues.contains(where: { !$0.isReviewable }) { return .invalid }
+        if issues.contains(where: { $0.isReviewable }) { return .needsReview }
+        if !duplicateIDs.isEmpty { return .possibleDuplicate }
+        return .valid
+    }
+
+    private struct NormalisedOutcome {
+        let candidate: CSVImportCandidate?
+        let issues: [CSVImportIssue]
+    }
+
+    private static func normalise(
+        record: CSVParsedRecord,
+        mapping: CSVColumnMapping,
+        resolveCategoryID: (String) -> UUID?
+    ) -> NormalisedOutcome {
+        var issues: [CSVImportIssue] = []
+
+        func value(_ field: CSVImportField) -> String? {
+            guard let column = mapping.columnByField[field],
+                  record.fields.indices.contains(column) else { return nil }
+            return record.fields[column]
+        }
+
+        func trimmed(_ field: CSVImportField) -> String? {
+            guard let raw = value(field) else { return nil }
+            let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.isEmpty ? nil : text
+        }
+
+        // Date.
+        var date: CivilDate?
+        if let rawDate = trimmed(.date) {
+            date = CSVDateText.civilDate(from: rawDate, format: mapping.dateFormat)
+            if date == nil {
+                issues.append(.unparseableDate(value: rawDate, format: mapping.dateFormat))
+            }
+        } else {
+            issues.append(.missingValue(field: .date))
+        }
+
+        // Description.
+        var descriptionText: String?
+        if let rawDescription = trimmed(.description) {
+            do {
+                descriptionText = try TransactionRules.validatedDescription(rawDescription)
+            } catch {
+                issues.append(.descriptionRequired)
+            }
+        } else {
+            issues.append(.descriptionRequired)
+        }
+
+        // Currency.
+        var currencyCode: String?
+        if let rawCurrency = trimmed(.currency) {
+            let upper = rawCurrency.uppercased()
+            do {
+                _ = try DecimalAmount(value: "1", currencyCode: upper)
+                currencyCode = upper
+            } catch {
+                issues.append(.unparseableCurrency(value: rawCurrency))
+            }
+        } else if let fallback = mapping.defaultCurrencyCode, !fallback.isEmpty {
+            let upper = fallback.uppercased()
+            do {
+                _ = try DecimalAmount(value: "1", currencyCode: upper)
+                currencyCode = upper
+            } catch {
+                issues.append(.unparseableCurrency(value: fallback))
+            }
+        } else {
+            issues.append(.missingCurrency)
+        }
+
+        // Kind and magnitude, per the declared convention.
+        var kind: TransactionKind?
+        var magnitude: String?
+
+        switch mapping.amountConvention {
+        case .signedAmount:
+            if let rawAmount = trimmed(.amount) {
+                if let parsed = CSVDecimalText.parse(rawAmount, convention: mapping.decimalConvention) {
+                    magnitude = parsed.magnitude
+                    let signedKind: TransactionKind = parsed.isNegative ? .expense : .income
+                    if let declared = mapping.defaultKind {
+                        if declared == signedKind {
+                            kind = declared
+                        } else {
+                            issues.append(.amountSignConflictsWithKind(kind: declared))
+                        }
+                    } else {
+                        kind = signedKind
+                    }
+                } else {
+                    issues.append(.unparseableAmount(value: rawAmount, convention: mapping.decimalConvention))
+                }
+            } else {
+                issues.append(.missingValue(field: .amount))
+            }
+
+        case .debitAndCredit:
+            let debit = trimmed(.debit)
+            let credit = trimmed(.credit)
+            if debit != nil && credit != nil {
+                issues.append(.amountColumnsConflict)
+            } else if let debit {
+                if let parsed = CSVDecimalText.parse(debit, convention: mapping.decimalConvention) {
+                    magnitude = parsed.magnitude
+                    kind = declaredKind(mapping.defaultKind, agreeingWith: .expense, issues: &issues)
+                } else {
+                    issues.append(.unparseableAmount(value: debit, convention: mapping.decimalConvention))
+                }
+            } else if let credit {
+                if let parsed = CSVDecimalText.parse(credit, convention: mapping.decimalConvention) {
+                    magnitude = parsed.magnitude
+                    kind = declaredKind(mapping.defaultKind, agreeingWith: .income, issues: &issues)
+                } else {
+                    issues.append(.unparseableAmount(value: credit, convention: mapping.decimalConvention))
+                }
+            } else {
+                issues.append(.missingValue(field: .amount))
+            }
+
+        case .unsignedAmountWithKind:
+            if let declared = mapping.defaultKind {
+                kind = declared
+            } else {
+                issues.append(.kindRequired)
+            }
+            if let rawAmount = trimmed(.amount) {
+                if let parsed = CSVDecimalText.parse(rawAmount, convention: mapping.decimalConvention) {
+                    magnitude = parsed.magnitude
+                } else {
+                    issues.append(.unparseableAmount(value: rawAmount, convention: mapping.decimalConvention))
+                }
+            } else {
+                issues.append(.missingValue(field: .amount))
+            }
+        }
+
+        // A mapped kind column overrides the default, and must name a supported kind.
+        if let rawKind = trimmed(.kind) {
+            if let mapped = TransactionKind(rawValue: rawKind.lowercased()) {
+                if let declared = mapping.defaultKind, declared != mapped {
+                    issues.append(.amountSignConflictsWithKind(kind: declared))
+                }
+                kind = mapped
+            } else {
+                issues.append(.unsupportedKind(value: rawKind))
+            }
+        }
+
+        if kind == .transfer {
+            issues.append(.transferRowNotSupported)
+        }
+
+        // Amount, once a currency and a magnitude exist.
+        var amount: DecimalAmount?
+        if let magnitude, let currencyCode {
+            do {
+                let built = try DecimalAmount(value: magnitude, currencyCode: currencyCode)
+                _ = try TransactionRules.validatedAmount(built)
+                amount = built
+            } catch {
+                issues.append(.amountNotPositive)
+            }
+        }
+
+        // Category: required for expense and refund, forbidden for income, and never guessed.
+        var categoryLabel: String?
+        var categoryID: UUID?
+        if let resolvedKind = kind {
+            switch resolvedKind {
+            case .expense, .refund:
+                if let label = trimmed(.category) {
+                    categoryLabel = label
+                    categoryID = resolveCategoryID(label)
+                    if categoryID == nil {
+                        issues.append(.unresolvedCategory(label: label))
+                    }
+                } else {
+                    issues.append(.missingCategory(kind: resolvedKind))
+                }
+            case .income:
+                if let label = trimmed(.category) {
+                    categoryLabel = label
+                    issues.append(.categoryNotAllowed(kind: resolvedKind))
+                }
+            case .transfer:
+                break
+            }
+        }
+
+        let note = trimmed(.note)
+
+        guard issues.isEmpty,
+              let kind,
+              let date,
+              let amount,
+              let descriptionText else {
+            return NormalisedOutcome(candidate: nil, issues: issues)
+        }
+
+        return NormalisedOutcome(
+            candidate: CSVImportCandidate(
+                kind: kind,
+                date: date,
+                amount: amount,
+                descriptionText: descriptionText,
+                categoryLabel: categoryLabel,
+                categoryID: categoryID,
+                note: note
+            ),
+            issues: issues
+        )
+    }
+
+    /// A declared kind is kept only when it agrees with what the column says the direction is.
+    private static func declaredKind(
+        _ declared: TransactionKind?,
+        agreeingWith direction: TransactionKind,
+        issues: inout [CSVImportIssue]
+    ) -> TransactionKind {
+        guard let declared else { return direction }
+        guard declared == direction else {
+            issues.append(.amountSignConflictsWithKind(kind: declared))
+            return direction
+        }
+        return declared
+    }
+}

@@ -30,7 +30,7 @@ extension CSVImportIssue {
     /// invalid until the mapping or the file changes.
     var isReviewable: Bool {
         switch self {
-        case .missingCategory, .unresolvedCategory:
+        case .missingCategory, .unresolvedCategory, .unsupportedKind:
             return true
         default:
             return false
@@ -260,22 +260,17 @@ enum CSVImportPreviewBuilder {
         // Kind and magnitude, per the declared convention.
         var kind: TransactionKind?
         var magnitude: String?
+        // The direction the amount convention established. A mapped kind may refine it, never reverse it.
+        var derivedDirection: TransactionKind?
 
         switch mapping.amountConvention {
         case .signedAmount:
             if let rawAmount = trimmed(.amount) {
                 if let parsed = CSVDecimalText.parse(rawAmount, convention: mapping.decimalConvention) {
                     magnitude = parsed.magnitude
-                    let signedKind: TransactionKind = parsed.isNegative ? .expense : .income
-                    if let declared = mapping.defaultKind {
-                        if declared == signedKind {
-                            kind = declared
-                        } else {
-                            issues.append(.amountSignConflictsWithKind(kind: declared))
-                        }
-                    } else {
-                        kind = signedKind
-                    }
+                    let direction: TransactionKind = parsed.isNegative ? .expense : .income
+                    derivedDirection = direction
+                    kind = agreedKind(mapping.defaultKind, direction: direction, issues: &issues)
                 } else {
                     issues.append(.unparseableAmount(value: rawAmount, convention: mapping.decimalConvention))
                 }
@@ -291,14 +286,16 @@ enum CSVImportPreviewBuilder {
             } else if let debit {
                 if let parsed = CSVDecimalText.parse(debit, convention: mapping.decimalConvention) {
                     magnitude = parsed.magnitude
-                    kind = declaredKind(mapping.defaultKind, agreeingWith: .expense, issues: &issues)
+                    derivedDirection = .expense
+                    kind = agreedKind(mapping.defaultKind, direction: .expense, issues: &issues)
                 } else {
                     issues.append(.unparseableAmount(value: debit, convention: mapping.decimalConvention))
                 }
             } else if let credit {
                 if let parsed = CSVDecimalText.parse(credit, convention: mapping.decimalConvention) {
                     magnitude = parsed.magnitude
-                    kind = declaredKind(mapping.defaultKind, agreeingWith: .income, issues: &issues)
+                    derivedDirection = .income
+                    kind = agreedKind(mapping.defaultKind, direction: .income, issues: &issues)
                 } else {
                     issues.append(.unparseableAmount(value: credit, convention: mapping.decimalConvention))
                 }
@@ -323,14 +320,33 @@ enum CSVImportPreviewBuilder {
             }
         }
 
-        // A mapped kind column overrides the default, and must name a supported kind.
+        // A mapped kind refines the direction the amount convention established. It can never reverse
+        // it: a row whose amount says money out is not turned into an inflow by a kind cell. When the
+        // two disagree the row is refused, because silently preferring either one would import the
+        // wrong direction.
         if let rawKind = trimmed(.kind) {
-            if let mapped = TransactionKind(rawValue: rawKind.lowercased()) {
-                if let declared = mapping.defaultKind, declared != mapped {
-                    issues.append(.amountSignConflictsWithKind(kind: declared))
+            switch mappedKind(from: rawKind) {
+            case .kind(let mapped):
+                if let derived = derivedDirection {
+                    if direction(of: mapped) == derived {
+                        kind = mapped
+                    } else {
+                        issues.append(.amountSignConflictsWithKind(kind: mapped))
+                    }
+                } else {
+                    kind = mapped
                 }
-                kind = mapped
-            } else {
+            case .direction(let mappedDirection):
+                if let derived = derivedDirection {
+                    if mappedDirection == derived {
+                        kind = mappedDirection
+                    } else {
+                        issues.append(.amountSignConflictsWithKind(kind: mappedDirection))
+                    }
+                } else {
+                    kind = mappedDirection
+                }
+            case .unrecognised:
                 issues.append(.unsupportedKind(value: rawKind))
             }
         }
@@ -400,17 +416,51 @@ enum CSVImportPreviewBuilder {
         )
     }
 
-    /// A declared kind is kept only when it agrees with what the column says the direction is.
-    private static func declaredKind(
+    /// The direction a kind implies: receipts and refunds are inflows, expenses and transfers are
+    /// outflows.
+    private static func direction(of kind: TransactionKind) -> TransactionKind {
+        switch kind {
+        case .income, .refund:
+            return .income
+        case .expense, .transfer:
+            return .expense
+        }
+    }
+
+    /// A declared kind is kept only when it agrees with the direction the amount established.
+    private static func agreedKind(
         _ declared: TransactionKind?,
-        agreeingWith direction: TransactionKind,
+        direction derived: TransactionKind,
         issues: inout [CSVImportIssue]
     ) -> TransactionKind {
-        guard let declared else { return direction }
-        guard declared == direction else {
+        guard let declared else { return derived }
+        guard direction(of: declared) == derived else {
             issues.append(.amountSignConflictsWithKind(kind: declared))
-            return direction
+            return derived
         }
         return declared
+    }
+
+    private enum MappedKind {
+        case kind(TransactionKind)
+        case direction(TransactionKind)
+        case unrecognised
+    }
+
+    /// A kind cell may name a domain kind or a plain direction word. Debit and credit are direction
+    /// words a bank file writes in its Type column, so they are read rather than refused.
+    private static func mappedKind(from raw: String) -> MappedKind {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        switch text {
+        case "debit", "money out", "out", "withdrawal", "paid out":
+            return .direction(.expense)
+        case "credit", "money in", "in", "deposit", "paid in":
+            return .direction(.income)
+        default:
+            if let kind = TransactionKind(rawValue: text) {
+                return .kind(kind)
+            }
+            return .unrecognised
+        }
     }
 }

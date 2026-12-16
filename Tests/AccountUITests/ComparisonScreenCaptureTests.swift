@@ -62,7 +62,12 @@ final class ComparisonScreenCaptureTests: XCTestCase {
         app.buttons["Save"].firstMatch.tap()
 
         XCTAssertTrue(app.navigationBars["Budget"].waitForExistence(timeout: 30), "Saving the plan did not return to the Budget screen.")
-        XCTAssertTrue(app.staticTexts["Housing"].firstMatch.waitForExistence(timeout: 20), "The plan was not recorded: no Housing line on the Budget screen.")
+        shot(app, "budget-after-saving-the-plan")
+        // The planned-by-category rows sit at the bottom of the Budget list, so they are scrolled to
+        // rather than waited for: a row below the fold is not in the accessibility tree at all, and
+        // waiting for it made run 24 report a plan it had just saved as missing.
+        let plannedOnBudget = app.staticTexts["Housing"].firstMatch
+        XCTAssertTrue(scrollToSee(plannedOnBudget, in: app), "The plan was not recorded: no Housing line on the Budget screen.")
 
         // The screen this capture exists for.
         let comparisonRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Budget versus actual")).firstMatch

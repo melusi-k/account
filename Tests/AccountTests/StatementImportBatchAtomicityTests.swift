@@ -586,20 +586,33 @@ struct StatementImportBatchAtomicityTests {
         groceries.name = "Renamed by the user"
         #expect(context.hasChanges)
 
-        // The same batch, in the context that holds the user's edit. The failure rolls the context
-        // back, and SwiftData's rollback is context-wide: it does not know which changes were the
-        // batch's.
+        // The writer's own guard is what keeps this from happening: it refuses a context that already
+        // holds the user's edits, which the test above proves. Here the guard is deliberately
+        // bypassed, in the shape every write path in Sources uses, to show what that guard is
+        // protecting: a transaction, a failure inside it, and a rollback in the catch. SwiftData's
+        // rollback is context-wide and does not know which changes were the batch's.
         #expect(throws: StatementBatchProbeError.injectedFailure(afterSourceRowID: "row-2")) {
-            _ = try StatementBatchProbe.write(
-                statementRows(),
-                categoryID: groceries.id,
-                accountingDay: 1,
-                in: context,
-                failAfterSourceRowID: "row-2"
-            )
+            try context.transaction {
+                do {
+                    context.insert(CategoryRecord(kindRawValue: "starter", name: "Imported probe row"))
+                    throw StatementBatchProbeError.injectedFailure(afterSourceRowID: "row-2")
+                } catch {
+                    context.rollback()
+                    throw error
+                }
+            }
         }
+
+        // The batch's row is gone, and so is the user's rename: one rollback, two casualties.
         #expect(context.hasChanges == false)
-        #expect(groceries.name == "Groceries", "the rollback discarded an edit the import did not make")
+        let insertedRows = try context.fetch(FetchDescriptor<CategoryRecord>())
+            .filter { $0.name == "Imported probe row" }
+        #expect(insertedRows.isEmpty)
+        let target = groceries.id
+        let stored = try #require(try context.fetch(FetchDescriptor<FinancialCategoryRecord>(
+            predicate: #Predicate { $0.id == target }
+        )).first)
+        #expect(stored.name == "Groceries", "the rollback discarded an edit the import did not make")
     }
 
     // MARK: AC-4: a repeated source identity never causes a partial batch

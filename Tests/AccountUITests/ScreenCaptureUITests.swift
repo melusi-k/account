@@ -127,9 +127,13 @@ final class ScreenCaptureUITests: XCTestCase {
                 begin.tap()
                 let kept = app.buttons["Kept"].firstMatch
                 if kept.waitForExistence(timeout: 30) {
-                    shot(app, "08-walkthrough-answer-row-\(suffix)")
+                    // The note field is disabled until an answer is chosen
+                    // (MonthlyWalkthroughView: .disabled(entry.answer == nil)), so answer first and
+                    // photograph the page with the answer recorded and the note field live.
+                    kept.tap()
                     let note = app.textFields["walkthrough.note"]
-                    if note.waitForExistence(timeout: 15) {
+                    if note.waitForExistence(timeout: 30) {
+                        shot(app, "08-walkthrough-answer-row-\(suffix)")
                         note.tapAndTypeText("Paid from the joint account", in: app)
                         shot(app, "09-walkthrough-note-typed-\(suffix)")
                     }

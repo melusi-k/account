@@ -37,6 +37,7 @@ struct LiveActivityProgressSync: View {
         guard let sessionID = LiveActivityController.state(in: .standard).activeSessionID else { return }
         // Issue #197: timed, because this runs on the main thread in the same turn as the answer
         // that changed the store, and it reads the whole store to do it.
+        AnswerPathTiming.shared.mark("liveActivitySync")
         AnswerPathTiming.shared.measure("liveActivitySync") {
             guard let content = try? MonthlyAccountStore.liveActivityContent(
                 workingAccountID: sessionID,

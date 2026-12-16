@@ -91,12 +91,11 @@ final class ComparisonScreenCaptureTests: XCTestCase {
         XCTAssertTrue(scrollToSee(byCategory, in: app), "The by-category figures were never reached on the comparison screen.")
         let plannedLine = app.staticTexts["Housing"].firstMatch
         XCTAssertTrue(scrollToSee(plannedLine, in: app), "The planned category never appeared in the by-category figures.")
-        // The planned figure is checked by label rather than by element type: a LabeledContent is not
-        // guaranteed to surface as a static text, and asserting on the wrong type made runs 24 and 25
-        // fail with the figure on screen.
-        let plannedFigure = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label BEGINSWITH %@", "Planned")).firstMatch
-        XCTAssertTrue(plannedFigure.exists, "The planned category carries no planned figure.")
+        // The screen's own words for this row, rather than the shape of the label it draws: runs 22,
+        // 25 and 28 each failed on how a LabeledContent surfaces in the accessibility tree, never on
+        // what the screen said. This line is the screen saying the category is planned and nothing
+        // has been recorded against it, which is the state this capture is evidence of.
+        XCTAssertTrue(app.staticTexts["Planned, with nothing recorded."].firstMatch.exists, "The planned category is not stated as planned with nothing recorded.")
 
         shot(app, "budget-versus-actual-by-category-with-a-plan")
     }

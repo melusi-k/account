@@ -37,6 +37,8 @@ final class AnswerPathTiming: NSObject {
     private var fieldDisappearedCount = 0
     private var noteSets = 0
     private var noteMaxLen = 0
+    private var ticks = 0
+    private var storedNoteLen = 0
 
     init(isEnabled: Bool = ProcessInfo.processInfo.arguments.contains(AnswerPathTiming.launchArgument)) {
         self.isEnabled = isEnabled
@@ -55,6 +57,8 @@ final class AnswerPathTiming: NSObject {
         fieldDisappearedCount = 0
         noteSets = 0
         noteMaxLen = 0
+        ticks = 0
+        storedNoteLen = 0
         currentPhase = "start"
         answerStartedAt = ProcessInfo.processInfo.systemUptime
         startWatchingStalls()
@@ -82,6 +86,13 @@ final class AnswerPathTiming: NSObject {
         fieldDisappearedCount += 1
     }
 
+    /// The note's length at the moment the answer is saved, so a short note can be told apart from
+    /// a note the field never received.
+    func noteStored(length: Int) {
+        guard isEnabled else { return }
+        storedNoteLen = length
+    }
+
     /// Every set the note field receives, with the length it arrived carrying.
     func noteSet(length: Int) {
         guard isEnabled else { return }
@@ -105,6 +116,7 @@ final class AnswerPathTiming: NSObject {
     /// Runs on the main thread. A gap longer than a quarter second is a stall: record when it
     /// started, how long it lasted, and the phase marked at the tick before it.
     @objc private func displayLinkTicked(_ link: CADisplayLink) {
+        ticks += 1
         let timestamp = link.timestamp
         let gap = timestamp - lastTick
         lastTick = timestamp
@@ -149,6 +161,6 @@ final class AnswerPathTiming: NSObject {
         let stall = worst.map {
             String(format: "[at +%.2fs for %.2fs in %@]", $0.at, $0.seconds, $0.phase)
         } ?? "[-]"
-        return "answerPath elapsed=\(elapsed)s stalls=\(stalls.count) blocked=\(String(format: "%.2f", blocked))s \(stall) renders=\(renders) fieldAppeared=\(fieldAppearedCount) noteSets=\(noteSets) noteMaxLen=\(noteMaxLen) " + steps.joined(separator: " ")
+        return "answerPath elapsed=\(elapsed)s stalls=\(stalls.count) blocked=\(String(format: "%.2f", blocked))s \(stall) renders=\(renders) fieldAppeared=\(fieldAppearedCount) noteSets=\(noteSets) noteMaxLen=\(noteMaxLen) ticks=\(ticks) storedNoteLen=\(storedNoteLen) " + steps.joined(separator: " ")
     }
 }

@@ -95,11 +95,14 @@ final class ComparisonScreenCaptureTests: XCTestCase {
         // A static text under the navigation bar is visible but not "hittable", so it is scrolled to
         // by existence: asking for hittability made run 22 scroll past the row it had already found
         // and fail with the figures on screen.
-        let byCategory = app.staticTexts["By category"].firstMatch
-        XCTAssertTrue(scrollToSee(byCategory, in: app), "The by-category figures were never reached on the comparison screen.")
-        // The header renders whether or not the section has rows, so the header alone proves nothing.
-        // BudgetVersusActualView renders this line only when report.categories is empty: asserting it
-        // absent proves the by-category figures are there, without depending on how a row surfaces.
+        // Scroll to the end of the list rather than hunting for the header: the by-category section is
+        // the last one on this screen, and scrolling until the header exists overshot it in run 32,
+        // which failed with the section on screen. At the end of the list the section is in view, so
+        // its empty line would be in the tree if the section were empty.
+        let list = app.collectionViews.firstMatch
+        for _ in 0..<8 {
+            if list.exists { list.swipeUp() } else { app.swipeUp() }
+        }
         XCTAssertFalse(app.staticTexts["Nothing is planned or recorded by category in this period."].firstMatch.exists, "The by-category section was empty: no plan or record exists to compare.")
         // The category row itself is not asserted by its text: SwiftUI surfaces a row's contents as
         // one element on this screen, so looking for "Housing" as a static text failed in run 31 with

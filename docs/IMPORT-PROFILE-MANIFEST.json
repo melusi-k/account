@@ -1,0 +1,237 @@
+{
+  "fixtures": [
+    {
+      "bytes": 92736,
+      "columns": 4,
+      "description_field_length": 64,
+      "name": "rows_1000.csv",
+      "purpose": "1000 rows, four columns",
+      "rows": 1000,
+      "sha256": "8d660db649a8a6b83eda8c6596505cd6449d4e6dbba008cf938c29b8b79ce633"
+    },
+    {
+      "bytes": 463358,
+      "columns": 4,
+      "description_field_length": 64,
+      "name": "rows_5000.csv",
+      "purpose": "5000 rows, four columns",
+      "rows": 5000,
+      "sha256": "df18578c3d2dfa9d890e41d6009f2498a3ce8c6db5b21c300f620aed9f001b0d"
+    },
+    {
+      "bytes": 1848959,
+      "columns": 4,
+      "description_field_length": 64,
+      "name": "rows_20000.csv",
+      "purpose": "20000 rows, four columns",
+      "rows": 20000,
+      "sha256": "e350e5b4932def259fafd10a76979a4c4871ce79d4c28cdc607d49e01327ed16"
+    },
+    {
+      "bytes": 4639726,
+      "columns": 4,
+      "description_field_length": 64,
+      "name": "rows_50000.csv",
+      "purpose": "50000 rows, four columns",
+      "rows": 50000,
+      "sha256": "435ee24164d60a9a3df1e4aa2634b42c91e8194b51bdc3ca8df863746393a331"
+    },
+    {
+      "bytes": 461247,
+      "columns": 4,
+      "description_field_length": 64,
+      "name": "cols_4.csv",
+      "purpose": "5000 rows, 4 columns",
+      "rows": 5000,
+      "sha256": "4015fb9edf3a58c6584fe15593a4fa148b3f54e340320f56ae626ef8b6a94390"
+    },
+    {
+      "bytes": 862214,
+      "columns": 12,
+      "description_field_length": 64,
+      "name": "cols_12.csv",
+      "purpose": "5000 rows, 12 columns",
+      "rows": 5000,
+      "sha256": "ce892755b94172a0817eb677c77afa985b237b84ee36331b0902bc29a12172dc"
+    },
+    {
+      "bytes": 2263335,
+      "columns": 40,
+      "description_field_length": 64,
+      "name": "cols_40.csv",
+      "purpose": "5000 rows, 40 columns",
+      "rows": 5000,
+      "sha256": "1e86dd82f808916ba1cb665cc54e366b02a9e7eb259ff326365d9d3bac3dee67"
+    },
+    {
+      "bytes": 462529,
+      "columns": 4,
+      "description_field_length": 64,
+      "name": "field_64.csv",
+      "purpose": "5000 rows, description field of 64 characters",
+      "rows": 5000,
+      "sha256": "47b7c823588546c4742fd103f27fa4d0d34bdceffcbfe32eac9fa7f947c04a75"
+    },
+    {
+      "bytes": 1420310,
+      "columns": 4,
+      "description_field_length": 256,
+      "name": "field_256.csv",
+      "purpose": "5000 rows, description field of 256 characters",
+      "rows": 5000,
+      "sha256": "f5b3ea798531600cc988e552d7b67576a3e097e879b0540b94624fc4f406e1b9"
+    },
+    {
+      "bytes": 5261391,
+      "columns": 4,
+      "description_field_length": 1024,
+      "name": "field_1024.csv",
+      "purpose": "5000 rows, description field of 1024 characters",
+      "rows": 5000,
+      "sha256": "2c3fd0b0ef8432ab94d8f9136b6b58e59ae17cc90f763c42cc142a5b0745d642"
+    },
+    {
+      "bytes": 102487,
+      "columns": 4,
+      "description_field_length": 64,
+      "name": "size_100KB.csv",
+      "purpose": "file of 100 KB",
+      "rows": 1100,
+      "sha256": "8706c4149d4fef15d8f81a59f4521e4bc5f8cea30da994c4a2092e4a915efcd6"
+    },
+    {
+      "bytes": 1048637,
+      "columns": 4,
+      "description_field_length": 64,
+      "name": "size_1MB.csv",
+      "purpose": "file of 1 MB",
+      "rows": 11336,
+      "sha256": "c4403678a091fd8e8e6af699061313aa75a27c17980dc365574a578b7032e464"
+    },
+    {
+      "bytes": 5242914,
+      "columns": 4,
+      "description_field_length": 64,
+      "name": "size_5MB.csv",
+      "purpose": "file of 5 MB",
+      "rows": 56539,
+      "sha256": "5b642b3f3f36f8a966957b8f4bff430a9e0774d3be9a54cb8121e76ddf641df1"
+    },
+    {
+      "bytes": 20971597,
+      "columns": 4,
+      "description_field_length": 64,
+      "name": "size_20MB.csv",
+      "purpose": "file of 20 MB",
+      "rows": 223609,
+      "sha256": "ff237d93bff5787a84c4cf4dc86ae1ba3efad75e9f7e16f4b815ddada4bf0f63"
+    },
+    {
+      "bytes": 459805,
+      "columns": 4,
+      "description_field_length": 64,
+      "name": "repeated_rows.csv",
+      "purpose": "5000 rows where every tenth repeats the previous row",
+      "rows": 5000,
+      "sha256": "d5b23ff5b25a4c6c793e2d164b90bce294d6fee06954bb56ab012d520b1206c7"
+    },
+    {
+      "bytes": 231,
+      "columns": 4,
+      "description_field_length": 64,
+      "name": "malformed_bad_utf8.csv",
+      "purpose": "one row in Latin-1 among UTF-8 rows",
+      "rows": 1,
+      "sha256": "63e7d247c4f1e980ecf66e18ebaf0c3385332e5f53a37473352781210e4e75f3"
+    },
+    {
+      "bytes": 252,
+      "columns": 4,
+      "description_field_length": 64,
+      "name": "malformed_ragged_row.csv",
+      "purpose": "second row has three fields",
+      "rows": 2,
+      "sha256": "3323fc1870a4541858c2ccd5726698a37006d812df6fa8dbe37dbd0e3b718cac"
+    },
+    {
+      "bytes": 227,
+      "columns": 4,
+      "description_field_length": 64,
+      "name": "malformed_unterminated_quote.csv",
+      "purpose": "unterminated quoted field",
+      "rows": 1,
+      "sha256": "22a918e929f62930768982a54c8341f8579a6f53d485f5679598142f9e7c2c1e"
+    },
+    {
+      "bytes": 9432,
+      "columns": 4,
+      "description_field_length": 64,
+      "name": "malformed_crlf.csv",
+      "purpose": "CRLF line endings",
+      "rows": 100,
+      "sha256": "10541841879a0a7417e01fff1bd00273040ebaed46183f2b31b1c138b1e8bb85"
+    },
+    {
+      "bytes": 0,
+      "columns": 0,
+      "description_field_length": 0,
+      "name": "malformed_empty.csv",
+      "purpose": "zero-byte file",
+      "rows": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "bytes": 192,
+      "columns": 4,
+      "description_field_length": 0,
+      "name": "malformed_preamble_only.csv",
+      "purpose": "preamble and no rows",
+      "rows": 0,
+      "sha256": "ccba1097e543e27519e282bcd587fa0943bfa0cae2ed8649794e5055271ec676"
+    },
+    {
+      "bytes": 4132,
+      "columns": 4,
+      "description_field_length": 48,
+      "name": "text_1p.pdf",
+      "pages": 1,
+      "purpose": "text PDF of 1 pages, 40 rows",
+      "rows": 40,
+      "sha256": "01d155002129340c8f642c966657c5cc13ceb90c5ce4a4e001f5b813d5e5a9f9"
+    },
+    {
+      "bytes": 19377,
+      "columns": 4,
+      "description_field_length": 48,
+      "name": "text_5p.pdf",
+      "pages": 5,
+      "purpose": "text PDF of 5 pages, 200 rows",
+      "rows": 200,
+      "sha256": "437e75e783292c1871edebd37a065b1c0edda1d2bfec46fdecaec0613f7bb076"
+    },
+    {
+      "bytes": 76769,
+      "columns": 4,
+      "description_field_length": 48,
+      "name": "text_20p.pdf",
+      "pages": 20,
+      "purpose": "text PDF of 20 pages, 800 rows",
+      "rows": 800,
+      "sha256": "0f7619317cf551eec8bf72a932fdc6f7241f434b134ed122767cb2ccd506a83f"
+    },
+    {
+      "bytes": 191611,
+      "columns": 4,
+      "description_field_length": 48,
+      "name": "text_50p.pdf",
+      "pages": 50,
+      "purpose": "text PDF of 50 pages, 2000 rows",
+      "rows": 2000,
+      "sha256": "91e16a13f4d3d1232c0caeebff1a7172ee19aa52864a6be9a1e0ff5fdc3a10ab"
+    }
+  ],
+  "generator": "generate-import-fixtures.py",
+  "note": "Generated data only. No real statement, personal data or derived value is present.",
+  "seed": 214,
+  "synthetic": true
+}

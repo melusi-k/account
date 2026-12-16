@@ -191,6 +191,7 @@ jobs:
           # The test launches the app with -answerPathTiming itself, so each iteration prints its
           # own report line. A failing iteration does not stop the loop: the point is to see all
           # five, and a red one is the observation, not a reason to abort.
+          set +e
           set -uo pipefail
           for i in 1 2 3 4 5; do
             LOG="$RUNNER_TEMP/iteration-$i.log"

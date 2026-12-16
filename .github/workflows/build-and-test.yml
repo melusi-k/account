@@ -111,7 +111,7 @@ jobs:
         run: |
           # The UI suite runs here and nowhere else; thread-sanitizer and compile-check are
           # unit-only. It is reported, not gating: the UI suite is non-gating while the typing
-          # family is open (see the CI debt issue for the #197 family,
+          # family is open (see the CI debt issue #225 for the #197 family,
           # CommitmentJourneyUITests.testEachFieldKeepsItsOwnText and
           # ReminderAndAccessibilityUITests.swift:471). Restore the gate when those are fixed.
           # ScreenCaptureUITests is skipped on purpose: it exists to take screenshots, not to gate

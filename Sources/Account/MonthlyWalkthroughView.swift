@@ -78,6 +78,20 @@ struct MonthlyWalkthroughView: View {
         return MonthlyAccountEngine.periodLabel(period)
     }
 
+    /// The note field's binding, so every set it receives is counted with the length it arrived
+    /// carrying (issue #197): a field that receives 21 of 27 characters shows up here as a set of
+    /// 21, which tells a lost keystroke apart from a field that was never fed.
+    private var noteBinding: Binding<String> {
+        Binding(
+            get: { noteDraft.text },
+            set: { newValue in
+                AnswerPathTiming.shared.noteSet(length: newValue.count)
+                AnswerPathTiming.shared.mark("noteBinding.set")
+                noteDraft.text = newValue
+            }
+        )
+    }
+
     private var carryForwardDialogBinding: Binding<Bool> {
         Binding(
             get: { carryForwardEntry != nil && !showingCarryForwardForm },
@@ -219,6 +233,10 @@ struct MonthlyWalkthroughView: View {
     }
 
     var body: some View {
+        // Issue #197: how many times this page is rebuilt, and which phase the app is in, so a
+        // main-thread stall can be attributed to a render rather than guessed at.
+        let _ = AnswerPathTiming.shared.noteRender()
+        let _ = AnswerPathTiming.shared.mark("body.walkthrough")
         closeAlertLayer
         .alert(
             "Could not save",
@@ -242,6 +260,7 @@ struct MonthlyWalkthroughView: View {
 
     @ViewBuilder
     private func entryPage(_ entry: WalkthroughEntry) -> some View {
+        let _ = AnswerPathTiming.shared.mark("body.entryPage")
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 Text("Commitment \(currentIndex + 1) of \(entries.count)")
@@ -288,7 +307,9 @@ struct MonthlyWalkthroughView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
-                    TextField("Optional one-line note", text: $noteDraft.text, axis: .vertical)
+                    TextField("Optional one-line note", text: noteBinding, axis: .vertical)
+                        .onAppear { AnswerPathTiming.shared.fieldAppeared() }
+                        .onDisappear { AnswerPathTiming.shared.fieldDisappeared() }
                         .lineLimit(1...2)
                         // The field keeps its identity for as long as the same entry is on
                         // screen. Answering reloads the entries, and a field rebuilt under the
@@ -572,6 +593,7 @@ struct MonthlyWalkthroughView: View {
     /// Only restores focus that was already there: this never steals it from anywhere else.
     private func restoreNoteFocus(_ hadFocus: Bool) {
         guard hadFocus else { return }
+        AnswerPathTiming.shared.mark("restoreNoteFocus")
         Task { @MainActor in
             noteFieldFocused = true
         }

@@ -4,7 +4,7 @@ Status: specification plus repository evidence. No production import code, no pr
 no performance profile exist yet, so every criterion that depends on them is marked open below
 rather than ticked. This document does not claim that statement import is safe to build.
 
-Base audited: `main` at `40004b1ac87c21f392b0c517313039d30b7ad47c`.
+Base audited: `main` at `40004b1ac87c21f392b0c517313039d30b7ad47c`. The two open decisions left in the first draft were settled by the owner on 16 December and are recorded in §9; the sections below are written to those decisions.
 
 Scope: statement-format import (#210, #211). The generic CSV pipeline contract is
 `docs/FIN-17-CSV-CONTRACT.md` on #216, and it defers statement-specific source lifecycle, provenance
@@ -15,7 +15,7 @@ retention and limits to #214. This document is that answer, and it does not fork
 | AC | Status | Answered in | What is missing |
 | --- | --- | --- | --- |
 | Data-flow inventory covers every processing, storage and logging boundary | Specified | §3 | Nothing for the boundaries that exist today; import rows are marked not built |
-| Source deletion gated on verified durable commit, recoverable if deletion fails | Specified, not built | §4.2 | No gate code, and whether the app may delete the user's original at a security-scoped URL is unverified on device (OPEN-1) |
+| Source deletion gated on verified durable commit, recoverable if deletion fails | Specified and decided, not built | §4.2 | No gate code. The gate covers only a temporary the app was handed, because the app keeps no copy and never deletes the user's own file (decided 16 December) |
 | Cancellation, parse failure, validation failure, rollback and retry specified and tested where feasible | Specified; commit rollback proven elsewhere | §4.1, §4.3 | Cancellation and retry tests need the preview model from #217; the rollback proof is #218's |
 | Sensitive import values and provenance identifiers kept out of logs, analytics and diagnostics | Specified; current tree audited clean | §5 | The enforcement seam (typed log events) does not exist, and there is no import code yet to redact |
 | Provenance access, retention and deletion documented | Specified | §6 | The entity set does not exist in schema V10 and needs an additive V11 |
@@ -58,22 +58,26 @@ Every boundary the selected file and its contents cross, whether it exists today
 
 | # | Boundary | Where the data is | What is present | Lifetime | Disposal rule | Exists |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Document picker and the file provider | System UI, outside the app | The user's original file, untouched | User controlled | None by the app | Yes, for backup restore (`ArchiveSettingsViews:63`) |
-| 2 | Security-scoped URL handle | Process memory | Read access to the original | One session | `stopAccessingSecurityScopedResource()` in a `defer`; never persisted; no bookmark | Yes |
-| 3 | File bytes during parse | Process memory | Raw statement bytes | Parse only | Released on every exit path, including cancel and termination | No |
-| 4 | System temporary copy | App sandbox `tmp` (some providers hand the app a copy) | A second copy of the statement | Until the flow ends | Deleted on every exit path, plus a launch sweep | No |
-| 5 | Parse draft | Process memory | Rows, raw cell values, locators, validation messages | Active preview session | Discarded on dismiss, commit or failure; never persisted | No |
+| 1 | Document picker and the file provider | System UI, outside the app | The user's original file, untouched | User controlled | None by the app: it never copies the file and never deletes it | Yes, for backup restore (`ArchiveSettingsViews:63`) |
+| 2 | Security-scoped URL handle | Process memory | Read access to the original | One read | `stopAccessingSecurityScopedResource()` in a `defer`; never persisted; no bookmark | Yes |
+| 3 | File bytes during parse | Process memory | Raw statement bytes, hashed and parsed in the same pass | Parse only | Released on every exit path, including cancel and termination. No copy is written | No |
+| 4 | System temporary | App sandbox `tmp`, only when a provider hands the app a copy instead of open-in-place access | A second copy of the statement | Until the flow ends | Deleted and verified on every exit path, plus a launch sweep that removes any survivor | No |
+| 5 | Parse draft | Process memory | Rows, raw cell values, locators, validation messages | Active preview session | Discarded on dismiss, commit or failure; never persisted; not resumable after termination | No |
 | 6 | Preview and review UI | SwiftUI state, on screen | Row values the user is reviewing | While the screen is open | Nothing to dispose; screenshots only from synthetic fixtures | No |
 | 7 | Confirmed write set | Process memory, immutable | The rows the user confirmed | Commit only | Released after commit returns | No |
 | 8 | Store commit | Application Support SQLite plus WAL | Transactions, provenance, amendment records | Durable | User delete, subject to the amendment rules | Partly: transactions and amendments exist, provenance does not |
 | 9 | Provenance record | Store | Fingerprint, locator, parser version, original and corrected values | While its transactions exist (§6) | Deleted with the last transaction of the batch | No |
+
 | 10 | Store diagnostics report | `os.Logger` at `.fault`, plus on-screen text | Paths, sizes, schema digest, entity hashes | Log retention set by the system | Not applicable to import data, which it must never carry | Yes (`StoreDiagnostics:167`) |
 | 11 | Store export bundle | Documents, a zip | The whole store, including provenance once it exists | Until the user moves or deletes it | User action only; never uploaded automatically | Yes (`StoreDiagnostics.exportStore`) |
 | 12 | App group shared snapshot | `group.com.melusi.account` | Commitment names and answered state | Refreshed per answer | Provenance must never enter it | Yes (`SharedSnapshot`) |
 | 13 | Widget, Live Activity, Watch | Derived from the snapshot | Names and status | As above | As above | Yes |
-| 14 | iCloud device backup | Apple-managed device backup | The app container, including the store | Apple's retention | Outside app control; no exclusion flag is set today | Yes, implicitly |
+| 14 | iCloud device backup | Apple-managed device backup | The app container, including the store and therefore the provenance record, the only durable trace of a statement | Apple's retention | Outside app control; no exclusion flag is set today | Yes, implicitly |
 | 15 | Crash reports | Apple, only if the user opts in | Whatever a crash string contains | Apple's retention | No values in `fatalError` or assertion strings | Yes, implicitly |
 | 16 | CI artefacts, logs and screenshots | GitHub Actions | Synthetic fixtures only | Workflow retention | No real statement, ever | Yes |
+
+The provenance record is the only durable trace of a statement that survives the flow, which is why
+§6 is a privacy control and not bookkeeping.
 
 Flow, in order, with the two failure exits:
 
@@ -82,87 +86,100 @@ user picks file
   -> [1] provider hands a security-scoped URL
   -> [2] access granted?  --no--> accessDenied: report, nothing read
   -> [3] bytes read under a documented limit
-  -> [5] parse draft in memory      --parse failure--> keep source, zero writes
-  -> [6] preview and review         --cancel--------> keep source, zero writes
-  -> [7] confirmed write set        --validation----> keep source, zero writes
+  -> [5] parse draft in memory      --parse failure--> zero writes, file untouched
+  -> [6] preview and review         --cancel--------> zero writes, file untouched
+  -> [7] confirmed write set        --validation----> zero writes, file untouched
   -> [8] one commit: transactions + provenance + amendments   [write boundary: #212/#218]
-         --failure--> context.rollback(), keep source, zero writes
+         --failure--> context.rollback(), zero writes, file untouched
   -> read back in a fresh context (durable verification)
-  -> [9] provenance durable, disposal state recorded
-  -> delete the app's own temporary copy [4], then dispose the source per §4.2
+  -> [9] provenance durable, discard state recorded
+  -> delete any system temporary the app was handed [4], and verify it is gone
+  -> the user's file stays where it is: the app never held a copy to delete
   -> [12] shared snapshot refresh (names and status only)
 ```
+
+The rule that governs the whole table: the app keeps no copy of the statement. The source is read
+once, hashed and parsed in that one pass, and nothing of it survives except the transactions,
+commitments and accounts the user confirmed, and the minimum provenance in §6.
 
 ## 4. Source lifecycle (AC-2 and AC-3)
 
 ### 4.1 States
 
-| State | Entered by | Durable effect | Source retained | Retry | Evidence |
+| State | Entered by | Durable effect | What the app holds | Retry | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| `picked` | Picker returns a URL | None | Yes | Yes | Not built |
-| `accessDenied` | Access not granted | None | Yes | Yes, pick again | Pattern at `ArchiveSettingsViews:109` |
-| `reading` | Access granted | None | Yes | Yes | Not built |
-| `readRefused` | Byte or row limit exceeded | None | Yes | Yes, with a smaller file | Not built; limits unset (§7) |
-| `parseFailed` | Parser throws | None | Yes | Yes, same source | Not built |
-| `draftReady` | Parse completes | None | Yes | Yes | Not built |
-| `reviewing` | User edits rows and mappings | None | Yes | Yes | Not built |
-| `cancelled` | User cancels at any point above | None | Yes | Yes | Test target named, not written (§4.3) |
-| `commitRefused` | Validation rejects a confirmed row | None | Yes | Yes, after correction | Per-row validator exists (`TransactionManagement.validate`) |
-| `committing` | User confirms | In flight | Yes | Not during commit | Not built |
-| `commitFailed` | Any write throws | None, after `context.rollback()` | Yes | Yes, same source | Proven for a statement-shaped batch by #218 |
-| `committedUnverified` | Commit returned without throwing | Possibly durable | Yes, until verified | Verification retried | Not built |
-| `committedDurable` | Fresh-context read-back finds the batch, its rows and its provenance | Durable | Yes, until disposal | Not applicable | Method from #218 |
-| `disposeFailed` | Deletion of the app's copy or the original fails | Durable batch, disposal recorded as not disposed | Yes | Disposal retried on next launch | Not built |
-| `disposed` | Disposal succeeded | Durable batch, disposal recorded | No | Not applicable | Not built |
+| `picked` | Picker returns a URL | None | A URL handle | Yes | Not built |
+| `accessDenied` | Access not granted | None | Nothing | Yes, pick again | Pattern at `ArchiveSettingsViews:109` |
+| `reading` | Access granted | None | Bytes in memory, hashed and parsed in one pass; a system temporary only if the provider handed one over | Yes | Not built |
+| `readRefused` | Byte or row limit exceeded | None | Nothing, and any temporary is already deleted | Yes, with a smaller file | Not built; limits unset (§7) |
+| `parseFailed` | Parser throws | None | Nothing | Yes, the file picked again | Not built |
+| `draftReady` | Parse completes | None | The draft, in memory only | Yes | Not built |
+| `reviewing` | User edits rows and mappings | None | The draft, in memory only | Yes | Not built |
+| `cancelled` | User cancels at any point above | None | Nothing, and any temporary is deleted | Yes, the file picked again | Test target named, not written (§4.3) |
+| `commitRefused` | Validation rejects a confirmed row | None | The draft, in memory only | Yes, after correction | Per-row validator exists (`TransactionManagement.validate`) |
+| `committing` | User confirms | In flight | The draft, in memory only | Not during commit | Not built |
+| `commitFailed` | Any write throws | None, after `context.rollback()` | Nothing, draft discarded | Yes, the file picked again | Proven for a statement-shaped batch by #218 |
+| `committedUnverified` | Commit returned without throwing | Possibly durable | Nothing | Verification retried | Not built |
+| `committedDurable` | Fresh-context read-back finds the batch, its rows and its provenance | Durable | Nothing | Not applicable | Method from #218 |
+| `temporaryDiscardFailed` | A system temporary could not be deleted | Durable batch, discard recorded as not done | A system temporary in the app's own container | Discard retried at next launch | Not built |
+| `closed` | Commit verified and no app-owned temporary remains | Durable batch | Nothing | Not applicable | Not built |
 
 Rules that hold across the table:
 
 1. Nothing before `committedDurable` may write to the store. The commit is one boundary, and its
    atomicity is #212/#218's evidence, not this document's.
-2. `cancelled`, `parseFailed`, `readRefused` and `commitFailed` all keep the source and leave zero
-   rows. None of them may report success.
-3. Retry always re-reads from the original. No draft, no partial write set and no security-scoped
-   bookmark is persisted, so a retry after app termination is a fresh pick of the same file.
-   Bookmarks are refused deliberately: a stored bookmark is a retained locator for a bank statement,
-   which §5 forbids.
+2. `cancelled`, `parseFailed`, `readRefused` and `commitFailed` all leave the user's file untouched
+   and leave zero rows. None of them may report success.
+3. Retry always re-reads the original. No draft, no temporary, no partial write set and no
+   security-scoped bookmark is persisted, so a retry after app termination is a fresh pick of the same
+   file and there is nothing to resume. Bookmarks are refused deliberately: a stored bookmark is a
+   retained locator for a bank statement, which §5 forbids, and the decided behaviour is that the app
+   keeps no copy.
 4. App termination mid-commit leaves either the whole batch or none of it, because the commit is one
    store transaction. On relaunch the app may not report a batch it cannot read back, which is why
    `committedDurable` is a separate state from `committing`.
 5. Verification is a read-back through a fresh `ModelContext`, not the absence of a thrown error.
    #218's tests already do this for the failure case; the success case needs the same read-back.
+6. The user's file is never deleted by the app in any state. Only a temporary the app itself was
+   handed may be deleted, and that deletion is verified. The app cannot delete a file it never owned,
+   so AC-2 is satisfied by the durable-commit verification plus the discard of app-owned temporaries,
+   not by deleting the user's statement.
 
-### 4.2 Deletion gate (AC-2)
+### 4.2 Deletion gate (AC-2): verified durable commit, then the discard of an app-owned temporary
 
-Deletion happens only after durable verification, in this order:
+Decided by the owner on 16 December: the app reviews the statement once, creates the transactions,
+commitments and accounts on confirmation, and never keeps a copy. The gate is therefore about a
+copy the app may have been handed, not about the user's file.
+
+In this order:
 
 1. Commit transactions, provenance and any amendment records in one boundary.
 2. Read back through a fresh `ModelContext`: the batch record exists, its row count matches the
    confirmed write set, and every transaction and provenance row is present.
-3. Only then mark the batch `committedDurable` and attempt disposal.
-4. Delete the app's own temporary copy, if a provider gave it one. Record the outcome.
-5. Dispose of the source per the rule below. Record the outcome on the batch.
+3. Only then mark the batch `committedDurable`.
+4. Delete any system temporary the app was handed, and verify it is gone. Record the batch as
+   `closed`, or as `temporaryDiscardFailed` if it is still there.
 
-If step 2 fails, the batch is not durable: keep the source, report failure, do not dispose.
+If step 2 fails the batch is not durable: report failure, keep nothing, and the user's file is
+untouched and available for a fresh attempt.
 
-If step 4 or 5 fails, the import stays committed. The transactions are valid and the file is a
-separate object; a failed deletion must not roll back a committed import. The user is told the
-original is still in Files, with its file name, and the batch records `disposeFailed` so disposal can
-be offered again at next launch. That is the recoverable failure path AC-2 asks for.
+If step 4 fails the import stays committed. The transactions are valid and a temporary in the app's
+own container is a file iOS purges anyway; the batch records `temporaryDiscardFailed`, the discard is
+retried at next launch, and a launch sweep removes any survivor before the import history is shown.
+That is the recoverable failure path AC-2 asks for.
 
-**OPEN-1, needs a device check and an owner decision.** #211's approved decision says "delete the
-original statement immediately after successful import". There are two readings, and only one of
-them may be achievable:
+Stated plainly, because it differs from what #211 first recorded: the app cannot delete a file it
+never owned. The user's statement stays where they keep it, and that is the decided behaviour rather
+than a limitation to work around. Deleting the user's own file would also need write access through a
+security-scoped URL, which providers are not obliged to grant, so a gate built on it could not be
+tested honestly.
 
-- (a) The app deletes the user's original file at the security-scoped URL. Whether a provider grants
-  delete permission through a URL from `.fileImporter` is unverified here, and it is likely to differ
-  between on-device storage, iCloud Drive and third-party providers.
-- (b) The app never holds a copy, so it has nothing of its own to delete: it deletes any system
-  temporary it received and offers the user an explicit "delete the original" action for their own
-  file, recording the outcome.
-
-Recommendation: build (b), attempt (a) only where the provider grants write access, and record which
-one happened on the batch. Until this is checked on device, AC-2 cannot be claimed. The
-specification is written so that either reading fits the gate in steps 1 to 5.
+What survives from #211's decision: the app keeps no copy, retains no draft, no bookmark and no parse
+artefact beyond the records the user confirmed, and retains only the minimum provenance in §6. One
+consequence is worth naming: the fingerprint is computed in the same pass that parses the file,
+because there is no second read and no retained bytes to hash later. A retry recomputes it from the
+file the user picks again, which is also why a byte-changed file is a review candidate rather than an
+exact re-import.
 
 ### 4.3 What can be tested, and where
 
@@ -172,10 +189,11 @@ specification is written so that either reading fits the gate in steps 1 to 5.
   Its AC-3 tests cover a context that already holds unsaved edits. Those are reported by that work
   and not re-run here.
 - Not written, and cheap once the seams exist: cancellation at `draftReady` creates zero rows and
-  keeps the source; retry after `commitFailed` produces exactly one committed batch; the gate refuses
-  disposal when the read-back finds nothing; disposal failure records `disposeFailed` and leaves the
-  batch committed.
-- The seams those tests need do not exist: a preview model (from #217) and a small `SourceDisposer`
+  leaves the user's file untouched; retry after `commitFailed` produces exactly one committed batch;
+  the gate refuses to mark a batch durable when the read-back finds nothing; a temporary that cannot
+  be deleted records `temporaryDiscardFailed` and leaves the batch committed; and no app-owned copy
+  exists after commit or cancel.
+- The seams those tests need do not exist: a preview model (from #217) and a small `SourceCopies`
   protocol with a fake for the file-system calls. Both are unit-testable in the existing in-memory
   container pattern.
 
@@ -227,7 +245,7 @@ locator) and the "previously imported" review:
 
 - `StatementImportRecord`: id, financial account id, fingerprint (SHA-256 hex of the original file
   bytes), parser and adapter version, detected format, imported at, committed at, confirmed row
-  count, disposal state.
+  count, discard state.
 - `StatementImportRowRecord`: import id, transaction id, source locator (page and row), original
   extracted values, corrected values where the user changed them, correction timestamp, confidence
   where an adapter reports one, included flag.
@@ -245,9 +263,9 @@ Retention:
 - `StatementImportRowRecord` follows its transaction, and its locator and original values go with it.
 - `TransactionAmendmentRecord` is unaffected and keeps its before/after JSON, which carries no
   fingerprint and no locator, so closed-period history stays auditable after provenance is deleted.
-- No time-based expiry. Expiring the fingerprint would silently downgrade an exact re-import to a
-  possible duplicate, which is a worse failure than retaining a hash. This is a tradeoff worth the
-  owner's confirmation, not a settled decision.
+- No time-based expiry. Decided by the owner on 16 December: the fingerprint is retained while any
+  transaction from its batch exists and deleted with the last of them, because expiring it earlier
+  would silently downgrade an exact re-import to a possible duplicate.
 - Identity: account plus fingerprint plus locator, exactly as #211 approved. The parser version is
   metadata and must not be part of the identity, so a parser upgrade does not make the same file look
   new. A byte-changed file and a cross-account re-import are review candidates, never suppressed.
@@ -305,25 +323,33 @@ The entity set needs V11, and no migration stage exists.
 **CLAIM 214-04, file and batch limits are evidence-based.** Status: Blocked. No profile exists, and
 the criterion stays open by design.
 
-**CLAIM 214-05, source deletion is gated on verified durable commit.** Status: Blocked. The gate is
-specified (§4.2) but unbuilt, and OPEN-1 decides whether the app may delete the user's original at
-all.
+**CLAIM 214-05, the source lifecycle keeps no copy and its discard is gated on a verified durable
+commit.** Statement: after an import the app holds no copy of the statement, no draft and no bookmark,
+the user's file is untouched, and any system temporary is deleted and verified only after a
+fresh-context read-back confirms the batch. Scope: AC-2, AC-5. Evidence: the specification in §4.2 and
+the owner decision in §9; nothing is built. Falsification: any app-owned copy or bookmark surviving
+the flow, or a temporary deleted before the read-back. Status: Blocked, unbuilt.
 
-## 9. Open decisions
+## 9. Decisions taken
 
-1. **OPEN-1, deleting the user's original** (§4.2): attempt deletion at the security-scoped URL, or
-   delete only the app's own copies and offer the user an explicit delete for their file. Needs a
-   device check across on-device, iCloud Drive and a third-party provider, then the owner's call.
-2. **OPEN-2, fingerprint retention** (§6): retain the fingerprint for as long as any transaction of
-   the batch exists, with no expiry, or expire it after a period. The recommendation is no expiry,
-   because expiry turns an exact re-import into a possible duplicate.
+Both decisions below were taken by the owner on 16 December 2026. They settle what the first draft of
+this document left open, and the sections above are written to them.
+
+1. **Source lifecycle (was OPEN-1), decided.** The owner's wording: "Account reviews the statement
+   once, once confirmed by user, creates the transactions, commitments and accounts. Never keeps a
+   copy." The app therefore deletes only a temporary it was handed and never the user's file, and the
+   gate in §4.2 reduces to the durable-commit verification plus that discard.
+2. **Fingerprint retention (was OPEN-2), decided.** The fingerprint lives while any transaction from
+   its batch exists and is deleted with the last of them, with no earlier expiry, because expiry would
+   silently downgrade an exact re-import to a possible duplicate. Recorded in §6.
 
 ## 10. Related
 
 - #210, the parent: statement import.
 - #211, Stage 0 contracts and the approved decisions this document implements: fingerprint identity
   scoped to account plus file plus locator, deletion only after a durable commit, no real statement
-  data in the repository.
+  data in the repository. One line of #211 assumed the app could delete the user's original file;
+  §4.2 records the owner's 16 December decision that replaces that reading.
 - #212 and #218, the batch rollback and isolation proof, and the recommended production write
   boundary. This document does not restate it.
 - #216, `docs/FIN-17-CSV-CONTRACT.md`, whose "Privacy and file lifecycle" and "File limits" sections

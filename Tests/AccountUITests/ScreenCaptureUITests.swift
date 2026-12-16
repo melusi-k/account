@@ -146,6 +146,56 @@ final class ScreenCaptureUITests: XCTestCase {
             settingsTab.tap()
             shot(app, "07-settings-\(suffix)")
         }
+
+        // FIN-09 (#84): the comparison screen, reached from the plan it compares. A plan is recorded
+        // first where the form can be driven, so the image shows a plan against a record; where it
+        // cannot, the screen states the figures it cannot produce and the image's name says so.
+        let budgetLink = app.buttons["Budget"].firstMatch
+        if budgetLink.waitForExistence(timeout: 15) {
+            budgetLink.tap()
+            let planned = addOnePlannedCategory(app)
+            let comparisonLink = app.buttons["Budget versus actual"].firstMatch
+            if comparisonLink.waitForExistence(timeout: 15) {
+                comparisonLink.tap()
+                if app.navigationBars["Budget versus actual"].waitForExistence(timeout: 20) {
+                    shot(app, planned
+                        ? "10-budget-versus-actual-with-a-plan-\(suffix)"
+                        : "10-budget-versus-actual-nothing-planned-\(suffix)")
+                }
+            }
+        }
+    }
+
+    /// Plans one category, so the comparison screen has a plan to show against its record. Best
+    /// effort on purpose: the capture carries on without it, and the screen then states what it
+    /// cannot show. It answers whether the plan was actually recorded, so the image's name never
+    /// claims a plan the image does not have.
+    @MainActor
+    private func addOnePlannedCategory(_ app: XCUIApplication) -> Bool {
+        let start = app.buttons["Start this period's plan"].firstMatch
+        if start.waitForExistence(timeout: 15) { start.tap() }
+        // The plan's add button is the trailing toolbar item. It is looked up by its own label
+        // first and only falls back to the last navigation-bar button, so a future toolbar change
+        // cannot quietly turn this into a capture of the wrong screen.
+        var addButton = app.navigationBars.buttons["Add"]
+        if !addButton.waitForExistence(timeout: 10) {
+            let toolbarButtons = app.navigationBars.buttons
+            guard toolbarButtons.count > 0 else { return false }
+            addButton = toolbarButtons.element(boundBy: toolbarButtons.count - 1)
+        }
+        guard addButton.waitForExistence(timeout: 10) else { return false }
+        addButton.tap()
+        let amountField = app.textFields["Planned amount"].firstMatch
+        guard amountField.waitForExistence(timeout: 20) else { return false }
+        let categoryPicker = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Category")).firstMatch
+        guard categoryPicker.waitForExistence(timeout: 10) else { return false }
+        categoryPicker.tap()
+        let household = app.buttons["Household"].firstMatch
+        guard household.waitForExistence(timeout: 10) else { return false }
+        household.tap()
+        amountField.tapAndTypeText("1200.00", in: app)
+        app.buttons["Save"].firstMatch.tap()
+        return app.staticTexts["Household"].waitForExistence(timeout: 20)
     }
 
     @MainActor

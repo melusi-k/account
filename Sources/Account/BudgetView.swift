@@ -25,6 +25,7 @@ struct BudgetView: View {
             if let period = currentPeriod {
                 periodSection(period)
                 rolloverSection
+                comparisonSection
                 if let budget = currentBudget {
                     summarySection(budget)
                     obligationsSection(budget)
@@ -96,6 +97,19 @@ struct BudgetView: View {
             }
         } footer: {
             Text("Choose which categories carry a closing balance into the next period, and confirm the balances that carried into this one.")
+        }
+    }
+
+    /// FIN-09 (issue #84): the comparison screen is reached from the plan it compares, the way the
+    /// rollover screen is. It reads the same period and the same figures, so the two screens show
+    /// one set of numbers rather than two.
+    private var comparisonSection: some View {
+        Section {
+            NavigationLink("Budget versus actual") {
+                BudgetVersusActualView()
+            }
+        } footer: {
+            Text("What this period planned against what the register recorded, by category, with the figures it cannot produce stated rather than shown as zero.")
         }
     }
 

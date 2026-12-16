@@ -17,6 +17,7 @@ struct CSVParserLimits: Equatable, Sendable {
 }
 
 enum CSVParserError: Error, Equatable {
+    case invalidLimits
     case fileTooLarge(maximumBytes: Int)
     case invalidUTF8
     case unexpectedQuote(record: Int, column: Int)
@@ -40,7 +41,7 @@ enum CSVRecordParser {
               limits.maximumRecords >= 0,
               limits.maximumColumns > 0,
               limits.maximumFieldBytes >= 0 else {
-            throw CSVParserError.fileTooLarge(maximumBytes: max(0, limits.maximumFileBytes))
+            throw CSVParserError.invalidLimits
         }
         guard data.count <= limits.maximumFileBytes else {
             throw CSVParserError.fileTooLarge(maximumBytes: limits.maximumFileBytes)
@@ -125,8 +126,9 @@ enum CSVRecordParser {
                     try finishField()
                     index += 1
                 } else if byte == 0x0A || byte == 0x0D {
+                    let nextIndex = try consumeNewline(at: index)
                     try finishRecord()
-                    index = try consumeNewline(at: index)
+                    index = nextIndex
                 } else {
                     try appendByte(byte)
                     state = .unquoted
@@ -138,8 +140,9 @@ enum CSVRecordParser {
                     try finishField()
                     index += 1
                 } else if byte == 0x0A || byte == 0x0D {
+                    let nextIndex = try consumeNewline(at: index)
                     try finishRecord()
-                    index = try consumeNewline(at: index)
+                    index = nextIndex
                 } else if byte == 0x22 {
                     throw CSVParserError.unexpectedQuote(record: recordNumber, column: currentColumn())
                 } else {
@@ -167,8 +170,9 @@ enum CSVRecordParser {
                     try finishField()
                     index += 1
                 } else if byte == 0x0A || byte == 0x0D {
+                    let nextIndex = try consumeNewline(at: index)
                     try finishRecord()
-                    index = try consumeNewline(at: index)
+                    index = nextIndex
                 } else {
                     throw CSVParserError.unexpectedCharacterAfterQuote(
                         record: recordNumber,

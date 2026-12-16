@@ -166,8 +166,9 @@ final class AnswerPathTiming: NSObject {
     /// The last answer's steps, in the order they finished, and the time since it began.
     var report: String {
         guard isEnabled else { return "" }
-        // The first read is the report the test prints, so the heartbeat stops here.
-        stopHeartbeat()
+        // The view body reads this on every render, and the first render comes immediately after
+        // the answer, so stopping the heartbeat on the first read killed it before its first beat
+        // (ticks=0 on three runs). The 30 second window bounds it instead.
         let steps = finishedSteps.map { step in
             String(format: "%@=%.2fs", step.name, step.seconds)
         }

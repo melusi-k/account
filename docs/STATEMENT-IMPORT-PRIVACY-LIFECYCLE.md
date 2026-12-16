@@ -4,7 +4,7 @@ Status: specification plus repository evidence. No production import code, no pr
 no performance profile exist yet, so every criterion that depends on them is marked open below
 rather than ticked. This document does not claim that statement import is safe to build.
 
-Base audited: `main` at `40004b1ac87c21f392b0c517313039d30b7ad47c`. The two open decisions left in the first draft were settled by the owner on 16 December and are recorded in §9; the sections below are written to those decisions.
+Base audited: `main` at `40004b1ac87c21f392b0c517313039d30b7ad47c`. The two questions the first draft left open were settled on 16 December, and not in the same way: the source lifecycle is the owner's decision, and the fingerprint retention was applied on this document's recommendation with the owner invited to reverse it. §9 records which is which, and the sections below are written to both.
 
 Scope: statement-format import (#210, #211). The generic CSV pipeline contract is
 `docs/FIN-17-CSV-CONTRACT.md` on #216, and it defers statement-specific source lifecycle, provenance
@@ -18,7 +18,7 @@ retention and limits to #214. This document is that answer, and it does not fork
 | Source deletion gated on verified durable commit, recoverable if deletion fails | Specified and decided, not built | §4.2 | No gate code. The gate covers only a temporary the app was handed, because the app keeps no copy and never deletes the user's own file (decided 16 December) |
 | Cancellation, parse failure, validation failure, rollback and retry specified and tested where feasible | Specified; commit rollback proven elsewhere | §4.1, §4.3 | Cancellation and retry tests need the preview model from #217; the rollback proof is #218's |
 | Sensitive import values and provenance identifiers kept out of logs, analytics and diagnostics | Specified; current tree audited clean | §5 | The enforcement seam (typed log events) does not exist, and there is no import code yet to redact |
-| Provenance access, retention and deletion documented | Specified | §6 | The entity set does not exist in schema V10 and needs an additive V11 |
+| Provenance access, retention and deletion documented | Specified | §6 | The entity set does not exist in schema V10 and needs an additive V11. Retention is applied on analysis, not an owner decision (§9) |
 | Limits from recorded synthetic profiles, or explicitly unset | Unset, deliberately | §7 | No profile exists; the profile plan and the safety mechanism are specified |
 | Findings linked to #211, no unsupported claims | Done | §8, §9 | None |
 
@@ -263,9 +263,11 @@ Retention:
 - `StatementImportRowRecord` follows its transaction, and its locator and original values go with it.
 - `TransactionAmendmentRecord` is unaffected and keeps its before/after JSON, which carries no
   fingerprint and no locator, so closed-period history stays auditable after provenance is deleted.
-- No time-based expiry. Decided by the owner on 16 December: the fingerprint is retained while any
-  transaction from its batch exists and deleted with the last of them, because expiring it earlier
-  would silently downgrade an exact re-import to a possible duplicate.
+- No time-based expiry. Applied on this document's recommendation on 16 December: the fingerprint is
+  retained while any transaction from its batch exists and deleted with the last of them, because
+  expiring it earlier would silently downgrade an exact re-import to a possible duplicate. The owner
+  was told it was applied this way and invited to say if he wants it the other way, and has not
+  objected. It is not his decision and it stays reversible on his word.
 - Identity: account plus fingerprint plus locator, exactly as #211 approved. The parser version is
   metadata and must not be part of the identity, so a parser upgrade does not make the same file look
   new. A byte-changed file and a cross-account re-import are review candidates, never suppressed.
@@ -327,21 +329,25 @@ the criterion stays open by design.
 commit.** Statement: after an import the app holds no copy of the statement, no draft and no bookmark,
 the user's file is untouched, and any system temporary is deleted and verified only after a
 fresh-context read-back confirms the batch. Scope: AC-2, AC-5. Evidence: the specification in §4.2 and
-the owner decision in §9; nothing is built. Falsification: any app-owned copy or bookmark surviving
+the owner's source-lifecycle decision in §9; nothing is built. Falsification: any app-owned copy or bookmark surviving
 the flow, or a temporary deleted before the read-back. Status: Blocked, unbuilt.
 
 ## 9. Decisions taken
 
-Both decisions below were taken by the owner on 16 December 2026. They settle what the first draft of
-this document left open, and the sections above are written to them.
+Two questions were open in the first draft. They were settled differently, and the difference matters:
+one is the owner's decision, and the other was applied on analysis and is his to reverse.
 
-1. **Source lifecycle (was OPEN-1), decided.** The owner's wording: "Account reviews the statement
-   once, once confirmed by user, creates the transactions, commitments and accounts. Never keeps a
-   copy." The app therefore deletes only a temporary it was handed and never the user's file, and the
-   gate in §4.2 reduces to the durable-commit verification plus that discard.
-2. **Fingerprint retention (was OPEN-2), decided.** The fingerprint lives while any transaction from
-   its batch exists and is deleted with the last of them, with no earlier expiry, because expiry would
-   silently downgrade an exact re-import to a possible duplicate. Recorded in §6.
+1. **Source lifecycle (was OPEN-1). The owner's decision, 16 December 2026.** His wording: "Account
+   reviews the statement once, once confirmed by user, creates the transactions, commitments and
+   accounts. Never keeps a copy." The app therefore deletes only a temporary it was handed and never
+   the user's file, and the gate in §4.2 reduces to the durable-commit verification plus that discard.
+2. **Fingerprint retention (was OPEN-2). Applied on analysis, 16 December 2026. Not an owner
+   decision.** This document recommended retaining the fingerprint while any transaction from its
+   batch exists and deleting it with the last of them, because expiry would silently downgrade an
+   exact re-import to a possible duplicate. That recommendation was applied and is recorded in §6. The
+   owner was told it was applied that way, in those terms, and invited to say if he wants it the other
+   way. He has not objected. It stands until he changes it, and changing it takes no more than his
+   word.
 
 ## 10. Related
 

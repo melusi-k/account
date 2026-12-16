@@ -1,0 +1,79 @@
+name: Re-queue a release starved of a runner
+
+# A macOS job that the runner service never acquires is cancelled, and the release that job was
+# carrying stops with it. That is not a failing build, so it should not need a person to notice and
+# press re-run. This watches iOS CI on main and re-queues the failed jobs when every job that failed
+# was a job that never ran a step, up to a bounded number of attempts. The attempt count is the run's
+# own attempt number, so it is visible on the run page as "Latest #N".
+
+on:
+  workflow_run:
+    workflows: ["iOS CI"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Run id to inspect. For proving the decision against a run that was starved."
+        required: true
+        type: string
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  requeue:
+    name: requeue
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Decide whether this run was starved
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+          REPO: ${{ github.repository }}
+          MAX_ATTEMPTS: "6"
+        run: |
+          set -euo pipefail
+          run="$(gh api "repos/$REPO/actions/runs/$RUN_ID")"
+          attempt="$(jq -r .run_attempt <<<"$run")"
+          conclusion="$(jq -r .conclusion <<<"$run")"
+          event="$(jq -r .event <<<"$run")"
+          branch="$(jq -r .head_branch <<<"$run")"
+          echo "run $RUN_ID attempt $attempt $conclusion, event $event, branch $branch"
+
+          skip() {
+            echo "$1"
+            echo "requeue=false" >> "$GITHUB_OUTPUT"
+            echo "$1" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          }
+
+          [[ "$conclusion" == "failure" ]] || skip "Not re-queued: the run did not fail."
+          [[ "$event" == "push" && "$branch" == "main" ]] || skip "Not re-queued: only a push to main owes a release."
+
+          jobs="$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100")"
+          failed="$(jq -r '[.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled")] | length' <<<"$jobs")"
+          starved="$(jq -r '[.jobs[] | select((.conclusion == "failure" or .conclusion == "cancelled") and ((.steps // []) | length == 0))] | length' <<<"$jobs")"
+          jq -r '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | "  failed job: \(.name) \(.conclusion), steps run: \((.steps // []) | length)"' <<<"$jobs"
+
+          [[ "$failed" -gt 0 ]] || skip "Not re-queued: no job failed."
+          [[ "$starved" -eq "$failed" ]] || skip "Not re-queued: a job ran and failed, which is a real failure rather than the queue."
+          [[ "$attempt" -lt "$MAX_ATTEMPTS" ]] || skip "Not re-queued: attempt $attempt has reached the bound of $MAX_ATTEMPTS."
+
+          echo "requeue=true" >> "$GITHUB_OUTPUT"
+          echo "attempt=$attempt" >> "$GITHUB_OUTPUT"
+          echo "Every failed job was cancelled without running a step, so this was the queue." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Re-queue the failed jobs
+        if: steps.decide.outputs.requeue == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+          REPO: ${{ github.repository }}
+          ATTEMPT: ${{ steps.decide.outputs.attempt }}
+        run: |
+          set -euo pipefail
+          gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun-failed-jobs" >/dev/null
+          echo "Re-queued run $RUN_ID: attempt $ATTEMPT was starved of a runner, so the failed jobs were started again. The next attempt is visible on the run page." | tee -a "$GITHUB_STEP_SUMMARY"

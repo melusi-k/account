@@ -1,6 +1,5 @@
 import Foundation
 import os
-import QuartzCore
 
 /// How long each step of recording a walkthrough answer takes (issue #197).
 ///
@@ -24,11 +23,13 @@ final class AnswerPathTiming: NSObject {
     private var finishedSteps: [(name: String, seconds: TimeInterval)] = []
     private var answerStartedAt: TimeInterval?
 
-    // Stall watchdog (issue #197): what the main thread was doing during the block, recorded from a
-    // display link rather than a timer, because a repeating timer is run-loop activity of its own
-    // and would change what XCUITest counts as idle while it types.
-    private var displayLink: CADisplayLink?
-    private var lastTick: CFTimeInterval = 0
+    // Heartbeat (issue #197): a timer on a utility queue sends a beat every 50ms, then hops to the
+    // main queue and records how long that hop took. The latency is the main thread's unavailability
+    // measured from outside it, so it does not depend on the main thread being free to tick. A
+    // CADisplayLink was tried first and never fired under the UI test (ticks=0), which made
+    // stalls=0 meaningless; this one counts its own beats so a missing sample is visible.
+    private var heartbeat: DispatchSourceTimer?
+    private let beat = HeartbeatBox()
     private var stalls: [(at: TimeInterval, seconds: TimeInterval, phase: String)] = []
     private var blocked: TimeInterval = 0
     private var currentPhase = "start"
@@ -38,7 +39,7 @@ final class AnswerPathTiming: NSObject {
     private var noteSets = 0
     private var noteMaxLen = 0
     private var ticks = 0
-    private var storedNoteLen = 0
+    private var storedNoteSample: String?
 
     init(isEnabled: Bool = ProcessInfo.processInfo.arguments.contains(AnswerPathTiming.launchArgument)) {
         self.isEnabled = isEnabled
@@ -58,16 +59,17 @@ final class AnswerPathTiming: NSObject {
         noteSets = 0
         noteMaxLen = 0
         ticks = 0
-        storedNoteLen = 0
+        storedNoteSample = nil
         currentPhase = "start"
         answerStartedAt = ProcessInfo.processInfo.systemUptime
-        startWatchingStalls()
+        startHeartbeat()
     }
 
     /// Coarse markers, so a stall can be attributed to the phase the app was in when it began.
     func mark(_ phase: String) {
         guard isEnabled else { return }
         currentPhase = phase
+        beat.set(phase: phase)
     }
 
     /// Called first thing in the walkthrough's body: how many times the page was rebuilt.
@@ -89,8 +91,12 @@ final class AnswerPathTiming: NSObject {
     /// The note's length at the moment the answer is saved, so a short note can be told apart from
     /// a note the field never received.
     func noteStored(length: Int) {
-        guard isEnabled else { return }
-        storedNoteLen = length
+        guard isEnabled, storedNoteSample == nil, let started = answerStartedAt else { return }
+        storedNoteSample = String(
+            format: "storedNoteLen=%d at +%.2fs",
+            length,
+            ProcessInfo.processInfo.systemUptime - started
+        )
     }
 
     /// Every set the note field receives, with the length it arrived carrying.
@@ -100,33 +106,44 @@ final class AnswerPathTiming: NSObject {
         noteMaxLen = Swift.max(noteMaxLen, length)
     }
 
-    private func startWatchingStalls() {
-        stopWatchingStalls()
-        let link = CADisplayLink(target: self, selector: #selector(displayLinkTicked(_:)))
-        link.add(to: .main, forMode: .common)
-        displayLink = link
-        lastTick = CACurrentMediaTime()
+    private func startHeartbeat() {
+        stopHeartbeat()
+        beat.start(phase: currentPhase)
+        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
+        timer.schedule(deadline: .now() + .milliseconds(50), repeating: .milliseconds(50))
+        timer.setEventHandler { [beat] in
+            guard beat.isRunning else { return }
+            let sentAt = ProcessInfo.processInfo.systemUptime
+            let phase = beat.phase
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    AnswerPathTiming.shared.recordBeat(sentAt: sentAt, phase: phase)
+                }
+            }
+        }
+        timer.resume()
+        heartbeat = timer
     }
 
-    private func stopWatchingStalls() {
-        displayLink?.invalidate()
-        displayLink = nil
+    private func stopHeartbeat() {
+        heartbeat?.cancel()
+        heartbeat = nil
+        beat.stop()
     }
 
-    /// Runs on the main thread. A gap longer than a quarter second is a stall: record when it
-    /// started, how long it lasted, and the phase marked at the tick before it.
-    @objc private func displayLinkTicked(_ link: CADisplayLink) {
+    /// Called on the main queue once the beat that was sent at `sentAt` arrives. The wait between
+    /// the two is how long the main thread was unavailable.
+    func recordBeat(sentAt: TimeInterval, phase: String) {
+        guard isEnabled else { return }
         ticks += 1
-        let timestamp = link.timestamp
-        let gap = timestamp - lastTick
-        lastTick = timestamp
-        if gap > 0.25, stalls.count < 10, let started = answerStartedAt {
-            let at = Swift.max(0, ProcessInfo.processInfo.systemUptime - gap - started)
-            stalls.append((at: at, seconds: gap, phase: currentPhase))
-            blocked += gap
+        let latency = ProcessInfo.processInfo.systemUptime - sentAt
+        if latency > 0.25, stalls.count < 10 {
+            let at = Swift.max(0, sentAt - (answerStartedAt ?? sentAt))
+            stalls.append((at: at, seconds: latency, phase: phase))
+            blocked += latency
         }
         if let started = answerStartedAt, ProcessInfo.processInfo.systemUptime - started > 30 {
-            stopWatchingStalls()
+            stopHeartbeat()
         }
     }
 
@@ -149,8 +166,8 @@ final class AnswerPathTiming: NSObject {
     /// The last answer's steps, in the order they finished, and the time since it began.
     var report: String {
         guard isEnabled else { return "" }
-        // The first read is the report the test prints, so the watchdog stops here.
-        stopWatchingStalls()
+        // The first read is the report the test prints, so the heartbeat stops here.
+        stopHeartbeat()
         let steps = finishedSteps.map { step in
             String(format: "%@=%.2fs", step.name, step.seconds)
         }
@@ -161,6 +178,46 @@ final class AnswerPathTiming: NSObject {
         let stall = worst.map {
             String(format: "[at +%.2fs for %.2fs in %@]", $0.at, $0.seconds, $0.phase)
         } ?? "[-]"
-        return "answerPath elapsed=\(elapsed)s stalls=\(stalls.count) blocked=\(String(format: "%.2f", blocked))s \(stall) renders=\(renders) fieldAppeared=\(fieldAppearedCount) noteSets=\(noteSets) noteMaxLen=\(noteMaxLen) ticks=\(ticks) storedNoteLen=\(storedNoteLen) " + steps.joined(separator: " ")
+        return "answerPath elapsed=\(elapsed)s stalls=\(stalls.count) blocked=\(String(format: "%.2f", blocked))s \(stall) renders=\(renders) fieldAppeared=\(fieldAppearedCount) noteSets=\(noteSets) noteMaxLen=\(noteMaxLen) ticks=\(ticks) \(storedNoteSample ?? "storedNoteLen=none") " + steps.joined(separator: " ")
+    }
+}
+
+/// The state the heartbeat's sending queue shares with the main actor: which phase the app is in,
+/// and whether beats are still wanted. Locked, because it is read on a utility queue and written on
+/// the main thread.
+private final class HeartbeatBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var phaseValue = "start"
+    private var running = false
+
+    var phase: String {
+        lock.lock()
+        defer { lock.unlock() }
+        return phaseValue
+    }
+
+    var isRunning: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return running
+    }
+
+    func set(phase: String) {
+        lock.lock()
+        phaseValue = phase
+        lock.unlock()
+    }
+
+    func start(phase: String) {
+        lock.lock()
+        phaseValue = phase
+        running = true
+        lock.unlock()
+    }
+
+    func stop() {
+        lock.lock()
+        running = false
+        lock.unlock()
     }
 }

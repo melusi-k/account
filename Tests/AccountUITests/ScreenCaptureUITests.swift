@@ -173,17 +173,51 @@ final class ScreenCaptureUITests: XCTestCase {
             if app.navigationBars["Budget"].waitForExistence(timeout: 20) {
                 shot(app, "10b-budget-\(suffix)")
             }
-            let planned = addOnePlannedCategory(app)
-            let comparisonLink = app.buttons["Budget versus actual"].firstMatch
-            if scrollToFind(comparisonLink, in: app) {
-                comparisonLink.tap()
-                if app.navigationBars["Budget versus actual"].waitForExistence(timeout: 20) {
-                    shot(app, planned
-                        ? "10-budget-versus-actual-with-a-plan-\(suffix)"
-                        : "10-budget-versus-actual-nothing-planned-\(suffix)")
+            // The comparison screen is opened first, with nothing planned. It states the figures it
+            // cannot produce and needs no form driven, so the screen this capture exists for is
+            // never the one an optional step can lose. Run 18 reached Budget and stopped there: the
+            // plan form is tapped before the comparison row, and a guard inside it returns while the
+            // app is still on the form, so the row was looked for on the wrong screen.
+            if openComparison(app) {
+                shot(app, "10-budget-versus-actual-nothing-planned-\(suffix)")
+                back(app)
+            }
+            // Then a plan is recorded, and the same screen is shot again against it.
+            if addOnePlannedCategory(app) {
+                if !app.navigationBars["Budget"].waitForExistence(timeout: 5) { back(app) }
+                if openComparison(app) {
+                    shot(app, "10-budget-versus-actual-with-a-plan-\(suffix)")
                 }
             }
+            // Wherever the run ended, say so in an image: a set without a comparison screen then
+            // shows whether the row was never reached or the tap landed on something else.
+            shot(app, "10c-where-the-budget-capture-ended-\(suffix)")
         }
+    }
+
+    /// Opens the comparison screen from the Budget screen and says whether it got there.
+    ///
+    /// The row is looked up by the words a person reads rather than by an exact label, so a subtitle
+    /// added to the row does not turn this into a silent miss. The screen's own title is what says
+    /// the tap arrived.
+    @MainActor
+    private func openComparison(_ app: XCUIApplication) -> Bool {
+        let byLabel = NSPredicate(format: "label BEGINSWITH %@", "Budget versus actual")
+        var row = app.buttons.matching(byLabel).firstMatch
+        if !scrollToFind(row, in: app) {
+            row = app.staticTexts.matching(byLabel).firstMatch
+            if !scrollToFind(row, in: app) { return false }
+        }
+        row.tap()
+        return app.navigationBars["Budget versus actual"].waitForExistence(timeout: 20)
+    }
+
+    /// Leaves a pushed screen the way a person does, so the next step starts from the list it
+    /// expects rather than from wherever the last step stopped.
+    @MainActor
+    private func back(_ app: XCUIApplication) {
+        let backButton = app.navigationBars.buttons.element(boundBy: 0)
+        if backButton.exists && backButton.isHittable { backButton.tap() }
     }
 
     /// Plans one category, so the comparison screen has a plan to show against its record. Best

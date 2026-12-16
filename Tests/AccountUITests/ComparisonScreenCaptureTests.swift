@@ -79,10 +79,13 @@ final class ComparisonScreenCaptureTests: XCTestCase {
         // The by-category figures are what the screen exists for, and they sit below the fold: a
         // SwiftUI List keeps the rows under it out of the accessibility tree, so they have to be
         // scrolled to the way a person scrolls. The image is taken where they are.
+        // A static text under the navigation bar is visible but not "hittable", so it is scrolled to
+        // by existence: asking for hittability made run 22 scroll past the row it had already found
+        // and fail with the figures on screen.
         let byCategory = app.staticTexts["By category"].firstMatch
-        XCTAssertTrue(scrollToFind(byCategory, in: app), "The by-category figures were never reached on the comparison screen.")
+        XCTAssertTrue(scrollToSee(byCategory, in: app), "The by-category figures were never reached on the comparison screen.")
         let plannedLine = app.staticTexts["Housing"].firstMatch
-        XCTAssertTrue(scrollToFind(plannedLine, in: app), "The planned category never appeared in the by-category figures.")
+        XCTAssertTrue(scrollToSee(plannedLine, in: app), "The planned category never appeared in the by-category figures.")
         // The label and its figure come through as one element ("Planned, $1,200.00"), so the check
         // is on the start of the label rather than the whole of it.
         let plannedFigure = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Planned")).firstMatch
@@ -97,6 +100,18 @@ final class ComparisonScreenCaptureTests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    /// Scrolls until the element exists, for text that only has to be seen rather than tapped.
+    @MainActor
+    private func scrollToSee(_ element: XCUIElement, in app: XCUIApplication, limit: Int = 15) -> Bool {
+        var scrolls = 0
+        while !element.exists && scrolls < limit {
+            let list = app.collectionViews.firstMatch
+            if list.exists { list.swipeUp() } else { app.swipeUp() }
+            scrolls += 1
+        }
+        return element.exists
     }
 
     /// Scrolls until the element exists and can be tapped, and fails loudly if it never does.

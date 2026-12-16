@@ -164,8 +164,15 @@ final class ScreenCaptureUITests: XCTestCase {
         // first where the form can be driven, so the image shows a plan against a record; where it
         // cannot, the screen states the figures it cannot produce and the image's name says so.
         let budgetLink = app.buttons["Budget"].firstMatch
-        if scrollToFind(budgetLink, in: app) {
+        let foundBudget = scrollToFind(budgetLink, in: app)
+        // Photograph where the scroll ended. When a screen below the fold is missing from the set,
+        // this image says whether the row was reached and the tap missed, or never reached at all.
+        shot(app, "10a-settings-scrolled-\(suffix)")
+        if foundBudget {
             budgetLink.tap()
+            if app.navigationBars["Budget"].waitForExistence(timeout: 20) {
+                shot(app, "10b-budget-\(suffix)")
+            }
             let planned = addOnePlannedCategory(app)
             let comparisonLink = app.buttons["Budget versus actual"].firstMatch
             if scrollToFind(comparisonLink, in: app) {
@@ -219,10 +226,14 @@ final class ScreenCaptureUITests: XCTestCase {
     /// missing from run 15 even though the step was there. Scrolling to the row is the same thing a
     /// person does, and it is what the first-launch step already does for "Save and start".
     @MainActor
-    private func scrollToFind(_ element: XCUIElement, in app: XCUIApplication, limit: Int = 10) -> Bool {
+    private func scrollToFind(_ element: XCUIElement, in app: XCUIApplication, limit: Int = 12) -> Bool {
         var scrolls = 0
         while !(element.exists && element.isHittable) && scrolls < limit {
-            app.swipeUp()
+            // Scroll the list itself where there is one. An app-level swipe can be absorbed by the
+            // surrounding navigation and leave the list exactly where it was, which looks identical
+            // to a row that is not there.
+            let list = app.collectionViews.firstMatch
+            if list.exists { list.swipeUp() } else { app.swipeUp() }
             scrolls += 1
         }
         return element.exists && element.isHittable

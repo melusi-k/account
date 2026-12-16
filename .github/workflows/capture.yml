@@ -11,6 +11,12 @@ on:
   schedule:
     - cron: '0 2 * * *'
   workflow_dispatch:
+    inputs:
+      diagnostic:
+        description: "Run the walkthrough diagnostic instead of the capture (issue #197)."
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -18,6 +24,8 @@ permissions:
 jobs:
   capture:
     name: capture
+    # A diagnostic dispatch runs the walkthrough job below and nothing else.
+    if: github.event_name != 'workflow_dispatch' || inputs.diagnostic != true
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -138,3 +146,82 @@ jobs:
           git add docs/screenshots
           git commit -m "Screenshots from run ${{ github.run_number }}" || echo "nothing to commit"
           git push origin "$BRANCH"
+
+  walkthrough-diagnostic:
+    name: walkthrough-diagnostic
+    # Issue #197: one UI test, five times, in one job, with the answer-path timing on. A dispatch,
+    # not a gate: it is not part of the required checks and changes none of them.
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostic == true
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Select an available iPhone simulator
+        id: simulator
+        run: |
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); devices=[d for group in data["devices"].values() for d in group if d.get("isAvailable") and d.get("name","").startswith("iPhone")]; print(devices[0]["udid"] if devices else "")')"
+          if [ -z "$DEVICE_ID" ]; then
+            echo "No available iPhone simulator was found on this runner." >&2
+            exit 1
+          fi
+          echo "id=$DEVICE_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Warm up the simulator and build for testing
+        run: |
+          xcrun simctl boot "${{ steps.simulator.outputs.id }}" || true
+          xcrun simctl bootstatus "${{ steps.simulator.outputs.id }}" -b
+          xcodebuild build-for-testing \
+            -project account.xcodeproj \
+            -scheme Account \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Run the walkthrough test five times
+        run: |
+          # The test launches the app with -answerPathTiming itself, so each iteration prints its
+          # own report line. A failing iteration does not stop the loop: the point is to see all
+          # five, and a red one is the observation, not a reason to abort.
+          set -uo pipefail
+          for i in 1 2 3 4 5; do
+            LOG="$RUNNER_TEMP/iteration-$i.log"
+            echo "::group::iteration $i"
+            xcodebuild test-without-building \
+              -project account.xcodeproj \
+              -scheme Account \
+              -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
+              -only-testing:AccountUITests/ReminderAndAccessibilityUITests/testTheMonthlyAccountAndHistoryJourneyUsesLabelledControlsOnly \
+              -resultBundlePath "$RUNNER_TEMP/iteration-$i.xcresult" \
+              CODE_SIGNING_ALLOWED=NO > "$LOG" 2>&1
+            STATUS=$?
+            echo "iteration $i exit status: $STATUS"
+            echo "--- iteration $i ANSWER-PATH lines"
+            grep -E "ANSWER-PATH" "$LOG" || echo "iteration $i: no ANSWER-PATH line"
+            echo "--- iteration $i failures"
+            grep -E "error: -\[|XCTAssert.*failed|Failed to " "$LOG" | head -5 || echo "iteration $i: no failure lines"
+            {
+              echo "### iteration $i, exit $STATUS"
+              echo '```'
+              grep -E "ANSWER-PATH" "$LOG" || echo "no ANSWER-PATH line"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::endgroup::"
+          done
+          # The job stays green: this is a diagnostic, and a red iteration is data.
+
+      - name: Upload iteration logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: walkthrough-diagnostic-logs
+          path: ${{ runner.temp }}/iteration-*.log
+          if-no-files-found: ignore

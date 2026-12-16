@@ -621,6 +621,8 @@ struct MonthlyWalkthroughView: View {
 
     private func saveNoteIfPossible() {
         guard currentIndex < entries.count, let answer = entries[currentIndex].answer else { return }
+        // Issue #197: this is where the note itself is saved, so this is the length that matters.
+        AnswerPathTiming.shared.noteStored(length: noteDraft.text.count)
         let entry = entries[currentIndex]
         do {
             try MonthlyAccountStore.recordAnswer(

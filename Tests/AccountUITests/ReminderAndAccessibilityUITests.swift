@@ -470,18 +470,20 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
                 expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: note)
                 waitForExpectations(timeout: 5)
                 note.tapAndTypeText("Paid from the joint account", in: app)
-                XCTAssertEqual(
-                    note.value as? String,
-                    "Paid from the joint account",
-                    "The note text never reached the field, so anything after this would be testing an empty note.\n\(app.debugDescription)"
-                )
-                // Issue #197: the app's own measurement of that answer, printed so the run's log
-                // carries the numbers. Nothing is asserted on it: the assertion above is the proof
-                // of the note, and this says which step held the main thread while it was typed.
+                // Issue #197: read the value here, then print the app's own measurement, and only
+                // then assert. This test stops at its first failure, so an unfixed head would
+                // otherwise abort before the numbers were ever printed. The value is read at the
+                // same moment the assertion would have read it.
+                let noteValue = note.value as? String
                 let timing = app.staticTexts["walkthrough.answerTiming"]
                 if timing.waitForExistence(timeout: 2) {
                     print("ANSWER-PATH TIMING: \(timing.label)")
                 }
+                XCTAssertEqual(
+                    noteValue,
+                    "Paid from the joint account",
+                    "The note text never reached the field, so anything after this would be testing an empty note.\n\(app.debugDescription)"
+                )
                 // Dismiss the keyboard so the advance button stays hittable; the
                 // note itself is saved by the advance button's action either way.
                 if app.keyboards.buttons["return"].waitForExistence(timeout: 2) {

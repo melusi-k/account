@@ -7,8 +7,8 @@ name: Re-queue a release starved of a runner
 # own attempt number, so it is visible on the run page as "Latest #N".
 #
 # A run whose only casualty is a runner-cancelled job concludes "cancelled", not "failure", so both
-# conclusions are accepted here. A run a person cancelled is left alone: if any job was cancelled
-# after it started, the run was working when it was cancelled, so it is not the queue.
+# conclusions are accepted here. A run a person cancelled is left alone: if a cancelled job had run a
+# step, the run was working when it was cancelled, so it is not the queue.
 
 on:
   workflow_run:
@@ -61,8 +61,11 @@ jobs:
 
           jobs="$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100")"
           failed="$(jq -r '[.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled")] | length' <<<"$jobs")"
-          starved="$(jq -r '[.jobs[] | select((.conclusion == "failure" or .conclusion == "cancelled") and ((.steps // []) | length == 0) and .started_at == null)] | length' <<<"$jobs")"
-          working="$(jq -r '[.jobs[] | select(.conclusion == "cancelled" and (((.steps // []) | length) > 0 or .started_at != null))] | length' <<<"$jobs")"
+          # "Never ran a step" is the test, not "never started": GitHub sets started_at on a job the
+          # queue cancelled before it executed anything. A cancelled job that did run a step means
+          # the run was working when a person cancelled it.
+          starved="$(jq -r '[.jobs[] | select((.conclusion == "failure" or .conclusion == "cancelled") and ((.steps // []) | length == 0))] | length' <<<"$jobs")"
+          working="$(jq -r '[.jobs[] | select(.conclusion == "cancelled" and (((.steps // []) | length) > 0))] | length' <<<"$jobs")"
           jq -r '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | "  failed job: \(.name) \(.conclusion), steps run: \((.steps // []) | length), started: \(.started_at // "never")"' <<<"$jobs"
 
           [[ "$failed" -gt 0 ]] || skip "Not re-queued: no job failed."

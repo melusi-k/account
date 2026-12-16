@@ -19,6 +19,7 @@ enum SharedSnapshotPublisher {
         // Issue #197: the steps below are timed, because this whole call runs on the main thread in
         // the same turn as the answer that triggered it.
         let timing = AnswerPathTiming.shared
+        timing.mark("snapshotPublish")
         let overview = timing.measure("snapshotOverview") {
             try? MonthlyAccountStore.currentPeriodOverview(
                 accountingDay: accountingDay,

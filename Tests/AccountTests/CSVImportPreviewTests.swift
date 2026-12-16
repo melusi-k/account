@@ -1,0 +1,228 @@
+import Foundation
+import Testing
+@testable import Account
+
+/// FIN-17 (#92): preview tests over synthetic CSV text. They prove each row state is produced with a
+/// stable source locator and that nothing is written: the preview holds candidates only.
+struct CSVImportPreviewTests {
+    private func records(_ text: String) throws -> [CSVParsedRecord] {
+        try CSVRecordParser.parse(Data(text.utf8))
+    }
+
+    private func mapping(
+        amount: CSVAmountConvention = .signedAmount,
+        defaultKind: TransactionKind? = nil
+    ) -> CSVColumnMapping {
+        var mapping = CSVColumnMapping()
+        mapping.hasHeaderRow = true
+        mapping.dateFormat = .isoYearMonthDay
+        mapping.decimalConvention = .dotDecimalPoint
+        mapping.amountConvention = amount
+        mapping.defaultKind = defaultKind
+        mapping.defaultCurrencyCode = "ZAR"
+        switch amount {
+        case .signedAmount, .unsignedAmountWithKind:
+            mapping.columnByField = [.date: 0, .description: 1, .amount: 2, .category: 3]
+        case .debitAndCredit:
+            mapping.columnByField = [.date: 0, .description: 1, .debit: 2, .credit: 3, .category: 4]
+        }
+        return mapping
+    }
+
+    @Test("A signed row becomes an expense or an income with its category resolved")
+    func normalisesSignedRows() throws {
+        let source = """
+        date,description,amount,category
+        2026-12-01,Coffee beans,-12.50,Groceries
+        2026-12-02,Salary,1500.00,
+        """
+        let preview = try CSVImportPreviewBuilder.build(
+            records: try records(source),
+            mapping: mapping(),
+            resolveCategoryID: { label in label == "Groceries" ? UUID() : nil }
+        )
+
+        #expect(preview.rows.count == 2)
+        #expect(preview.rows[0].sourceRecordNumber == 2)
+        #expect(preview.rows[0].status == .valid)
+        #expect(preview.rows[0].candidate?.kind == .expense)
+        #expect(preview.rows[0].candidate?.amount.canonicalValue == "12.5")
+        #expect(preview.rows[0].candidate?.date.iso8601 == "2026-12-01")
+        #expect(preview.rows[1].status == .valid)
+        #expect(preview.rows[1].candidate?.kind == .income)
+        #expect(preview.count(of: .valid) == 2)
+        #expect(preview.canCommit)
+    }
+
+    @Test("An expense with no resolved category stays in review and blocks confirmation")
+    func keepsUnresolvedCategoryInReview() throws {
+        let source = """
+        date,description,amount,category
+        2026-12-01,Coffee beans,-12.50,Groceries
+        """
+        let preview = try CSVImportPreviewBuilder.build(
+            records: try records(source),
+            mapping: mapping()
+        )
+
+        #expect(preview.rows[0].status == .needsReview)
+        #expect(preview.rows[0].candidate == nil)
+        #expect(preview.rows[0].issues.contains(.unresolvedCategory(label: "Groceries")))
+        #expect(preview.writeSet.isEmpty)
+        #expect(preview.unresolvedRows.count == 1)
+        #expect(!preview.canCommit)
+    }
+
+    @Test("An excluded row stays visible and leaves the write set")
+    func keepsExcludedRowsVisible() throws {
+        let source = """
+        date,description,amount,category
+        2026-12-01,Coffee beans,-12.50,Groceries
+        2026-12-02,Salary,1500.00,
+        """
+        let preview = try CSVImportPreviewBuilder.build(
+            records: try records(source),
+            mapping: mapping(),
+            excludedRecordNumbers: [2],
+            resolveCategoryID: { _ in UUID() }
+        )
+
+        #expect(preview.rows[0].status == .excluded)
+        #expect(preview.rows[0].sourceRecordNumber == 2)
+        #expect(preview.writeSet.map(\.sourceRecordNumber) == [3])
+        #expect(preview.count(of: .excluded) == 1)
+        #expect(preview.canCommit)
+    }
+
+    @Test("A duplicate is a review candidate that only an explicit include writes")
+    func treatsDuplicatesAsReviewCandidates() throws {
+        let source = """
+        date,description,amount,category
+        2026-12-02,Salary,1500.00,
+        """
+        let existing = UUID()
+        let preview = try CSVImportPreviewBuilder.build(
+            records: try records(source),
+            mapping: mapping(),
+            existingDuplicateIDs: { _ in [existing] }
+        )
+
+        #expect(preview.rows[0].status == .possibleDuplicate)
+        #expect(preview.rows[0].duplicateIDs == [existing])
+        #expect(preview.writeSet.isEmpty)
+        #expect(!preview.canCommit)
+
+        let included = try CSVImportPreviewBuilder.build(
+            records: try records(source),
+            mapping: mapping(),
+            includedDuplicateRecordNumbers: [2],
+            existingDuplicateIDs: { _ in [existing] }
+        )
+
+        #expect(included.rows[0].status == .possibleDuplicate)
+        #expect(included.writeSet.map(\.sourceRecordNumber) == [2])
+        #expect(included.canCommit)
+    }
+
+    @Test("Debit and credit columns decide direction and refuse two filled amounts")
+    func normalisesPairedAmountColumns() throws {
+        let source = """
+        date,description,debit,credit,category
+        2026-12-01,Coffee beans,12.50,,Groceries
+        2026-12-02,Salary,,1500.00,
+        2026-12-03,Bad row,12.50,1500.00,Groceries
+        """
+        let preview = try CSVImportPreviewBuilder.build(
+            records: try records(source),
+            mapping: mapping(amount: .debitAndCredit),
+            resolveCategoryID: { _ in UUID() }
+        )
+
+        #expect(preview.rows[0].candidate?.kind == .expense)
+        #expect(preview.rows[1].candidate?.kind == .income)
+        #expect(preview.rows[2].status == .invalid)
+        #expect(preview.rows[2].issues.contains(.amountColumnsConflict))
+        #expect(preview.count(of: .valid) == 2)
+        #expect(preview.count(of: .invalid) == 1)
+    }
+
+    @Test("A transfer row is refused rather than coerced into another kind")
+    func refusesTransferRows() throws {
+        let source = """
+        date,description,amount,category
+        2026-12-01,Move to savings,500.00,
+        """
+        let preview = try CSVImportPreviewBuilder.build(
+            records: try records(source),
+            mapping: mapping(amount: .unsignedAmountWithKind, defaultKind: .transfer)
+        )
+
+        #expect(preview.rows[0].status == .invalid)
+        #expect(preview.rows[0].issues.contains(.transferRowNotSupported))
+        #expect(preview.writeSet.isEmpty)
+    }
+
+    @Test("A declared kind that disagrees with the amount sign is refused")
+    func refusesSignThatDisagreesWithDeclaredKind() throws {
+        let source = """
+        date,description,amount,category
+        2026-12-01,Coffee beans,12.50,Groceries
+        """
+        let preview = try CSVImportPreviewBuilder.build(
+            records: try records(source),
+            mapping: mapping(defaultKind: .expense),
+            resolveCategoryID: { _ in UUID() }
+        )
+
+        #expect(preview.rows[0].status == .invalid)
+        #expect(preview.rows[0].issues.contains(.amountSignConflictsWithKind(kind: .expense)))
+    }
+
+    @Test("An unreadable date makes the row invalid and keeps its source locator and cells")
+    func keepsLocatorForUnreadableRows() throws {
+        let source = """
+        date,description,amount,category
+        01/12/2026,Coffee beans,-12.50,Groceries
+        """
+        let preview = try CSVImportPreviewBuilder.build(
+            records: try records(source),
+            mapping: mapping(),
+            resolveCategoryID: { _ in UUID() }
+        )
+
+        #expect(preview.rows.count == 1)
+        #expect(preview.rows[0].sourceRecordNumber == 2)
+        #expect(preview.rows[0].rawFields == ["01/12/2026", "Coffee beans", "-12.50", "Groceries"])
+        #expect(preview.rows[0].status == .invalid)
+        #expect(preview.rows[0].issues.contains(.unparseableDate(value: "01/12/2026", format: .isoYearMonthDay)))
+    }
+
+    @Test("A headerless file keeps the first record as a row")
+    func keepsFirstRecordWhenHeaderless() throws {
+        let source = """
+        2026-12-02,Salary,1500.00,
+        """
+        var headerless = mapping()
+        headerless.hasHeaderRow = false
+        let preview = try CSVImportPreviewBuilder.build(
+            records: try records(source),
+            mapping: headerless
+        )
+
+        #expect(preview.rows.count == 1)
+        #expect(preview.rows[0].sourceRecordNumber == 1)
+        #expect(preview.rows[0].status == .valid)
+    }
+
+    @Test("A file with only a header has no rows and nothing to commit")
+    func emptyAfterHeaderHasNothingToCommit() throws {
+        let preview = try CSVImportPreviewBuilder.build(
+            records: try records("date,description,amount,category\n"),
+            mapping: mapping()
+        )
+
+        #expect(preview.rows.isEmpty)
+        #expect(preview.writeSet.isEmpty)
+        #expect(!preview.canCommit)
+    }
+}

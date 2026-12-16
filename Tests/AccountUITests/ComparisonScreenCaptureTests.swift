@@ -72,10 +72,26 @@ final class ComparisonScreenCaptureTests: XCTestCase {
         // Its title is not the screen: wait for the figures it exists to show, so a blank or empty
         // screen cannot be photographed and passed off as the comparison.
         XCTAssertTrue(app.staticTexts["Accounting period"].firstMatch.waitForExistence(timeout: 30), "The comparison screen opened without the period's figures.")
-        XCTAssertTrue(app.staticTexts["By category"].firstMatch.waitForExistence(timeout: 20), "The comparison screen opened without its by-category figures.")
+        XCTAssertTrue(app.staticTexts["Period"].firstMatch.waitForExistence(timeout: 20), "The comparison screen opened without the period it compares.")
 
+        shot(app, "budget-versus-actual-with-a-plan")
+
+        // The by-category figures are what the screen exists for, and they sit below the fold: a
+        // SwiftUI List keeps the rows under it out of the accessibility tree, so they have to be
+        // scrolled to the way a person scrolls. The image is taken where they are.
+        let byCategory = app.staticTexts["By category"].firstMatch
+        XCTAssertTrue(scrollToFind(byCategory, in: app), "The by-category figures were never reached on the comparison screen.")
+        let plannedLine = app.staticTexts["Housing"].firstMatch
+        XCTAssertTrue(scrollToFind(plannedLine, in: app), "The planned category never appeared in the by-category figures.")
+        XCTAssertTrue(app.staticTexts["Planned"].firstMatch.exists, "The planned category carries no planned figure.")
+
+        shot(app, "budget-versus-actual-by-category-with-a-plan")
+    }
+
+    @MainActor
+    private func shot(_ app: XCUIApplication, _ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = "budget-versus-actual-with-a-plan"
+        attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
     }

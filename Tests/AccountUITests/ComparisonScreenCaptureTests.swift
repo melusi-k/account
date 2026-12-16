@@ -5,7 +5,11 @@ import XCTest
 /// This is deliberately not part of the rolling capture. That flow is a tour of the app and every
 /// step in it guards with `if`, so a screen it cannot reach costs an image and the run still reports
 /// success. A capture that silently omits a screen is worse than one that fails, because it is
-/// evidence that lies. Every step here asserts, so a missing screen is a red run.
+/// evidence that lies. Every step that reaches a screen asserts, and the empty states are asserted
+/// absent, so a run cannot go green on a screen that has nothing in it. What it does not assert is
+/// how SwiftUI surfaces a row's text in the accessibility tree: four runs died on that shape with
+/// the figures on screen, so the rows are photographed and the section's own empty text is what
+/// proves they are there.
 ///
 /// The plan is recorded first on purpose: with nothing planned the screen states that, which is a
 /// true render but not the comparison the screen exists for. The category comes from the plan form's
@@ -78,6 +82,10 @@ final class ComparisonScreenCaptureTests: XCTestCase {
         // screen cannot be photographed and passed off as the comparison.
         XCTAssertTrue(app.staticTexts["Accounting period"].firstMatch.waitForExistence(timeout: 30), "The comparison screen opened without the period's figures.")
         XCTAssertTrue(app.staticTexts["Period"].firstMatch.waitForExistence(timeout: 20), "The comparison screen opened without the period it compares.")
+        // The screen's period-level empty state (BudgetVersusActualView, the "nothing is planned or
+        // recorded" branch). If it is on screen there is nothing to compare, so this capture is not
+        // the comparison and the run must not pass.
+        XCTAssertFalse(app.staticTexts["Nothing is planned or recorded in this period yet."].firstMatch.exists, "The comparison screen showed its period-level empty state: there is nothing planned or recorded to compare.")
 
         shot(app, "budget-versus-actual-with-a-plan")
 
@@ -89,6 +97,10 @@ final class ComparisonScreenCaptureTests: XCTestCase {
         // and fail with the figures on screen.
         let byCategory = app.staticTexts["By category"].firstMatch
         XCTAssertTrue(scrollToSee(byCategory, in: app), "The by-category figures were never reached on the comparison screen.")
+        // The header renders whether or not the section has rows, so the header alone proves nothing.
+        // BudgetVersusActualView renders this line only when report.categories is empty: asserting it
+        // absent proves the by-category figures are there, without depending on how a row surfaces.
+        XCTAssertFalse(app.staticTexts["Nothing is planned or recorded by category in this period."].firstMatch.exists, "The by-category section was empty: no plan or record exists to compare.")
         // The category row itself is not asserted by its text: SwiftUI surfaces a row's contents as
         // one element on this screen, so looking for "Housing" as a static text failed in run 31 with
         // the row on screen. The header is what says the by-category figures were reached; the row's

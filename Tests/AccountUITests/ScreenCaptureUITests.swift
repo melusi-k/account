@@ -117,6 +117,28 @@ final class ScreenCaptureUITests: XCTestCase {
         if accountTab.waitForExistence(timeout: 15) {
             accountTab.tap()
             shot(app, "06-account-empty-state-\(suffix)")
+
+            // The walkthrough is the screen this app exists for, and the capture used to stop one
+            // tap short of it: no screenshot of the page where a commitment is answered and the
+            // note typed existed at all. Begin accounting, then photograph that page and the note
+            // being typed into it.
+            let begin = app.buttons["Begin accounting"].firstMatch
+            if begin.waitForExistence(timeout: 15) {
+                begin.tap()
+                let kept = app.buttons["Kept"].firstMatch
+                if kept.waitForExistence(timeout: 30) {
+                    // The note field is disabled until an answer is chosen
+                    // (MonthlyWalkthroughView: .disabled(entry.answer == nil)), so answer first and
+                    // photograph the page with the answer recorded and the note field live.
+                    kept.tap()
+                    let note = app.textFields["walkthrough.note"]
+                    if note.waitForExistence(timeout: 30) {
+                        shot(app, "08-walkthrough-answer-row-\(suffix)")
+                        note.tapAndTypeText("Paid from the joint account", in: app)
+                        shot(app, "09-walkthrough-note-typed-\(suffix)")
+                    }
+                }
+            }
         }
 
         let settingsTab = app.tabBars.buttons["Settings"]

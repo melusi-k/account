@@ -83,7 +83,10 @@ final class ComparisonScreenCaptureTests: XCTestCase {
         XCTAssertTrue(scrollToFind(byCategory, in: app), "The by-category figures were never reached on the comparison screen.")
         let plannedLine = app.staticTexts["Housing"].firstMatch
         XCTAssertTrue(scrollToFind(plannedLine, in: app), "The planned category never appeared in the by-category figures.")
-        XCTAssertTrue(app.staticTexts["Planned"].firstMatch.exists, "The planned category carries no planned figure.")
+        // The label and its figure come through as one element ("Planned, $1,200.00"), so the check
+        // is on the start of the label rather than the whole of it.
+        let plannedFigure = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Planned")).firstMatch
+        XCTAssertTrue(plannedFigure.exists, "The planned category carries no planned figure.")
 
         shot(app, "budget-versus-actual-by-category-with-a-plan")
     }

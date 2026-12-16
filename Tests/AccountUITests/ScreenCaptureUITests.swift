@@ -137,8 +137,8 @@ final class ScreenCaptureUITests: XCTestCase {
                 comparisonLink.tap()
                 if app.navigationBars["Budget versus actual"].waitForExistence(timeout: 20) {
                     shot(app, planned
-                        ? "08-budget-versus-actual-with-a-plan-\(suffix)"
-                        : "08-budget-versus-actual-nothing-planned-\(suffix)")
+                        ? "10-budget-versus-actual-with-a-plan-\(suffix)"
+                        : "10-budget-versus-actual-nothing-planned-\(suffix)")
                 }
             }
         }
@@ -152,10 +152,16 @@ final class ScreenCaptureUITests: XCTestCase {
     private func addOnePlannedCategory(_ app: XCUIApplication) -> Bool {
         let start = app.buttons["Start this period's plan"].firstMatch
         if start.waitForExistence(timeout: 15) { start.tap() }
-        let toolbarButtons = app.navigationBars.buttons
-        guard toolbarButtons.count > 0 else { return false }
-        let addButton = toolbarButtons.element(boundBy: toolbarButtons.count - 1)
-        guard addButton.waitForExistence(timeout: 15) else { return false }
+        // The plan's add button is the trailing toolbar item. It is looked up by its own label
+        // first and only falls back to the last navigation-bar button, so a future toolbar change
+        // cannot quietly turn this into a capture of the wrong screen.
+        var addButton = app.navigationBars.buttons["Add"]
+        if !addButton.waitForExistence(timeout: 10) {
+            let toolbarButtons = app.navigationBars.buttons
+            guard toolbarButtons.count > 0 else { return false }
+            addButton = toolbarButtons.element(boundBy: toolbarButtons.count - 1)
+        }
+        guard addButton.waitForExistence(timeout: 10) else { return false }
         addButton.tap()
         let amountField = app.textFields["Planned amount"].firstMatch
         guard amountField.waitForExistence(timeout: 20) else { return false }

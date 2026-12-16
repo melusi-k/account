@@ -552,6 +552,9 @@ struct MonthlyWalkthroughView: View {
         let timing = AnswerPathTiming.shared
         timing.beginAnswer()
         do {
+            // Issue #197: the note's length at the moment it is saved. A short note here means the
+            // field never received the characters; a full one means the loss is after the save.
+            timing.noteStored(length: noteDraft.text.count)
             try timing.measure("recordAnswer") {
                 try MonthlyAccountStore.recordAnswer(
                     entryID: entry.id,

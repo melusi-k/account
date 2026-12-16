@@ -5,6 +5,10 @@ name: Re-queue a release starved of a runner
 # press re-run. This watches iOS CI on main and re-queues the failed jobs when every job that failed
 # was a job that never ran a step, up to a bounded number of attempts. The attempt count is the run's
 # own attempt number, so it is visible on the run page as "Latest #N".
+#
+# A run whose only casualty is a runner-cancelled job concludes "cancelled", not "failure", so both
+# conclusions are accepted here. A run a person cancelled is left alone: if a cancelled job had run a
+# step, the run was working when it was cancelled, so it is not the queue.
 
 on:
   workflow_run:
@@ -50,15 +54,22 @@ jobs:
             exit 0
           }
 
-          [[ "$conclusion" == "failure" ]] || skip "Not re-queued: the run did not fail."
+          # A run that lost a job to the queue concludes "cancelled" as often as "failure", because a
+          # cancelled job cancels the run. Both mean the release stopped without a real failure.
+          [[ "$conclusion" == "failure" || "$conclusion" == "cancelled" ]] || skip "Not re-queued: the run did not fail."
           [[ "$event" == "push" && "$branch" == "main" ]] || skip "Not re-queued: only a push to main owes a release."
 
           jobs="$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100")"
           failed="$(jq -r '[.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled")] | length' <<<"$jobs")"
+          # "Never ran a step" is the test, not "never started": GitHub sets started_at on a job the
+          # queue cancelled before it executed anything. A cancelled job that did run a step means
+          # the run was working when a person cancelled it.
           starved="$(jq -r '[.jobs[] | select((.conclusion == "failure" or .conclusion == "cancelled") and ((.steps // []) | length == 0))] | length' <<<"$jobs")"
-          jq -r '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | "  failed job: \(.name) \(.conclusion), steps run: \((.steps // []) | length)"' <<<"$jobs"
+          working="$(jq -r '[.jobs[] | select(.conclusion == "cancelled" and (((.steps // []) | length) > 0))] | length' <<<"$jobs")"
+          jq -r '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | "  failed job: \(.name) \(.conclusion), steps run: \((.steps // []) | length), started: \(.started_at // "never")"' <<<"$jobs"
 
           [[ "$failed" -gt 0 ]] || skip "Not re-queued: no job failed."
+          [[ "$working" -eq 0 ]] || skip "Not re-queued: a job was cancelled after it started, so a person cancelled a run that was working."
           [[ "$starved" -eq "$failed" ]] || skip "Not re-queued: a job ran and failed, which is a real failure rather than the queue."
           [[ "$attempt" -lt "$MAX_ATTEMPTS" ]] || skip "Not re-queued: attempt $attempt has reached the bound of $MAX_ATTEMPTS."
 

@@ -43,15 +43,20 @@ struct CommitmentCaptureTests {
         categoryName: String = "Household",
         firstDue: String = "2026-01-01",
         amountText: String = "1000.00",
-        currencyCode: String = "ZAR"
+        currencyCode: String = "ZAR",
+        kind: CommitmentKind = .recurring
     ) throws -> CommitmentRecord {
         var draft = CommitmentDraft()
         draft.name = name
         draft.categoryID = try category(context, categoryName).id
-        draft.kind = .recurring
-        draft.recurringFirstDueDate = try date(firstDue)
-        draft.recurringActivationDate = try date(firstDue)
-        draft.recurringFrequency = .monthly
+        draft.kind = kind
+        if kind == .onceOff {
+            draft.onceOffDueDate = try date(firstDue)
+        } else {
+            draft.recurringFirstDueDate = try date(firstDue)
+            draft.recurringActivationDate = try date(firstDue)
+            draft.recurringFrequency = .monthly
+        }
         draft.amountText = amountText
         draft.currencyCode = currencyCode
         let validated = try #require(CommitmentDraftValidation.validated(draft))
@@ -124,6 +129,68 @@ struct CommitmentCaptureTests {
     }
 
     // MARK: Applying the answers
+
+    @Test func onceOffAppearsOnlyWhenDueAndDoesNotOfferRecurringSkip() throws {
+        let context = try makeContainer().mainContext
+        let bill = try commitment(context, firstDue: "2026-01-31", kind: .onceOff)
+        #expect(try offers(context, today: "2026-01-30")[bill.id] == nil)
+        for day in ["2026-01-31", "2026-02-01"] {
+            let offer = try #require(try offers(context, today: day)[bill.id])
+            #expect(offer.date == (try date("2026-01-31")))
+            #expect(offer.canRecordPayment)
+            #expect(offer.canRecordPartPayment)
+            #expect(!offer.canSkip)
+        }
+    }
+
+    @Test func aLateRecurringPaymentUsesTheDateItIsLogged() throws {
+        let context = try makeContainer().mainContext
+        let bill = try commitment(context, firstDue: "2026-01-01")
+        let offer = try #require(try offers(context, today: "2026-01-07")[bill.id])
+        #expect(offer.date == (try date("2026-01-01")))
+        let result = CommitmentCapture.capture(.paid, offer: offer, accountingDay: 1, today: try date("2026-01-07"), in: context)
+        #expect(result == .recorded(.paid, commitmentName: "Rent"))
+        let expense = try #require(try context.fetch(FetchDescriptor<TransactionRecord>()).first)
+        #expect(expense.dateISO == "2026-01-07")
+        #expect(expense.linkedCommitmentID == bill.id)
+        #expect(try offers(context, today: "2026-01-07")[bill.id] == nil)
+    }
+
+    @Test func aOnceOffCanBePartPaidAndSettledAcrossPeriodsWithoutCountingTwice() throws {
+        let context = try makeContainer().mainContext
+        let bill = try commitment(context, firstDue: "2026-01-31", kind: .onceOff)
+        let february = try date("2026-02-02")
+        let march = try date("2026-03-03")
+        let original = try #require(try offers(context, today: february.iso8601)[bill.id])
+        let partial = CommitmentCaptureAnswer.partPaid(try amount("400.00"))
+        let partResult = CommitmentCapture.capture(partial, offer: original, accountingDay: 1, today: february, in: context)
+        #expect(partResult == .recorded(partial, commitmentName: "Rent"))
+
+        let detail = try #require(try CommitmentCapture.states(for: bill, accountingDay: 1, today: march, count: 3, in: context).first)
+        #expect(detail.date == original.date)
+        #expect(detail.isPartPaid)
+        #expect(detail.outstanding == 600)
+        let remainder = try #require(try offers(context, today: march.iso8601)[bill.id])
+        #expect(remainder.date == original.date)
+        let paid = CommitmentCapture.capture(.paid, offer: remainder, accountingDay: 1, today: march, in: context)
+        #expect(paid == .recorded(.paid, commitmentName: "Rent"))
+
+        let rows = try context.fetch(FetchDescriptor<TransactionRecord>()).sorted { $0.dateISO < $1.dateISO }
+        #expect(rows.map(\.dateISO) == ["2026-02-02", "2026-03-03"])
+        #expect(rows.map(\.periodStartISO) == ["2026-02-01", "2026-03-01"])
+        #expect(rows.map { $0.amount?.canonicalValue } == ["400", "600"])
+        #expect(rows.allSatisfy { $0.linkedCommitmentID == bill.id })
+        #expect(try offers(context, today: march.iso8601)[bill.id] == nil)
+        let afterPayment = try #require(try CommitmentCapture.states(for: bill, accountingDay: 1, today: march, count: 3, in: context).first)
+        #expect(afterPayment.isPaid)
+        let duplicate = CommitmentCapture.capture(.paid, offer: remainder, accountingDay: 1, today: march, in: context)
+        guard case .refused = duplicate else {
+            Issue.record("A stale once-off offer accepted another payment after settlement.")
+            return
+        }
+        #expect(try context.fetch(FetchDescriptor<TransactionRecord>()).count == 2)
+    }
+
 
     /// Paid records the occurrence's amount, linked to the commitment, and the row stops offering a
     /// paid answer for it.

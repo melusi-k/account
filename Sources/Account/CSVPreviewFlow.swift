@@ -62,6 +62,8 @@ struct CSVPreviewFlow: View {
     private static let fixtureDuplicateID = UUID(uuidString: "10000000-0000-4000-8000-000000000003")!
     private var csvCaptureFixture: Bool { ProcessInfo.processInfo.arguments.contains("-csvCaptureFixture") || fixtureCommitEnabled }
     private var fixtureCommitEnabled: Bool { ProcessInfo.processInfo.arguments.contains("-csvFixtureCommit") }
+    /// The capture lane that shows the auto-mapped open state, rather than driving the controls.
+    private var autoMapFixture: Bool { ProcessInfo.processInfo.arguments.contains("-csvCaptureAutoMap") }
     #endif
 
     var body: some View {
@@ -73,6 +75,10 @@ struct CSVPreviewFlow: View {
                 if csvCaptureFixture {
                     Button("Load sample CSV", action: readCaptureFixture)
                         .accessibilityIdentifier("csv.capture.load-fixture")
+                }
+                if autoMapFixture {
+                    Button("Load statement sample", action: readStatementCaptureFixture)
+                        .accessibilityIdentifier("csv.capture.load-statement")
                 }
                 #endif
                 if reading != nil { ProgressView("Reading CSV") }
@@ -123,11 +129,14 @@ struct CSVPreviewFlow: View {
                         NavigationLink {
                             rowDetails(row)
                         } label: {
-                            VStack(alignment: .leading) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(row.headline).lineLimit(2)
+                                Text(row.subtitle)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
                                 Text("Record \(row.sourceRecordNumber) · \(row.status.label)")
-                                if let description = row.candidate?.descriptionText {
-                                    Text(description).lineLimit(2).foregroundStyle(.secondary)
-                                }
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
                             }
                         }
                         .accessibilityIdentifier("csv.row.\(row.sourceRecordNumber)")
@@ -277,6 +286,15 @@ struct CSVPreviewFlow: View {
 
     private func rowDetails(_ row: CSVImportPreviewRow) -> some View {
         List {
+            Section {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(row.headline).font(.headline)
+                    Text(row.subtitle).font(.subheadline).foregroundStyle(.secondary)
+                    Text("Record \(row.sourceRecordNumber) · \(row.status.label)")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
             Section("Row decision") {
                 Button("Edit values for this import") { editingRow = CSVPreviewRowSelection(row: row) }
                 if row.status == .possibleDuplicate {
@@ -305,7 +323,6 @@ struct CSVPreviewFlow: View {
                     LabeledContent("Date", value: candidate.date.iso8601)
                     LabeledContent("Amount", value: "\(candidate.amount.currencyCode) \(candidate.amount.canonicalValue)")
                     LabeledContent("Type", value: candidate.kind.rawValue.capitalized)
-                    LabeledContent("Description", value: candidate.descriptionText)
                 }
                 if !row.duplicateIDs.isEmpty {
                     Text("\(row.duplicateIDs.count) existing movements on the selected account match the row. A match does not prove it is a duplicate.")
@@ -318,7 +335,8 @@ struct CSVPreviewFlow: View {
                 }
             }
         }
-        .navigationTitle("Record \(row.sourceRecordNumber)")
+        .navigationTitle(row.headline)
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func editableValues(for row: CSVImportPreviewRow) -> [CSVImportField: String] {
@@ -402,8 +420,9 @@ struct CSVPreviewFlow: View {
     /// question, and every control below stays available to change the answer.
     private func applyInference() {
         #if DEBUG
-        // The capture lane drives the manual controls on purpose, so it keeps them unchanged.
-        if csvCaptureFixture { return }
+        // The manual capture lane drives the controls on purpose, so it keeps them unchanged. The
+        // auto-map lane asks for the inference, which is what a person meets.
+        if csvCaptureFixture && !autoMapFixture { return }
         #endif
         guard !records.isEmpty else {
             inferenceQuestions = []
@@ -435,6 +454,41 @@ struct CSVPreviewFlow: View {
     }
 
     #if DEBUG
+    #if DEBUG
+    /// A synthetic statement of the shape a bank export has: a preamble, no header row, month-name
+    /// dates, and an amount column with a running balance beside it. No real statement is involved.
+    private func readStatementCaptureFixture() {
+        clearDraft()
+        reading = Task {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".csv")
+            defer { try? FileManager.default.removeItem(at: url) }
+            do {
+                let fixture = """
+                Statement Enquiry:
+                Account Number :,0000000000
+                Account Description :,Everyday
+                Statement Number:,1
+                01Mar2026,Coffee beans,-12.50,1200.00
+                02Mar2026,Salary,1500.00,2700.00
+                03Mar2026,Tea,-25.00,2675.00
+                """
+                try Data(fixture.utf8).write(to: url)
+                let result = try await CSVPreviewSource.read(url)
+                try Task.checkCancellation()
+                fixtureContainer = try Self.makeFixtureContainer()
+                records = result
+                columnCount = result.map { $0.fields.count }.max() ?? 0
+                applyInference()
+            } catch is CancellationError { return }
+            catch {
+                guard !Task.isCancelled else { return }
+                self.error = CSVPreviewSource.message(for: error)
+            }
+            reading = nil
+        }
+    }
+    #endif
+
     private func discardDraftAfterFixtureCommit() {
         // Keep the outcome sheet open for Files export, but drop file and review working data.
         clearPreview()
@@ -732,6 +786,21 @@ struct CSVPreviewDuplicateKey: Hashable, Sendable {
             key: CSVPreviewDuplicateKey(kind: record.kindRawValue, dateISO: record.dateISO, amount: amount),
             id: record.id
         )
+    }
+}
+
+private extension CSVImportPreviewRow {
+    /// What the row is, before which record it is: the description a person recognises, with the
+    /// source record number kept as secondary information rather than the headline.
+    var headline: String {
+        if let description = candidate?.descriptionText, !description.isEmpty { return description }
+        return "Record \(sourceRecordNumber)"
+    }
+
+    /// The date, amount and kind on one line, so a row can be recognised without opening it.
+    var subtitle: String {
+        guard let candidate else { return status.label }
+        return "\(candidate.date.iso8601) · \(candidate.amount.currencyCode) \(candidate.amount.canonicalValue) · \(candidate.kind.rawValue.capitalized)"
     }
 }
 

@@ -144,4 +144,56 @@ struct CSVColumnInferenceTests {
         #expect(inference.findings[3].field == nil)
         #expect(inference.findings[3].detail == "numbers, left unmapped")
     }
+
+    @Test("The statement's own account description is offered as a name, and the account number is never read")
+    func readsOnlyTheAccountDescription() throws {
+        let source = """
+        Statement Enquiry:
+        Account Number :,0000000000
+        Account Description :,Everyday
+        Statement Number:,1
+        01Mar2026,Coffee beans,-12.50,1200.00
+        """
+        let parsed = try records(source)
+        #expect(CSVStatementPreamble.accountDescription(in: parsed) == "Everyday")
+
+        // The number beside it is not a name, and a file that states only a number suggests nothing.
+        let numberOnly = try records("Account Number :,0000000000\n01Mar2026,Coffee,-12.50,1200.00")
+        #expect(CSVStatementPreamble.accountDescription(in: numberOnly) == nil)
+
+        let noPreamble = try records("01Mar2026,Coffee,-12.50,1200.00")
+        #expect(CSVStatementPreamble.accountDescription(in: noPreamble) == nil)
+    }
+
+    @Test("The suggestion is a starting value in a field, and the inference keeps nothing from the preamble")
+    func suggestionIsOnlyAStartingValue() throws {
+        // Editing an existing account always starts from that account's own name.
+        #expect(AccountForm.initialName(existing: "Everyday", suggested: "MiGoals") == "Everyday")
+        #expect(AccountForm.initialName(existing: nil, suggested: "MiGoals") == "MiGoals")
+        #expect(AccountForm.initialName(existing: nil, suggested: nil) == "")
+
+        // Nothing from the statement's preamble travels with the mapping or the column findings, so
+        // there is nothing from it to save, log or show later.
+        let source = """
+        Statement Enquiry:
+        Account Number :,0000000000
+        Account Description :,MiGoals
+        Statement Number:,1
+        01Mar2026,Coffee beans,-12.50,1200.00
+        02Mar2026,Salary,1500.00,2700.00
+        """
+        let inference = CSVColumnInference.infer(try records(source))
+        #expect(inference.findings.allSatisfy { !$0.detail.contains("MiGoals") })
+        #expect(inference.findings.allSatisfy { !$0.detail.contains("0000000000") })
+        #expect(inference.notes.values.allSatisfy { !$0.contains("MiGoals") })
+    }
+
+    @Test("An account created inside the import becomes the selection; an existing one is kept")
+    func selectsTheAccountAfterTheForm() {
+        let created = UUID()
+        #expect(CSVImportSetup.accountAfterChoosing(choices: [created], current: nil) == created)
+        let kept = UUID()
+        #expect(CSVImportSetup.accountAfterChoosing(choices: [kept, UUID()], current: kept) == kept)
+        #expect(CSVImportSetup.accountAfterChoosing(choices: [UUID(), UUID()], current: nil) == nil)
+    }
 }

@@ -80,7 +80,9 @@ jobs:
           echo "requeue=true" >> "$GITHUB_OUTPUT"
           echo "attempt=$attempt" >> "$GITHUB_OUTPUT"
           echo "head=$head" >> "$GITHUB_OUTPUT"
-          echo "Every failed job was cancelled without running a step, so this was the queue." >> "$GITHUB_STEP_SUMMARY"
+          starved_jobs="$(jq -r '[.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | .name] | join(", ")' <<<"$jobs")"
+          printf 'Every failed job was cancelled without running a step, so this was the queue. Attempt %s: %s.\n' \
+            "$attempt" "$starved_jobs" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Re-queue the failed jobs
         if: steps.decide.outputs.requeue == 'true'

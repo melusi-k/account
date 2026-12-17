@@ -22,6 +22,7 @@ struct TransactionsView: View {
     @State private var searchText = ""
     @State private var showingForm = false
     @State private var showingTransfer = false
+    @State private var showingCSVPreview = false
     @State private var editing: TransactionRecord?
     @State private var errorMessage: String?
     /// Which period the register is showing. The register reads history, so it is anchored to a date
@@ -44,6 +45,9 @@ struct TransactionsView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    Button { showingCSVPreview = true } label: {
+                        Label("Preview a CSV", systemImage: "doc.text")
+                    }
                     if periodIsCompleted {
                         Button {
                             addingToAClosedPeriod = true
@@ -68,6 +72,10 @@ struct TransactionsView: View {
                 }
                 .accessibilityLabel("Add")
             }
+        }
+        .sheet(isPresented: $showingCSVPreview) {
+            NavigationStack { CSVPreviewFlow() }
+                .interactiveDismissDisabled()
         }
         .sheet(isPresented: $showingForm) {
             TransactionForm(

@@ -1,3 +1,4 @@
+import CoreGraphics
 import XCTest
 
 /// Screenshots of the app as a person meets it, for the owner to look at without a device.
@@ -20,6 +21,148 @@ final class ScreenCaptureUITests: XCTestCase {
     @MainActor
     func testCaptureDarkAppearance() throws {
         try capture(dark: true)
+    }
+
+    @MainActor
+    func testCaptureCSVPreviewFixture() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-hasCompletedFirstLaunchSetup", "YES", "-automaticBackupEnabled", "NO",
+                               "-uiTestStoreName", "csv-capture-\(UUID().uuidString)", "-csvFixtureCommit"]
+        app.launch()
+        let settings = app.tabBars.buttons["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 30), "Settings tab did not appear.")
+        settings.tap()
+        let register = app.buttons["Transactions"].firstMatch
+        XCTAssertTrue(scrollUntilVisible(register, in: app), "Transactions link did not appear in Settings.")
+        register.tap()
+        let add = app.navigationBars["Transactions"].buttons["Add"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 20), "Transactions Add menu did not appear.")
+        add.tap()
+        let openPreview = app.buttons["Preview a CSV"].firstMatch
+        XCTAssertTrue(openPreview.waitForExistence(timeout: 20), "The Add menu omitted Preview a CSV.")
+        openPreview.tap()
+        let choose = app.buttons["csv.choose"].firstMatch
+        XCTAssertTrue(choose.waitForExistence(timeout: 20), "Choose CSV is missing.")
+        XCTAssertTrue(app.navigationBars["Preview a CSV"].exists, "Wrong picker entry screen.")
+        shot(app, "01-csv-choose-file")
+
+        let fixture = app.buttons["csv.capture.load-fixture"].firstMatch
+        XCTAssertTrue(fixture.exists, "Sample load is missing from this fixture build.")
+        fixture.tap()
+        let account = app.buttons["csv.account"].firstMatch
+        XCTAssertTrue(account.waitForExistence(timeout: 30), "The sample was not read into the mapping screen.")
+        account.tap()
+        let everyday = app.buttons["Everyday (ZAR)"].firstMatch
+        XCTAssertTrue(everyday.waitForExistence(timeout: 10), "The synthetic account was not offered.")
+        everyday.tap()
+        let header = app.switches["csv.header"].firstMatch
+        let headerVisible = scrollUntilVisible(header, in: app)
+        shot(app, "02a-csv-mapping-form")
+        XCTAssertTrue(headerVisible, "Header setting is missing or not visible.")
+        if (header.value as? String) != "1" {
+            // On iOS the accessibility frame can cover the entire Toggle row. Tap the
+            // actual trailing switch instead of the center of the row's text label.
+            header.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        }
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: header)
+        let headerOn = XCTWaiter.wait(for: [enabled], timeout: 8)
+        if headerOn != .completed { shot(app, "02b-csv-header-switch-diagnostic") }
+        XCTAssertEqual(headerOn, .completed, "The header switch did not turn on.")
+        let suggestion = app.descendants(matching: .any).matching(identifier: "csv.suggest").firstMatch
+        let suggest = suggestion.exists ? suggestion : app.buttons["Suggest columns from headings"].firstMatch
+        XCTAssertTrue(scrollUntilVisible(suggest, in: app), "Column suggestions are missing with the header switch on.")
+        suggest.tap()
+        let dateMapping = app.descendants(matching: .any).matching(identifier: "csv.column.date").firstMatch
+        let dateVisible = scrollUntilVisible(dateMapping, in: app)
+        shot(app, "02c-csv-mapped-columns")
+        XCTAssertTrue(dateVisible, "The date mapping is not visible.")
+        XCTAssertTrue((dateMapping.label + " " + (dateMapping.value as? String ?? "")).localizedCaseInsensitiveContains("column 1"), "The first column was not selected for Date.")
+
+        let preview = app.buttons["csv.preview"].firstMatch
+        XCTAssertTrue(scrollUntilVisible(preview, in: app), "Preview rows cannot be reached.")
+        preview.tap()
+        let duplicate = app.staticTexts["Record 2 · Possible duplicate"].firstMatch
+        let invalid = app.staticTexts["Record 3 · Invalid"].firstMatch
+        let valid = app.staticTexts["Record 4 · Ready to review"].firstMatch
+        XCTAssertTrue(scrollUntilVisible(valid, in: app), "The valid record was not present.")
+        shot(app, "03-csv-preview-all-rows")
+        XCTAssertTrue(duplicate.exists, "The existing-record match was not flagged in the preview.")
+        XCTAssertTrue(invalid.exists, "The invalid record was missing from the preview.")
+
+        duplicate.tap()
+        let keep = app.buttons["Keep as a separate movement"].firstMatch
+        XCTAssertTrue(keep.waitForExistence(timeout: 15))
+        shot(app, "04a-csv-duplicate-decision")
+        keep.tap()
+        let duplicateBack = app.navigationBars["Record 2"].buttons.firstMatch
+        if duplicateBack.isHittable { duplicateBack.tap() }
+
+        // Decisions rebuild the preview. A SwiftUI List may return at a different scroll position,
+        // so a wait alone cannot find its offscreen rows. Locate the stable row ID in the list.
+        let invalidRow = app.descendants(matching: .any).matching(identifier: "csv.row.3").firstMatch
+        let invalidTarget = invalidRow.exists ? invalidRow : invalid
+        let invalidVisible = discoverPreviewControl(invalidTarget, in: app)
+        if !invalidVisible { shot(app, "04b-csv-after-keep-diagnostic") }
+        XCTAssertTrue(invalidVisible, "The invalid row was not reachable after keeping the duplicate.")
+        invalidTarget.tap()
+        let exclude = app.buttons["Exclude this row"].firstMatch
+        XCTAssertTrue(exclude.waitForExistence(timeout: 15))
+        shot(app, "04c-csv-invalid-row-decision")
+        exclude.tap()
+        let invalidBack = app.navigationBars["Record 3"].buttons.firstMatch
+        if invalidBack.isHittable { invalidBack.tap() }
+
+        let review = app.buttons["csv.review-write-set"].firstMatch
+        let reviewVisible = discoverPreviewControl(review, in: app)
+        if !reviewVisible || !review.isEnabled { shot(app, "04d-csv-after-exclude-diagnostic") }
+        XCTAssertTrue(reviewVisible && review.isEnabled, "The exact write set was not available after resolving both flagged rows.")
+        review.tap()
+        let begin = app.buttons["csv.fixture.confirm-start"].firstMatch
+        XCTAssertTrue(begin.waitForExistence(timeout: 10))
+        let reviewBar = app.navigationBars["Review write set"]
+        XCTAssertTrue(reviewBar.exists)
+        XCTAssertFalse(app.navigationBars["Import receipt"].exists)
+        shot(app, "04-csv-exact-write-set")
+        begin.tap()
+        let confirm = app.buttons["csv.fixture.confirm"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        shot(app, "05-csv-final-confirmation")
+        confirm.tap()
+
+        XCTAssertTrue(app.navigationBars["Import receipt"].waitForExistence(timeout: 20))
+        let export = app.buttons["csv.fixture.export"].firstMatch
+        XCTAssertTrue(export.isHittable)
+        shot(app, "06-csv-receipt-and-export")
+        export.tap()
+        let save = app.buttons["Save"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 20), "The Files export sheet did not offer to save the CSV.")
+        shot(app, "07-csv-files-export")
+    }
+
+    /// Look in both directions after a navigation pop and a data refresh.
+    @MainActor
+    private func discoverPreviewControl(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        let list = app.collectionViews.firstMatch
+        for attempt in 0..<20 {
+            if element.exists && element.isHittable { return true }
+            if attempt < 10 {
+                if list.exists { list.swipeUp() } else { app.swipeUp() }
+            } else {
+                if list.exists { list.swipeDown() } else { app.swipeDown() }
+            }
+        }
+        return element.exists && element.isHittable
+    }
+
+    @MainActor
+    private func scrollUntilVisible(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        for _ in 0..<14 {
+            if element.exists && element.isHittable { return true }
+            let list = app.collectionViews.firstMatch
+            if list.exists { list.swipeUp() } else { app.swipeUp() }
+        }
+        return element.exists && element.isHittable
     }
 
     @MainActor

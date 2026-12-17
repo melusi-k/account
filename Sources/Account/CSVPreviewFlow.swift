@@ -1,0 +1,719 @@
+import Foundation
+import SwiftData
+import SwiftUI
+import Synchronization
+import UIKit
+import UniformTypeIdentifiers
+
+/// FIN-17 draft. Regular builds stop at review; only an isolated debug sample can write.
+struct CSVPreviewFlow: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
+    @AppStorage("accountingDay") private var accountingDay = 1
+    @Query(filter: #Predicate<FinancialAccountRecord> { !$0.isArchived }, sort: \FinancialAccountRecord.name)
+    private var accounts: [FinancialAccountRecord]
+
+    @State private var showingPicker = false
+    @State private var reading: Task<Void, Never>?
+    @State private var reviewing: Task<Void, Never>?
+    @State private var records: [CSVParsedRecord] = []
+    @State private var columnCount = 0
+    @State private var useVersionedExport = false
+    @State private var mapping = CSVColumnMapping()
+    @State private var accountID: UUID?
+    @State private var useAccountCurrency = false
+    @State private var preview: CSVImportPreview?
+    @State private var error: String?
+    @State private var overrides: [Int: [CSVImportField: String]] = [:]
+    @State private var includedDuplicates: Set<Int> = []
+    @State private var excludedRows: Set<Int> = []
+    @State private var editingRow: CSVPreviewRowSelection?
+    @State private var reviewedPlan: CSVPreviewWriteSet?
+    #if DEBUG
+    @State private var fixtureContainer: ModelContainer?
+    #endif
+
+    private struct AccountChoice: Identifiable {
+        let id: UUID
+        let name: String
+        let currencyCode: String
+    }
+
+    private var accountChoices: [AccountChoice] {
+        #if DEBUG
+        if fixtureContainer != nil { return [AccountChoice(id: Self.fixtureAccountID, name: "Everyday", currencyCode: "ZAR")] }
+        #endif
+        return accounts.map { AccountChoice(id: $0.id, name: $0.name, currencyCode: $0.currencyCode) }
+    }
+
+    private var selectedAccount: AccountChoice? { accountChoices.first { $0.id == accountID } }
+
+    #if DEBUG
+    private static let fixtureAccountID = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
+    private static let fixtureCategoryID = UUID(uuidString: "10000000-0000-4000-8000-000000000002")!
+    private static let fixtureDuplicateID = UUID(uuidString: "10000000-0000-4000-8000-000000000003")!
+    private var csvCaptureFixture: Bool { ProcessInfo.processInfo.arguments.contains("-csvCaptureFixture") || fixtureCommitEnabled }
+    private var fixtureCommitEnabled: Bool { ProcessInfo.processInfo.arguments.contains("-csvFixtureCommit") }
+    #endif
+
+    var body: some View {
+        List {
+            Section {
+                Button("Choose CSV") { showingPicker = true }
+                    .accessibilityIdentifier("csv.choose")
+                #if DEBUG
+                if csvCaptureFixture {
+                    Button("Load sample CSV", action: readCaptureFixture)
+                        .accessibilityIdentifier("csv.capture.load-fixture")
+                }
+                #endif
+                if reading != nil { ProgressView("Reading CSV") }
+                if let error { Text(error).foregroundStyle(.secondary).accessibilityIdentifier("csv.error") }
+            } footer: {
+                Text("Your file stays where it is. Its contents are read on this device and cleared when you close the preview. Nothing is imported here.")
+            }
+            if !records.isEmpty {
+                mappingSection
+                Section {
+                    Button("Preview rows", action: buildPreview)
+                        .accessibilityIdentifier("csv.preview")
+                        .disabled(reading != nil || reviewing != nil || selectedAccount == nil)
+                    if reviewing != nil { ProgressView("Checking rows") }
+                }
+            }
+            if let preview {
+                Section("Preview") {
+                    ForEach(CSVImportRowStatus.allCases, id: \.rawValue) { status in
+                        LabeledContent(status.label, value: "\(preview.count(of: status))")
+                    }
+                    if preview.rows.isEmpty { Text("There are no data rows after the header.") }
+                    if !preview.unresolvedRows.isEmpty {
+                        Text("Correct, keep or exclude each flagged row before reviewing the write set.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Button("Review write set") { reviewWriteSet(preview) }
+                        .disabled(!preview.canCommit)
+                        .accessibilityIdentifier("csv.review-write-set")
+                }
+                Section("Source rows") {
+                    ForEach(preview.rows, id: \.sourceRecordNumber) { row in
+                        NavigationLink {
+                            rowDetails(row)
+                        } label: {
+                            VStack(alignment: .leading) {
+                                Text("Record \(row.sourceRecordNumber) · \(row.status.label)")
+                                if let description = row.candidate?.descriptionText {
+                                    Text(description).lineLimit(2).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        .accessibilityIdentifier("csv.row.\(row.sourceRecordNumber)")
+                    }
+                }
+            }
+        }
+        .navigationTitle("Preview a CSV")
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Close") { clearDraft(); dismiss() }
+            }
+        }
+        .sheet(isPresented: $showingPicker) {
+            CSVOpenPicker { url in
+                showingPicker = false
+                if let url { read(url) }
+            }
+        }
+        .sheet(item: $editingRow) { selected in
+            NavigationStack {
+                CSVPreviewRowEditor(
+                    recordNumber: selected.id,
+                    fields: CSVImportField.allCases.filter { !mapping.unusedFields.contains($0) },
+                    initialValues: editableValues(for: selected.row)
+                ) { changes in
+                    overrides[selected.id] = changes
+                    includedDuplicates.remove(selected.id)
+                    excludedRows.remove(selected.id)
+                    buildPreview()
+                }
+            }
+        }
+        .sheet(item: $reviewedPlan) { plan in
+            NavigationStack {
+                #if DEBUG
+                if fixtureCommitEnabled, let fixtureContainer {
+                    CSVFixtureConfirmedWriteView(plan: plan, accountingDay: accountingDay, container: fixtureContainer,
+                                                 clearSource: discardDraftAfterFixtureCommit)
+                } else {
+                    CSVPreviewWriteSetView(plan: plan)
+                }
+                #else
+                CSVPreviewWriteSetView(plan: plan)
+                #endif
+            }
+        }
+        .onChange(of: mapping) { _, _ in resetDecisions() }
+        .onChange(of: accountID) { _, _ in useAccountCurrency = false; resetDecisions() }
+        .onChange(of: useAccountCurrency) { _, _ in resetDecisions() }
+    }
+
+    private var mappingSection: some View {
+        Section("Map columns") {
+            Picker("Match against account", selection: $accountID) {
+                Text("Choose an account").tag(UUID?.none)
+                ForEach(accountChoices) { account in
+                    Text("\(account.name) (\(account.currencyCode))").tag(Optional(account.id))
+                }
+            }
+            .accessibilityIdentifier("csv.account")
+            if accountChoices.isEmpty { Text("Add a financial account in Settings > Accounts to check for possible duplicates.") }
+            if let selectedAccount {
+                Toggle("Use \(selectedAccount.currencyCode) when a row has no currency", isOn: $useAccountCurrency)
+            }
+            if records.first?.fields == CSVTransactionExport.header {
+                if useVersionedExport {
+                    Text("Using account’s v1 export format. Choose the account receiving these rows above.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Button("Use custom mapping instead") {
+                        useVersionedExport = false
+                        mapping = CSVColumnMapping()
+                        resetDecisions()
+                    }
+                } else {
+                    Button("Use account export mapping", action: useAccountExport)
+                        .accessibilityIdentifier("csv.use-account-export")
+                }
+            }
+            Toggle("First record contains column names", isOn: $mapping.hasHeaderRow)
+                .disabled(useVersionedExport)
+                .accessibilityIdentifier("csv.header")
+            if !useVersionedExport, mapping.hasHeaderRow, let first = records.first {
+                Button("Suggest columns from headings") {
+                    let proposed = CSVColumnMapping.suggested(headers: first.fields)
+                    mapping.columnByField = proposed.columnByField
+                    mapping.amountConvention = proposed.amountConvention
+                    clearUnusedColumns()
+                }
+                .accessibilityIdentifier("csv.suggest")
+            }
+            Picker("Amount format", selection: $mapping.amountConvention) {
+                Text("Signed amount").tag(CSVAmountConvention.signedAmount)
+                Text("Separate debit and credit").tag(CSVAmountConvention.debitAndCredit)
+                Text("Unsigned amount with a type").tag(CSVAmountConvention.unsignedAmountWithKind)
+            }
+            .onChange(of: mapping.amountConvention) { _, _ in clearUnusedColumns() }
+            if mapping.amountConvention == .unsignedAmountWithKind {
+                Picker("Type for missing values", selection: $mapping.defaultKind) {
+                    Text("Use the type column").tag(TransactionKind?.none)
+                    Text("Income").tag(Optional(TransactionKind.income))
+                    Text("Expense").tag(Optional(TransactionKind.expense))
+                }
+            }
+            Picker("Date format", selection: $mapping.dateFormat) {
+                ForEach(CSVDateFormat.allCases, id: \.rawValue) { format in
+                    Text(format.example).tag(format)
+                }
+            }
+            Picker("Decimals", selection: $mapping.decimalConvention) {
+                Text("Dot: 12.34").tag(CSVDecimalConvention.dotDecimalPoint)
+                Text("Comma: 12,34").tag(CSVDecimalConvention.commaDecimalPoint)
+            }
+            ForEach(CSVImportField.allCases.filter { !mapping.unusedFields.contains($0) }, id: \.rawValue) { field in
+                Picker(field.label + (mapping.requiredFields.contains(field) ? " (required)" : ""), selection: column(for: field)) {
+                    Text("Not mapped").tag(Int?.none)
+                    ForEach(0..<columnCount, id: \.self) { index in
+                        Text(columnLabel(index)).tag(Optional(index))
+                    }
+                }
+                .accessibilityIdentifier("csv.column.\(field.rawValue)")
+            }
+        }
+    }
+
+    private func rowDetails(_ row: CSVImportPreviewRow) -> some View {
+        List {
+            Section("Row decision") {
+                Button("Edit values for this import") { editingRow = CSVPreviewRowSelection(row: row) }
+                if row.status == .possibleDuplicate {
+                    if includedDuplicates.contains(row.sourceRecordNumber) {
+                        Text("Keep this row as a separate movement.")
+                        Button("Undo keep decision") { updateDecision(row, keep: false, exclude: false) }
+                    } else {
+                        Button("Keep as a separate movement") { updateDecision(row, keep: true, exclude: false) }
+                    }
+                }
+                if row.status == .excluded {
+                    Button("Review row again") { updateDecision(row, keep: false, exclude: false) }
+                } else {
+                    Button("Exclude this row") { updateDecision(row, keep: false, exclude: true) }
+                }
+                if overrides[row.sourceRecordNumber] != nil {
+                    Button("Restore original mapped values") {
+                        overrides.removeValue(forKey: row.sourceRecordNumber)
+                        updateDecision(row, keep: false, exclude: false)
+                    }
+                }
+            }
+            Section("Result") {
+                LabeledContent("Status", value: row.status.label)
+                if let candidate = row.candidate {
+                    LabeledContent("Date", value: candidate.date.iso8601)
+                    LabeledContent("Amount", value: "\(candidate.amount.currencyCode) \(candidate.amount.canonicalValue)")
+                    LabeledContent("Type", value: candidate.kind.rawValue.capitalized)
+                    LabeledContent("Description", value: candidate.descriptionText)
+                }
+                if !row.duplicateIDs.isEmpty {
+                    Text("\(row.duplicateIDs.count) existing movements on the selected account match the row. A match does not prove it is a duplicate.")
+                }
+                ForEach(row.issues.indices, id: \.self) { index in Text(row.issues[index].explanation) }
+            }
+            Section("Original cells") {
+                ForEach(row.rawFields.indices, id: \.self) { index in
+                    LabeledContent(columnLabel(index), value: row.rawFields[index].isEmpty ? "Empty" : row.rawFields[index])
+                }
+            }
+        }
+        .navigationTitle("Record \(row.sourceRecordNumber)")
+    }
+
+    private func editableValues(for row: CSVImportPreviewRow) -> [CSVImportField: String] {
+        var values = overrides[row.sourceRecordNumber] ?? [:]
+        for field in CSVImportField.allCases where values[field] == nil {
+            guard let column = mapping.column(for: field), row.rawFields.indices.contains(column) else { continue }
+            values[field] = row.rawFields[column]
+        }
+        return values
+    }
+
+    private func updateDecision(_ row: CSVImportPreviewRow, keep: Bool, exclude: Bool) {
+        let number = row.sourceRecordNumber
+        if keep { includedDuplicates.insert(number) } else { includedDuplicates.remove(number) }
+        if exclude { excludedRows.insert(number) } else { excludedRows.remove(number) }
+        buildPreview()
+    }
+
+    private func reviewWriteSet(_ preview: CSVImportPreview) {
+        guard let account = selectedAccount, preview.canCommit else { return }
+        do {
+            let reader: ModelContext
+            #if DEBUG
+            if let fixtureContainer { reader = ModelContext(fixtureContainer) }
+            else { reader = context }
+            #else
+            reader = context
+            #endif
+            var completedByPeriod: [CivilDate: Bool] = [:]
+            let rows = try preview.writeSet.map { row -> CSVPreviewWriteSet.Row in
+                guard let candidate = row.candidate else { throw CSVPreviewReviewError.missingCandidate }
+                let period = try TransactionRules.period(containing: candidate.date, accountingDay: accountingDay)
+                let isCompleted: Bool
+                if let cached = completedByPeriod[period.startDate] {
+                    isCompleted = cached
+                } else {
+                    isCompleted = try IncomeManagement.isCompleted(period, in: reader)
+                    completedByPeriod[period.startDate] = isCompleted
+                }
+                return CSVPreviewWriteSet.Row(
+                    id: row.sourceRecordNumber,
+                    candidate: candidate,
+                    existingDuplicateIDs: row.duplicateIDs,
+                    completedPeriod: isCompleted ? period : nil
+                )
+            }
+            reviewedPlan = CSVPreviewWriteSet(accountID: account.id, accountName: account.name, rows: rows,
+                excludedRecordNumbers: preview.rows.filter { $0.status == .excluded }.map(\.sourceRecordNumber))
+        } catch {
+            self.error = "The write set could not be checked against the current account. Preview the CSV again."
+        }
+    }
+
+    private func resetDecisions() {
+        overrides = [:]
+        includedDuplicates = []
+        excludedRows = []
+        editingRow = nil
+        reviewedPlan = nil
+        clearPreview()
+    }
+
+    private func columnLabel(_ index: Int) -> String {
+        let base = "Column \(index + 1)"
+        guard mapping.hasHeaderRow, let header = records.first?.fields, header.indices.contains(index),
+              !header[index].isEmpty else { return base }
+        return "\(base): \(String(header[index].prefix(80)))"
+    }
+
+    private func column(for field: CSVImportField) -> Binding<Int?> {
+        Binding(get: { mapping.columnByField[field] }, set: { mapping.columnByField[field] = $0 })
+    }
+
+    private func clearUnusedColumns() {
+        for field in mapping.unusedFields { mapping.columnByField[field] = nil }
+        if mapping.amountConvention != .unsignedAmountWithKind { mapping.defaultKind = nil }
+    }
+
+    private func clearDraft() {
+        reading?.cancel()
+        reading = nil
+        resetDecisions()
+        records = []
+        columnCount = 0
+        mapping = CSVColumnMapping()
+        useVersionedExport = false
+        #if DEBUG
+        fixtureContainer = nil
+        #endif
+    }
+
+    #if DEBUG
+    private func discardDraftAfterFixtureCommit() {
+        // Keep the outcome sheet open for Files export, but drop file and review working data.
+        clearPreview()
+        records = []
+        columnCount = 0
+        overrides = [:]
+        includedDuplicates = []
+        excludedRows = []
+    }
+    #endif
+
+    private func clearPreview() {
+        reviewing?.cancel()
+        reviewing = nil
+        preview = nil
+        error = nil
+    }
+
+    private func read(_ url: URL) {
+        clearDraft()
+        reading = Task {
+            do {
+                let result = try await CSVPreviewSource.read(url)
+                try Task.checkCancellation()
+                records = result
+                columnCount = result.map { $0.fields.count }.max() ?? 0
+                if result.isEmpty { error = "This file has no CSV records. Choose another file." }
+            } catch is CancellationError { return }
+            catch {
+                guard !Task.isCancelled else { return }
+                self.error = CSVPreviewSource.message(for: error)
+            }
+            reading = nil
+        }
+    }
+
+    private func useAccountExport() {
+        do {
+            let decoded = try CSVTransactionExport.prepareForReimport(records)
+            useVersionedExport = true
+            mapping = decoded.mapping
+            resetDecisions()
+        } catch {
+            self.error = "This file has an unknown account CSV version or does not match its export format. Use the original export or map the columns manually."
+        }
+    }
+
+    #if DEBUG
+    private func readCaptureFixture() {
+        clearDraft()
+        reading = Task {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".csv")
+            defer { try? FileManager.default.removeItem(at: url) }
+            do {
+                let fixture = """
+                date,description,amount,currency,category
+                2026-12-17,Salary,12400,ZAR,
+                2026-12-18,Incorrect amount,not-a-number,ZAR,
+                2026-12-19,Groceries,-285.50,ZAR,Groceries
+                """
+                try Data(fixture.utf8).write(to: url)
+                let result = try await CSVPreviewSource.read(url)
+                try Task.checkCancellation()
+                fixtureContainer = try Self.makeFixtureContainer()
+                records = result
+                columnCount = result.map { $0.fields.count }.max() ?? 0
+            } catch is CancellationError { return }
+            catch {
+                guard !Task.isCancelled else { return }
+                self.error = CSVPreviewSource.message(for: error)
+            }
+            reading = nil
+        }
+    }
+
+    private static func makeFixtureContainer() throws -> ModelContainer {
+        let schema = Schema(versionedSchema: AccountCurrentSchema.self)
+        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        let container = try ModelContainer(for: schema, migrationPlan: AccountMigrationPlan.self, configurations: [configuration])
+        let context = ModelContext(container)
+        context.autosaveEnabled = false
+        context.insert(FinancialAccountRecord(id: fixtureAccountID, name: "Everyday",
+            kindRawValue: FinancialAccountKind.bank.rawValue, currencyCode: "ZAR"))
+        context.insert(FinancialCategoryRecord(id: fixtureCategoryID, name: "Groceries",
+            kindRawValue: FinancialCategoryKind.expense.rawValue, sortOrder: 1))
+        context.insert(TransactionRecord(id: fixtureDuplicateID, kindRawValue: TransactionKind.income.rawValue,
+            amountCanonical: "12400", currencyCode: "ZAR", dateISO: "2026-12-17", periodStartISO: "2026-12-01",
+            periodEndISO: "2026-12-31", accountID: fixtureAccountID, descriptionText: "Salary"))
+        try context.save()
+        return container
+    }
+    #endif
+
+    private func buildPreview() {
+        guard let account = selectedAccount else { return }
+        clearPreview()
+        var fixedMapping = mapping
+        fixedMapping.defaultCurrencyCode = useAccountCurrency ? account.currencyCode : nil
+        let rawRecords = records
+        let decodeExport = useVersionedExport
+        let rowEdits = overrides
+        let included = includedDuplicates
+        let excluded = excludedRows
+        do {
+            try fixedMapping.validate(columnCount: columnCount)
+            let accountID: UUID? = account.id
+            let accountCurrency = account.currencyCode
+            let confirmedMapping = fixedMapping
+            let transactionQuery = FetchDescriptor<TransactionRecord>(predicate: #Predicate { $0.accountID == accountID })
+            let reader: ModelContext
+            #if DEBUG
+            if let fixtureContainer { reader = ModelContext(fixtureContainer) }
+            else { reader = context }
+            #else
+            reader = context
+            #endif
+            let recorded = try reader.fetch(transactionQuery).compactMap { CSVPreviewDuplicateKey.indexedRecord($0) }
+            let categoryRows = try FinancialCategoryManagement.active(in: reader).compactMap { record -> (String, UUID)? in
+                guard let kind = record.kind,
+                      FinancialCategoryRules.permittedUses(for: kind).contains(.expenseTransaction) else { return nil }
+                return (record.name, record.id)
+            }
+            let categories = Dictionary(grouping: categoryRows, by: { $0.0 })
+            let existing = Dictionary(grouping: recorded, by: \.key)
+            reviewing = Task {
+                let worker = Task.detached(priority: .userInitiated) {
+                    try Task.checkCancellation()
+                    let input = try decodeExport ? CSVTransactionExport.prepareForReimport(rawRecords).records : rawRecords
+                    return try CSVImportPreviewBuilder.build(
+                        records: input,
+                        mapping: confirmedMapping,
+                        expectedCurrencyCode: accountCurrency,
+                        overrides: rowEdits,
+                        excludedRecordNumbers: excluded,
+                        includedDuplicateRecordNumbers: included,
+                        resolveCategoryID: { name in
+                            guard let matches = categories[name], matches.count == 1 else { return nil }
+                            return matches[0].1
+                        },
+                        existingDuplicateIDs: { row in
+                            existing[CSVPreviewDuplicateKey(row)]?.map(\.id) ?? []
+                        }
+                    )
+                }
+                do {
+                    let result = try await withTaskCancellationHandler {
+                        try await worker.value
+                    } onCancel: { worker.cancel() }
+                    try Task.checkCancellation()
+                    preview = result
+                } catch is CancellationError { return }
+                catch {
+                    guard !Task.isCancelled else { return }
+                    self.error = CSVPreviewSource.message(for: error)
+                }
+                reviewing = nil
+            }
+        } catch {
+            self.error = CSVPreviewSource.message(for: error)
+        }
+    }
+}
+
+private struct CSVOpenPicker: UIViewControllerRepresentable {
+    let onResult: (URL?) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onResult: onResult) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.commaSeparatedText], asCopy: false)
+        picker.allowsMultipleSelection = false
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let onResult: (URL?) -> Void
+        init(onResult: @escaping (URL?) -> Void) { self.onResult = onResult }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            onResult(urls.first)
+        }
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { onResult(nil) }
+    }
+}
+
+/// Reads the original in place under a temporary security scope, never creating a copy,
+/// retaining the URL/bookmark or writing any content to disk. Parser ceilings are defensive,
+/// not published or measured supported limits.
+enum CSVPreviewSource {
+    // NSFileCoordinator owns its escaping accessor. Capture this copyable reference instead of
+    // trying to move a noncopyable Mutex into the closure and then read it again afterwards.
+    private final class CoordinatedReadResult: Sendable {
+        private let value = Mutex<Result<[CSVParsedRecord], Error>?>(nil)
+
+        func store(_ result: Result<[CSVParsedRecord], Error>) { value.withLock { $0 = result } }
+        func read() -> Result<[CSVParsedRecord], Error>? { value.withLock { $0 } }
+    }
+
+    static func read(_ url: URL, limits: CSVParserLimits = .standard) async throws -> [CSVParsedRecord] {
+        let worker = Task.detached(priority: .userInitiated) {
+            let accessed = url.startAccessingSecurityScopedResource()
+            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+            var coordinationError: NSError?
+            let result = CoordinatedReadResult()
+            NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &coordinationError) { coordinated in
+                let parsed = Result { try readCoordinatedFile(coordinated, limits: limits) }
+                result.store(parsed)
+            }
+            if let coordinationError { throw coordinationError }
+            guard let parsed = result.read() else { throw CocoaError(.fileReadUnknown) }
+            return try parsed.get()
+        }
+        return try await withTaskCancellationHandler {
+            try await worker.value
+        } onCancel: { worker.cancel() }
+    }
+
+    private static func readCoordinatedFile(_ url: URL, limits: CSVParserLimits) throws -> [CSVParsedRecord] {
+        try Task.checkCancellation()
+        guard limits.maximumFileBytes >= 0 else { throw CSVParserError.invalidLimits }
+        let attributes = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard attributes.isRegularFile == true else { throw CocoaError(.fileReadUnsupportedScheme) }
+        if let size = attributes.fileSize, size > limits.maximumFileBytes {
+            throw CSVParserError.fileTooLarge(maximumBytes: limits.maximumFileBytes)
+        }
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        var data = Data()
+        while true {
+            try Task.checkCancellation()
+            let remaining = limits.maximumFileBytes - data.count
+            let count = min(remaining, 32_768)
+            guard let chunk = try file.read(upToCount: count + 1), !chunk.isEmpty else { break }
+            guard chunk.count <= remaining else { throw CSVParserError.fileTooLarge(maximumBytes: limits.maximumFileBytes) }
+            data.append(chunk)
+        }
+        try Task.checkCancellation()
+        return try CSVRecordParser.parse(data, limits: limits)
+    }
+
+    static func message(for error: Error) -> String {
+        if let error = error as? CSVParserError {
+            switch error {
+            case .fileTooLarge, .tooManyRecords, .tooManyColumns, .fieldTooLarge:
+                return "This file is too large or complex for the preview. Choose a smaller CSV."
+            case .invalidUTF8: return "This is not UTF-8 text. Export it as a UTF-8 CSV and try again."
+            case .unexpectedQuote(let row, let column), .unexpectedCharacterAfterQuote(let row, let column),
+                 .unterminatedQuotedField(let row, let column), .bareCarriageReturn(let row, let column):
+                return "The CSV could not be read at record \(row), column \(column). Fix the file and choose it again."
+            case .invalidLimits: break
+            }
+        }
+        if let error = error as? CSVColumnMappingError {
+            switch error {
+            case .missingRequiredField(let field): return "Choose a column for \(field.label)."
+            case .duplicateColumn(let index, _): return "Column \(index + 1) is mapped twice. Use it for only one field."
+            case .negativeColumn, .columnOutOfRange: return "A mapped column is not in the CSV. Review the mapping."
+            case .fieldNotUsedByAmountConvention: return "One of the mapped columns does not match the amount format."
+            }
+        }
+        // Never surface system descriptions: they can include a filename or path.
+        return "The CSV preview could not be opened. Check that the file is available, then try again."
+    }
+}
+
+/// Conservative flags, never a merge decision: compare like-for-like values within one account.
+struct CSVPreviewDuplicateKey: Hashable, Sendable {
+    struct Indexed: Sendable {
+        let key: CSVPreviewDuplicateKey
+        let id: UUID
+    }
+
+    private let kind: String
+    private let dateISO: String
+    private let amount: DecimalAmount
+
+    init(_ row: CSVImportCandidate) {
+        self.init(kind: row.kind.rawValue, dateISO: row.date.iso8601, amount: row.amount)
+    }
+
+    private init(kind: String, dateISO: String, amount: DecimalAmount) {
+        self.kind = kind
+        self.dateISO = dateISO
+        self.amount = amount
+    }
+
+    @MainActor
+    static func indexedRecord(_ record: TransactionRecord) -> Indexed? {
+        guard let amount = record.amount else { return nil }
+        return Indexed(
+            key: CSVPreviewDuplicateKey(kind: record.kindRawValue, dateISO: record.dateISO, amount: amount),
+            id: record.id
+        )
+    }
+}
+
+private extension CSVImportField {
+    var label: String { rawValue.capitalized }
+}
+
+private extension CSVDateFormat {
+    var example: String {
+        switch self {
+        case .isoYearMonthDay: "2026-12-17 (year-month-day)"
+        case .yearMonthDayCompact: "20261217 (year month day)"
+        case .dayMonthYearSlash: "17/12/2026 (day/month/year)"
+        case .monthDayYearSlash: "12/17/2026 (month/day/year)"
+        case .dayMonthYearDash: "17-12-2026 (day-month-year)"
+        case .monthDayYearDash: "12-17-2026 (month-day-year)"
+        }
+    }
+}
+
+private extension CSVImportRowStatus {
+    var label: String {
+        switch self {
+        case .valid: "Ready to review"
+        case .possibleDuplicate: "Possible duplicate"
+        case .needsReview: "Needs review"
+        case .invalid: "Invalid"
+        case .excluded: "Excluded"
+        }
+    }
+}
+
+private extension CSVImportIssue {
+    var explanation: String {
+        switch self {
+        case .missingValue(let field): "Missing \(field.label)."
+        case .unparseableDate: "The date does not match the selected format."
+        case .unparseableAmount: "The amount does not match the selected format."
+        case .amountNotPositive: "The amount needs to be greater than zero."
+        case .amountColumnsConflict: "The row supplies both a debit and a credit."
+        case .amountSignConflictsWithKind: "The amount direction disagrees with the row's type."
+        case .descriptionRequired: "A description is required."
+        case .missingCurrency: "No currency is mapped or confirmed for this row."
+        case .currencyDoesNotMatchAccount(let expected): "The row’s currency differs from the selected account (\(expected))."
+        case .unparseableCurrency: "The row does not contain a supported currency code."
+        case .kindRequired: "The row does not say what type of movement it is."
+        case .unsupportedKind: "The movement type is not recognised."
+        case .transferRowNotSupported: "A single CSV row cannot represent both sides of a transfer."
+        case .refundNeedsLinkedExpense: "A refund has to be linked to the expense it offsets. This CSV format cannot provide that link."
+        case .missingCategory: "An expense or refund needs a category."
+        case .unresolvedCategory: "The label does not match a single active spending category."
+        case .categoryNotAllowed: "This movement type does not take a category."
+        }
+    }
+}

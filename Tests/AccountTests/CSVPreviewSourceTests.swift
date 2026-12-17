@@ -27,6 +27,37 @@ struct CSVPreviewSourceTests {
         }
     }
 
+    @Test("A statement-shaped file reads from disk and previews once its preamble is skipped")
+    func readsAStatementShapedFile() async throws {
+        let data = Data("""
+        Statement Enquiry:
+        Account Number :,0000000000
+        Account Description :,Everyday
+        Statement Number:,1
+        01Mar2026,Coffee beans,-12.50,1200.00
+        16Dec2026,Salary,1500.00,2700.00
+        """.utf8)
+        try await withFixture(data) { url in
+            let records = try await CSVPreviewSource.read(url)
+            #expect(records.map(\.sourceRecordNumber) == [1, 2, 3, 4, 5, 6])
+            var statement = CSVColumnMapping()
+            statement.hasHeaderRow = false
+            statement.skipLeadingRecords = 4
+            statement.dateFormat = .dayMonthNameYear
+            statement.defaultCurrencyCode = "ZAR"
+            statement.defaultCategoryLabel = "Uncategorised"
+            statement.columnByField = [.date: 0, .description: 1, .amount: 2]
+            let preview = try CSVImportPreviewBuilder.build(
+                records: records,
+                mapping: statement,
+                resolveCategoryID: { label in label == "Uncategorised" ? UUID() : nil }
+            )
+            #expect(preview.rows.map(\.sourceRecordNumber) == [5, 6])
+            #expect(preview.count(of: .valid) == 2)
+            #expect(preview.canCommit)
+        }
+    }
+
     @Test("A file above the byte ceiling is refused without changing the original")
     func refusesOverLimitFile() async throws {
         let data = Data("a,b,c\n1,2,3\n".utf8)

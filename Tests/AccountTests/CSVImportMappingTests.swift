@@ -101,6 +101,19 @@ struct CSVImportMappingTests {
         #expect(CSVDateText.civilDate(from: "1/12/2026", format: .dayMonthYearSlash) == nil)
     }
 
+    @Test("A statement date with a month name is read only under its own format")
+    func readsDayMonthNameYearOnlyUnderItsFormat() {
+        #expect(CSVDateText.civilDate(from: "01Mar2026", format: .dayMonthNameYear)?.iso8601 == "2026-03-01")
+        #expect(CSVDateText.civilDate(from: "1Mar2026", format: .dayMonthNameYear)?.iso8601 == "2026-03-01")
+        #expect(CSVDateText.civilDate(from: "16Dec2026", format: .dayMonthNameYear)?.iso8601 == "2026-12-16")
+        #expect(CSVDateText.civilDate(from: "16dec2026", format: .dayMonthNameYear)?.iso8601 == "2026-12-16")
+        #expect(CSVDateText.civilDate(from: "29Feb2024", format: .dayMonthNameYear)?.iso8601 == "2024-02-29")
+        #expect(CSVDateText.civilDate(from: "32Mar2026", format: .dayMonthNameYear) == nil)
+        #expect(CSVDateText.civilDate(from: "01Foo2026", format: .dayMonthNameYear) == nil)
+        #expect(CSVDateText.civilDate(from: "01Mar26", format: .dayMonthNameYear) == nil)
+        #expect(CSVDateText.civilDate(from: "01Mar2026", format: .isoYearMonthDay) == nil)
+    }
+
     @Test("Decimal text honours grouping and refuses the other convention")
     func readsDecimalsUnderDeclaredConvention() {
         #expect(CSVDecimalText.parse("1,234.56", convention: .dotDecimalPoint)

@@ -414,18 +414,27 @@ private struct CSVOpenPicker: UIViewControllerRepresentable {
 /// retaining the URL/bookmark or writing any content to disk. Parser ceilings are defensive,
 /// not published or measured supported limits.
 enum CSVPreviewSource {
+    // NSFileCoordinator owns its escaping accessor. Capture this copyable reference instead of
+    // trying to move a noncopyable Mutex into the closure and then read it again afterwards.
+    private final class CoordinatedReadResult: Sendable {
+        private let value = Mutex<Result<[CSVParsedRecord], Error>?>(nil)
+
+        func store(_ result: Result<[CSVParsedRecord], Error>) { value.withLock { $0 = result } }
+        func read() -> Result<[CSVParsedRecord], Error>? { value.withLock { $0 } }
+    }
+
     static func read(_ url: URL, limits: CSVParserLimits = .standard) async throws -> [CSVParsedRecord] {
         let worker = Task.detached(priority: .userInitiated) {
             let accessed = url.startAccessingSecurityScopedResource()
             defer { if accessed { url.stopAccessingSecurityScopedResource() } }
             var coordinationError: NSError?
-            let result = Mutex<Result<[CSVParsedRecord], Error>?>(nil)
+            let result = CoordinatedReadResult()
             NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &coordinationError) { coordinated in
                 let parsed = Result { try readCoordinatedFile(coordinated, limits: limits) }
-                result.withLock { $0 = parsed }
+                result.store(parsed)
             }
             if let coordinationError { throw coordinationError }
-            guard let parsed = result.withLock({ $0 }) else { throw CocoaError(.fileReadUnknown) }
+            guard let parsed = result.read() else { throw CocoaError(.fileReadUnknown) }
             return try parsed.get()
         }
         return try await withTaskCancellationHandler {

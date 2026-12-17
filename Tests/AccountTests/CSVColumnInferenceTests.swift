@@ -29,6 +29,8 @@ struct CSVColumnInferenceTests {
         #expect(inference.mapping.amountConvention == .signedAmount)
         #expect(inference.questions.isEmpty)
         #expect(inference.isComplete)
+        #expect(inference.findings.contains { $0.field == .currency && $0.detail == "currency codes, ZAR" })
+        #expect(inference.findings.contains { $0.field == .date && $0.detail == "date, yyyy-MM-dd" })
     }
 
     @Test("A file with no header row is mapped from its values")
@@ -119,5 +121,27 @@ struct CSVColumnInferenceTests {
         #expect(CSVImportSetup.initialAccountID(choices: [only]) == only)
         #expect(CSVImportSetup.initialAccountID(choices: []) == nil)
         #expect(CSVImportSetup.initialAccountID(choices: [UUID(), UUID()]) == nil)
+    }
+
+    @Test("Every column is reported with what was found in it, and what was left alone")
+    func reportsWhatWasFoundInEachColumn() throws {
+        let source = """
+        Statement Enquiry:
+        Account Number :,0000000000
+        Statement Number:,1
+        01Mar2026,Coffee beans,-12.50,1200.00
+        02Mar2026,Salary,1500.00,2700.00
+        """
+        let inference = CSVColumnInference.infer(try records(source))
+
+        #expect(inference.findings.map(\.title) == ["Column 1", "Column 2", "Column 3", "Column 4"])
+        #expect(inference.findings[0].field == .date)
+        #expect(inference.findings[0].detail == "date, ddMMMyyyy")
+        #expect(inference.findings[1].field == .description)
+        #expect(inference.findings[1].detail == "description")
+        #expect(inference.findings[2].field == .amount)
+        #expect(inference.findings[2].detail == "signed amount")
+        #expect(inference.findings[3].field == nil)
+        #expect(inference.findings[3].detail == "numbers, left unmapped")
     }
 }

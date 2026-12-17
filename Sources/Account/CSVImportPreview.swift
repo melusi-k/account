@@ -317,11 +317,8 @@ enum CSVImportPreviewBuilder {
             }
 
         case .unsignedAmountWithKind:
-            if let declared = mapping.defaultKind {
-                kind = declared
-            } else {
-                issues.append(.kindRequired)
-            }
+            // An explicit cell can supply the kind without a file-wide fallback.
+            kind = mapping.defaultKind
             if let rawAmount = trimmed(.amount) {
                 if let parsed = CSVDecimalText.parse(rawAmount, convention: mapping.decimalConvention) {
                     magnitude = parsed.magnitude
@@ -362,6 +359,8 @@ enum CSVImportPreviewBuilder {
             case .unrecognised:
                 issues.append(.unsupportedKind(value: rawKind))
             }
+        } else if mapping.amountConvention == .unsignedAmountWithKind && kind == nil {
+            issues.append(.kindRequired)
         }
 
         if kind == .transfer {

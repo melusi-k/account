@@ -95,4 +95,26 @@ struct CSVPreviewSourceTests {
         #expect(preview.rows[3].issues == [.currencyDoesNotMatchAccount(expected: "ZAR")])
         #expect(!preview.canCommit)
     }
+
+    @Test("An invalid row blocks the write-set review until corrected or explicitly excluded")
+    func invalidRowRequiresReview() throws {
+        let source = try CSVRecordParser.parse(Data("date,description,amount,currency\n2026-12-17,Pay,not-a-number,ZAR\n2026-12-18,Pay,25,ZAR\n".utf8))
+        let fields = try #require(source.first).fields
+        let mapping = CSVColumnMapping.suggested(headers: fields)
+        let original = try CSVImportPreviewBuilder.build(records: source, mapping: mapping)
+        #expect(original.unresolvedRows.map(\.sourceRecordNumber) == [2])
+        #expect(!original.canCommit)
+
+        let edited = try CSVImportPreviewBuilder.build(records: source, mapping: mapping, overrides: [2: [.amount: "150"]])
+        #expect(edited.canCommit)
+        #expect(edited.writeSet.map(\.sourceRecordNumber) == [2, 3])
+        #expect(edited.rows[0].candidate?.amount.canonicalValue == "150")
+        #expect(edited.rows[0].rawFields[2] == "not-a-number")
+        #expect(source[1].fields[2] == "not-a-number")
+
+        let excluded = try CSVImportPreviewBuilder.build(records: source, mapping: mapping, excludedRecordNumbers: [2])
+        #expect(excluded.canCommit)
+        #expect(excluded.writeSet.map(\.sourceRecordNumber) == [3])
+        #expect(excluded.rows[0].status == .excluded)
+    }
 }

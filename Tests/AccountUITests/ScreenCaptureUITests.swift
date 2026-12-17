@@ -23,6 +23,72 @@ final class ScreenCaptureUITests: XCTestCase {
     }
 
     @MainActor
+    func testCaptureCSVPreviewFixture() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-hasCompletedFirstLaunchSetup", "YES", "-automaticBackupEnabled", "NO",
+                               "-uiTestStoreName", "csv-capture-\(UUID().uuidString)", "-csvCaptureFixture"]
+        app.launch()
+        let settings = app.tabBars.buttons["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 30), "Settings tab did not appear.")
+        settings.tap()
+        let register = app.buttons["Transactions"].firstMatch
+        XCTAssertTrue(scrollUntilVisible(register, in: app), "Transactions link did not appear in Settings.")
+        register.tap()
+        let add = app.navigationBars["Transactions"].buttons["Add"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 20), "Transactions Add menu did not appear.")
+        add.tap()
+        let openPreview = app.buttons["Preview a CSV"].firstMatch
+        XCTAssertTrue(openPreview.waitForExistence(timeout: 20), "The Add menu omitted Preview a CSV.")
+        openPreview.tap()
+        let choose = app.buttons["csv.choose"].firstMatch
+        XCTAssertTrue(choose.waitForExistence(timeout: 20), "Choose CSV is missing.")
+        XCTAssertTrue(app.navigationBars["Preview a CSV"].exists, "Wrong picker entry screen.")
+        shot(app, "01-csv-choose-file")
+
+        let fixture = app.buttons["csv.capture.load-fixture"].firstMatch
+        XCTAssertTrue(fixture.exists, "Sample load is missing from this fixture build.")
+        fixture.tap()
+        let account = app.buttons["csv.account"].firstMatch
+        XCTAssertTrue(account.waitForExistence(timeout: 30), "The sample was not read into the mapping screen.")
+        account.tap()
+        let everyday = app.buttons["Everyday (ZAR)"].firstMatch
+        XCTAssertTrue(everyday.waitForExistence(timeout: 10), "The synthetic account was not offered.")
+        everyday.tap()
+        let header = app.switches["csv.header"].firstMatch
+        XCTAssertTrue(header.exists, "Header setting is missing.")
+        header.tap()
+        let suggest = app.buttons["csv.suggest"].firstMatch
+        XCTAssertTrue(suggest.waitForExistence(timeout: 10), "Column suggestions are missing.")
+        suggest.tap()
+        let dateMapping = app.buttons["csv.column.date"].firstMatch
+        XCTAssertTrue(scrollUntilVisible(dateMapping, in: app), "The date mapping is not visible.")
+        XCTAssertTrue((dateMapping.label + " " + (dateMapping.value as? String ?? "")).localizedCaseInsensitiveContains("column 1"), "The first column was not selected for Date.")
+        shot(app, "02-csv-map-columns")
+
+        let preview = app.buttons["csv.preview"].firstMatch
+        XCTAssertTrue(scrollUntilVisible(preview, in: app), "Preview rows cannot be reached.")
+        preview.tap()
+        let duplicate = app.staticTexts["Record 2 · Possible duplicate"].firstMatch
+        let invalid = app.staticTexts["Record 3 · Invalid"].firstMatch
+        let valid = app.staticTexts["Record 4 · Ready to review"].firstMatch
+        XCTAssertTrue(scrollUntilVisible(valid, in: app), "The valid record was not present.")
+        XCTAssertTrue(duplicate.isHittable, "The existing-record match was not visibly flagged beside the valid row.")
+        XCTAssertTrue(invalid.isHittable, "The invalid record was not visible beside the valid row.")
+        shot(app, "03-csv-preview-all-rows")
+    }
+
+    @MainActor
+    private func scrollUntilVisible(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        for _ in 0..<14 {
+            if element.exists && element.isHittable { return true }
+            let list = app.collectionViews.firstMatch
+            if list.exists { list.swipeUp() } else { app.swipeUp() }
+        }
+        return element.exists && element.isHittable
+    }
+
+    @MainActor
     private func capture(dark: Bool) throws {
         let app = XCUIApplication()
         var arguments = [

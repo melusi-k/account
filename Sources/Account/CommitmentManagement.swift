@@ -878,8 +878,8 @@ enum CommitmentManagement {
 extension CommitmentManagement {
     /// Records a payment for one occurrence of a commitment, through the register's own path.
     ///
-    /// `amount` nil means the occurrence's own amount: the whole thing was paid. A smaller amount
-    /// records a part payment, and the remainder stays outstanding on the same occurrence, because
+    /// `amount` nil means the occurrence's remaining amount. A smaller amount records a part
+    /// payment, and the remainder stays outstanding on the same occurrence, because
     /// the occurrence's state is derived from what the register holds rather than stored beside it.
     /// A capture is an explicit answer about one occurrence, so the register's duplicate heuristic is
     /// not applied here: what stops a second payment is the occurrence's own state.
@@ -899,25 +899,35 @@ extension CommitmentManagement {
         guard let record = try context.fetch(descriptor).first else {
             throw CommitmentOccurrenceCaptureError.commitmentNotFound
         }
-        guard record.kindRawValue == CommitmentKind.recurring.rawValue else {
-            throw CommitmentOccurrenceCaptureError.notARecurringCommitment
-        }
-        let period = try TransactionRules.period(containing: date, accountingDay: accountingDay)
-        let pauses = try storedPauseValues(for: id, in: context)
-        let payments = try CommitmentPayments.linkedPayments(in: period, in: context)[id] ?? []
-        let states = try CommitmentOccurrenceLedger.states(
-            for: record,
-            pauses: pauses,
-            payments: payments,
-            from: period.startDate,
-            count: 31
-        )
-        guard let state = states.first(where: { $0.date == date }) else {
+        let state: CommitmentOccurrenceState
+        if record.kindRawValue == CommitmentKind.onceOff.rawValue {
+            guard !record.isEnded else { throw CommitmentOccurrenceCaptureError.commitmentEnded }
+            let payments = try CommitmentPayments.linkedPaymentsThrough(paidOn, in: context)[id] ?? []
+            guard let single = CommitmentOccurrenceLedger.onceOffState(for: record, payments: payments, through: paidOn),
+                  single.date == date else { throw CommitmentOccurrenceCaptureError.occurrenceNotScheduled }
+            state = single
+        } else if record.kindRawValue == CommitmentKind.recurring.rawValue {
+            let period = try TransactionRules.period(containing: date, accountingDay: accountingDay)
+            let pauses = try storedPauseValues(for: id, in: context)
+            let payments = try CommitmentPayments.linkedPayments(in: period, in: context)[id] ?? []
+            let states = try CommitmentOccurrenceLedger.states(
+                for: record, pauses: pauses, payments: payments, from: period.startDate, count: 31
+            )
+            guard let scheduled = states.first(where: { $0.date == date }) else {
+                throw CommitmentOccurrenceCaptureError.occurrenceNotScheduled
+            }
+            state = scheduled
+        } else {
             throw CommitmentOccurrenceCaptureError.occurrenceNotScheduled
         }
         guard !state.isSkipped else { throw CommitmentOccurrenceCaptureError.occurrenceIsSkipped }
         guard !state.isPaid else { throw CommitmentOccurrenceCaptureError.occurrenceAlreadyPaid }
-        guard let amount = requestedAmount ?? state.amount else {
+        let amount: DecimalAmount
+        if let requestedAmount {
+            amount = requestedAmount
+        } else if let outstanding = state.outstanding, let currency = state.amount?.currencyCode {
+            amount = try DecimalAmount(value: NSDecimalNumber(decimal: outstanding).stringValue, currencyCode: currency)
+        } else {
             throw CommitmentOccurrenceCaptureError.amountRequired
         }
         guard amount.decimalValue > 0 else { throw CommitmentOccurrenceCaptureError.amountNotPositive }

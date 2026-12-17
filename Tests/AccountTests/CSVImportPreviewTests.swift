@@ -146,6 +146,25 @@ struct CSVImportPreviewTests {
         #expect(preview.count(of: .invalid) == 1)
     }
 
+    @Test("An unsigned amount accepts a mapped kind and still refuses a missing or unknown kind")
+    func checksKindAfterReadingTheMappedCell() throws {
+        let source = """
+        date,description,amount,category,kind
+        2026-12-01,Salary,100,,income
+        2026-12-02,Coffee beans,12.5,Groceries,expense
+        2026-12-03,Unknown movement,25,,
+        2026-12-04,Unrecognised movement,10,,unknown
+        """
+        var unsigned = mapping(amount: .unsignedAmountWithKind)
+        unsigned.columnByField[.kind] = 4
+        let preview = try CSVImportPreviewBuilder.build(records: try records(source), mapping: unsigned,
+            resolveCategoryID: { $0 == "Groceries" ? UUID() : nil })
+        #expect(preview.rows.map(\.status) == [.valid, .valid, .invalid, .invalid])
+        #expect(preview.rows.map { $0.candidate?.kind } == [.income, .expense, nil, nil])
+        #expect(preview.rows[2].issues == [.kindRequired])
+        #expect(preview.rows[3].issues == [.unsupportedKind(value: "unknown")])
+    }
+
     @Test("A transfer row is refused rather than coerced into another kind")
     func refusesTransferRows() throws {
         let source = """

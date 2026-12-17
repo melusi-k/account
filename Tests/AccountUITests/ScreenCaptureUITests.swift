@@ -1,3 +1,4 @@
+import CoreGraphics
 import XCTest
 
 /// Screenshots of the app as a person meets it, for the owner to look at without a device.
@@ -56,15 +57,27 @@ final class ScreenCaptureUITests: XCTestCase {
         XCTAssertTrue(everyday.waitForExistence(timeout: 10), "The synthetic account was not offered.")
         everyday.tap()
         let header = app.switches["csv.header"].firstMatch
-        XCTAssertTrue(header.exists, "Header setting is missing.")
-        header.tap()
-        let suggest = app.buttons["csv.suggest"].firstMatch
-        XCTAssertTrue(suggest.waitForExistence(timeout: 10), "Column suggestions are missing.")
+        let headerVisible = scrollUntilVisible(header, in: app)
+        shot(app, "02a-csv-mapping-form")
+        XCTAssertTrue(headerVisible, "Header setting is missing or not visible.")
+        if (header.value as? String) != "1" {
+            // On iOS the accessibility frame can cover the entire Toggle row. Tap the
+            // actual trailing switch instead of the center of the row's text label.
+            header.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        }
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: header)
+        let headerOn = XCTWaiter.wait(for: [enabled], timeout: 8)
+        if headerOn != .completed { shot(app, "02b-csv-header-switch-diagnostic") }
+        XCTAssertEqual(headerOn, .completed, "The header switch did not turn on.")
+        let suggestion = app.descendants(matching: .any).matching(identifier: "csv.suggest").firstMatch
+        let suggest = suggestion.exists ? suggestion : app.buttons["Suggest columns from headings"].firstMatch
+        XCTAssertTrue(scrollUntilVisible(suggest, in: app), "Column suggestions are missing with the header switch on.")
         suggest.tap()
-        let dateMapping = app.buttons["csv.column.date"].firstMatch
-        XCTAssertTrue(scrollUntilVisible(dateMapping, in: app), "The date mapping is not visible.")
+        let dateMapping = app.descendants(matching: .any).matching(identifier: "csv.column.date").firstMatch
+        let dateVisible = scrollUntilVisible(dateMapping, in: app)
+        shot(app, "02c-csv-mapped-columns")
+        XCTAssertTrue(dateVisible, "The date mapping is not visible.")
         XCTAssertTrue((dateMapping.label + " " + (dateMapping.value as? String ?? "")).localizedCaseInsensitiveContains("column 1"), "The first column was not selected for Date.")
-        shot(app, "02-csv-map-columns")
 
         let preview = app.buttons["csv.preview"].firstMatch
         XCTAssertTrue(scrollUntilVisible(preview, in: app), "Preview rows cannot be reached.")

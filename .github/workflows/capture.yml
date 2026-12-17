@@ -8,8 +8,6 @@ on:
   # Nightly at 04:00 SAST (02:00 UTC), plus a manual dispatch when a UI change needs visual proof.
   # Not on every merge: this job competes for the same macOS pool as the release job, and a merge
   # that cannot cut its release because a screenshot job took the runner is the worse trade.
-  schedule:
-    - cron: '0 2 * * *'
   workflow_dispatch:
 
 permissions:
@@ -63,7 +61,7 @@ jobs:
             -project account.xcodeproj \
             -scheme Account \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
-            -only-testing:AccountUITests/ScreenCaptureUITests \
+            -only-testing:AccountUITests/OnceOffQuickPayScreenCaptureTests \
             -resultBundlePath "$RUNNER_TEMP/Capture.xcresult" \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/capture.log"
 

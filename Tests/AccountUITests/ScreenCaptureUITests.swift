@@ -95,7 +95,7 @@ final class ScreenCaptureUITests: XCTestCase {
         XCTAssertTrue(keep.waitForExistence(timeout: 15))
         shot(app, "04a-csv-duplicate-decision")
         keep.tap()
-        let duplicateBack = app.navigationBars["Record 2"].buttons.firstMatch
+        let duplicateBack = app.navigationBars.buttons.firstMatch
         if duplicateBack.isHittable { duplicateBack.tap() }
 
         // Decisions rebuild the preview. A SwiftUI List may return at a different scroll position,
@@ -110,7 +110,7 @@ final class ScreenCaptureUITests: XCTestCase {
         XCTAssertTrue(exclude.waitForExistence(timeout: 15))
         shot(app, "04c-csv-invalid-row-decision")
         exclude.tap()
-        let invalidBack = app.navigationBars["Record 3"].buttons.firstMatch
+        let invalidBack = app.navigationBars.buttons.firstMatch
         if invalidBack.isHittable { invalidBack.tap() }
 
         let review = app.buttons["csv.review-write-set"].firstMatch
@@ -138,6 +138,54 @@ final class ScreenCaptureUITests: XCTestCase {
         let save = app.buttons["Save"].firstMatch
         XCTAssertTrue(save.waitForExistence(timeout: 20), "The Files export sheet did not offer to save the CSV.")
         shot(app, "07-csv-files-export")
+    }
+
+    @MainActor
+    func testCaptureCSVAutoMappedOpenState() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-hasCompletedFirstLaunchSetup", "YES", "-automaticBackupEnabled", "NO",
+                               "-uiTestStoreName", "csv-automap-\(UUID().uuidString)", "-csvFixtureCommit",
+                               "-csvCaptureAutoMap"]
+        app.launch()
+        let settings = app.tabBars.buttons["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 30), "Settings tab did not appear.")
+        settings.tap()
+        let register = app.buttons["Transactions"].firstMatch
+        XCTAssertTrue(scrollUntilVisible(register, in: app), "Transactions link did not appear in Settings.")
+        register.tap()
+        let add = app.navigationBars["Transactions"].buttons["Add"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 20), "Transactions Add menu did not appear.")
+        add.tap()
+        let openPreview = app.buttons["Preview a CSV"].firstMatch
+        XCTAssertTrue(openPreview.waitForExistence(timeout: 20), "The Add menu omitted Preview a CSV.")
+        openPreview.tap()
+
+        let statement = app.buttons["csv.capture.load-statement"].firstMatch
+        XCTAssertTrue(statement.waitForExistence(timeout: 20), "The statement sample is missing from this build.")
+        statement.tap()
+
+        // The file maps itself: the columns, the date format, the skipped preamble and the account
+        // are already chosen, so this is the state a person meets on opening a statement.
+        let account = app.buttons["csv.account"].firstMatch
+        XCTAssertTrue(account.waitForExistence(timeout: 30), "The statement sample was not read into the mapping screen.")
+        shot(app, "01-csv-auto-mapped-open")
+        if app.staticTexts["Needs your answer"].exists { shot(app, "01b-csv-auto-map-questions") }
+
+        let skip = app.steppers["csv.skip"].firstMatch
+        if scrollUntilVisible(skip, in: app) { shot(app, "02-csv-auto-mapped-skip-and-formats") }
+
+        let preview = app.buttons["csv.preview"].firstMatch
+        XCTAssertTrue(scrollUntilVisible(preview, in: app), "Preview rows was not reachable.")
+        preview.tap()
+        XCTAssertTrue(app.staticTexts["Preview"].waitForExistence(timeout: 30), "The preview did not appear.")
+        shot(app, "03-csv-auto-mapped-preview")
+
+        let firstRow = app.descendants(matching: .any).matching(identifier: "csv.row.5").firstMatch
+        if discoverPreviewControl(firstRow, in: app) {
+            firstRow.tap()
+            shot(app, "04-csv-row-detail-labelled")
+        }
     }
 
     /// Look in both directions after a navigation pop and a data refresh.

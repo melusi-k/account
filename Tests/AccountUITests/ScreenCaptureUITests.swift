@@ -136,6 +136,12 @@ final class ScreenCaptureUITests: XCTestCase {
                         shot(app, "08-walkthrough-answer-row-\(suffix)")
                         note.tapAndTypeText("Paid from the joint account", in: app)
                         shot(app, "09-walkthrough-note-typed-\(suffix)")
+                        // Typing leaves the keyboard up over the tab bar, and the next step's tab tap
+                        // then lands on the keyboard and does nothing: run 16 lost the Settings and
+                        // comparison screenshots exactly there, with no failure reported. Leaving the
+                        // field through Review closes the keyboard and stays inside the same account.
+                        let review = app.buttons["Review"].firstMatch
+                        if review.waitForExistence(timeout: 10) { review.tap() }
                     }
                 }
             }
@@ -143,6 +149,13 @@ final class ScreenCaptureUITests: XCTestCase {
 
         let settingsTab = app.tabBars.buttons["Settings"]
         if settingsTab.waitForExistence(timeout: 15) {
+            // A keyboard still up over the tab bar makes this tap land on the keyboard. Settle it
+            // before tapping, rather than publishing a set that silently stops here.
+            var keyboardWaits = 0
+            while !settingsTab.isHittable && keyboardWaits < 5 {
+                app.swipeDown()
+                keyboardWaits += 1
+            }
             settingsTab.tap()
             shot(app, "07-settings-\(suffix)")
         }
@@ -151,19 +164,60 @@ final class ScreenCaptureUITests: XCTestCase {
         // first where the form can be driven, so the image shows a plan against a record; where it
         // cannot, the screen states the figures it cannot produce and the image's name says so.
         let budgetLink = app.buttons["Budget"].firstMatch
-        if budgetLink.waitForExistence(timeout: 15) {
+        let foundBudget = scrollToFind(budgetLink, in: app)
+        // Photograph where the scroll ended. When a screen below the fold is missing from the set,
+        // this image says whether the row was reached and the tap missed, or never reached at all.
+        shot(app, "10a-settings-scrolled-\(suffix)")
+        if foundBudget {
             budgetLink.tap()
-            let planned = addOnePlannedCategory(app)
-            let comparisonLink = app.buttons["Budget versus actual"].firstMatch
-            if comparisonLink.waitForExistence(timeout: 15) {
-                comparisonLink.tap()
-                if app.navigationBars["Budget versus actual"].waitForExistence(timeout: 20) {
-                    shot(app, planned
-                        ? "10-budget-versus-actual-with-a-plan-\(suffix)"
-                        : "10-budget-versus-actual-nothing-planned-\(suffix)")
+            if app.navigationBars["Budget"].waitForExistence(timeout: 20) {
+                shot(app, "10b-budget-\(suffix)")
+            }
+            // The comparison screen is opened first, with nothing planned. It states the figures it
+            // cannot produce and needs no form driven, so the screen this capture exists for is
+            // never the one an optional step can lose. Run 18 reached Budget and stopped there: the
+            // plan form is tapped before the comparison row, and a guard inside it returns while the
+            // app is still on the form, so the row was looked for on the wrong screen.
+            if openComparison(app) {
+                shot(app, "10-budget-versus-actual-nothing-planned-\(suffix)")
+                back(app)
+            }
+            // Then a plan is recorded, and the same screen is shot again against it.
+            if addOnePlannedCategory(app) {
+                if !app.navigationBars["Budget"].waitForExistence(timeout: 5) { back(app) }
+                if openComparison(app) {
+                    shot(app, "10-budget-versus-actual-with-a-plan-\(suffix)")
                 }
             }
+            // Wherever the run ended, say so in an image: a set without a comparison screen then
+            // shows whether the row was never reached or the tap landed on something else.
+            shot(app, "10c-where-the-budget-capture-ended-\(suffix)")
         }
+    }
+
+    /// Opens the comparison screen from the Budget screen and says whether it got there.
+    ///
+    /// The row is looked up by the words a person reads rather than by an exact label, so a subtitle
+    /// added to the row does not turn this into a silent miss. The screen's own title is what says
+    /// the tap arrived.
+    @MainActor
+    private func openComparison(_ app: XCUIApplication) -> Bool {
+        let byLabel = NSPredicate(format: "label BEGINSWITH %@", "Budget versus actual")
+        var row = app.buttons.matching(byLabel).firstMatch
+        if !scrollToFind(row, in: app) {
+            row = app.staticTexts.matching(byLabel).firstMatch
+            if !scrollToFind(row, in: app) { return false }
+        }
+        row.tap()
+        return app.navigationBars["Budget versus actual"].waitForExistence(timeout: 20)
+    }
+
+    /// Leaves a pushed screen the way a person does, so the next step starts from the list it
+    /// expects rather than from wherever the last step stopped.
+    @MainActor
+    private func back(_ app: XCUIApplication) {
+        let backButton = app.navigationBars.buttons.element(boundBy: 0)
+        if backButton.exists && backButton.isHittable { backButton.tap() }
     }
 
     /// Plans one category, so the comparison screen has a plan to show against its record. Best
@@ -173,7 +227,7 @@ final class ScreenCaptureUITests: XCTestCase {
     @MainActor
     private func addOnePlannedCategory(_ app: XCUIApplication) -> Bool {
         let start = app.buttons["Start this period's plan"].firstMatch
-        if start.waitForExistence(timeout: 15) { start.tap() }
+        if scrollToFind(start, in: app) { start.tap() }
         // The plan's add button is the trailing toolbar item. It is looked up by its own label
         // first and only falls back to the last navigation-bar button, so a future toolbar change
         // cannot quietly turn this into a capture of the wrong screen.
@@ -196,6 +250,27 @@ final class ScreenCaptureUITests: XCTestCase {
         amountField.tapAndTypeText("1200.00", in: app)
         app.buttons["Save"].firstMatch.tap()
         return app.staticTexts["Household"].waitForExistence(timeout: 20)
+    }
+
+    /// Scrolls until an element exists and can be tapped, and says whether it got there.
+    ///
+    /// A SwiftUI List keeps rows below the fold out of the accessibility tree, so a plain wait finds
+    /// nothing on a long screen. That is not a failure the run reports: the capture simply ends one
+    /// screen short and publishes a clean set without it, which is how the comparison screen was
+    /// missing from run 15 even though the step was there. Scrolling to the row is the same thing a
+    /// person does, and it is what the first-launch step already does for "Save and start".
+    @MainActor
+    private func scrollToFind(_ element: XCUIElement, in app: XCUIApplication, limit: Int = 12) -> Bool {
+        var scrolls = 0
+        while !(element.exists && element.isHittable) && scrolls < limit {
+            // Scroll the list itself where there is one. An app-level swipe can be absorbed by the
+            // surrounding navigation and leave the list exactly where it was, which looks identical
+            // to a row that is not there.
+            let list = app.collectionViews.firstMatch
+            if list.exists { list.swipeUp() } else { app.swipeUp() }
+            scrolls += 1
+        }
+        return element.exists && element.isHittable
     }
 
     @MainActor

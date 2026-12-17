@@ -3,115 +3,6 @@ import SwiftData
 import Testing
 @testable import Account
 
-/// Closed fixture harness. No app view or production service can call it.
-@MainActor
-private enum CSVFixtureWriter {
-    enum Failure: Error, Equatable {
-        case notConfirmed
-        case emptyOrRepeatedRecord
-        case staleReview(Int)
-        case simulatedFailure
-        case committedButUnverified
-    }
-
-    static func write(_ plan: CSVPreviewWriteSet, confirmedPlanID: UUID?, reason: String?,
-                      accountingDay: Int, container: ModelContainer, failAfter: Int? = nil) throws -> [UUID] {
-        guard plan.id == confirmedPlanID else { throw Failure.notConfirmed }
-        guard !plan.rows.isEmpty, Set(plan.rows.map(\.id)).count == plan.rows.count else {
-            throw Failure.emptyOrRepeatedRecord
-        }
-        let context = ModelContext(container)
-        context.autosaveEnabled = false
-        let now = Date.now
-
-        let pending = try plan.rows.map { row -> (movement: TransactionRecord, audit: TransactionAmendmentRecord?) in
-            let candidate = row.candidate
-            var draft = TransactionDraft()
-            draft.kind = candidate.kind
-            draft.amount = candidate.amount
-            draft.date = candidate.date
-            draft.descriptionText = candidate.descriptionText
-            draft.categoryID = candidate.categoryID
-            draft.note = candidate.note ?? ""
-            draft.accountID = plan.accountID
-
-            let validated = try TransactionManagement.validate(draft, accountingDay: accountingDay,
-                                                                allowsCompletedPeriod: true, in: context)
-            let matches = try TransactionManagement.possibleDuplicates(for: draft, in: context)
-                .filter { $0.accountID == plan.accountID }
-            guard Set(matches.map(\.id)).isSubset(of: Set(row.existingDuplicateIDs)) else {
-                throw Failure.staleReview(row.id)
-            }
-            let isCompleted = try IncomeManagement.isCompleted(validated.period, in: context)
-            guard (isCompleted ? validated.period : nil) == row.completedPeriod else {
-                throw Failure.staleReview(row.id)
-            }
-            let movement = TransactionRecord(
-                kindRawValue: validated.kind.rawValue,
-                amountCanonical: validated.amount.canonicalValue,
-                currencyCode: validated.amount.currencyCode,
-                dateISO: validated.date.iso8601,
-                periodStartISO: validated.period.startDate.iso8601,
-                periodEndISO: validated.period.endDate.iso8601,
-                accountID: validated.accountID,
-                categoryID: validated.categoryID,
-                linkedExpectedEventID: validated.linkedExpectedEventID,
-                linkedCommitmentID: validated.linkedCommitmentID,
-                linkedSavingsGoalID: validated.linkedSavingsGoalID,
-                linkedTransactionID: validated.refundedTransactionID,
-                descriptionText: validated.descriptionText,
-                note: validated.note,
-                createdAt: now, updatedAt: now
-            )
-            let audit: TransactionAmendmentRecord?
-            if isCompleted {
-                let auditReason = try TransactionAmendmentRules.validatedReason(reason ?? "")
-                let json = try TransactionSnapshot.jsonString(TransactionSnapshot(validated: validated, id: movement.id))
-                audit = TransactionAmendmentRecord(
-                    transactionID: movement.id, periodStartISO: validated.period.startDate.iso8601,
-                    periodEndISO: validated.period.endDate.iso8601, kindRawValue: TransactionAmendmentKind.created.rawValue,
-                    reason: auditReason, occurredAt: now, beforeJSON: nil, afterJSON: json, changedFieldsJSON: nil
-                )
-            } else {
-                audit = nil
-            }
-            return (movement, audit)
-        }
-        do {
-            try context.transaction {
-                for (index, row) in pending.enumerated() {
-                    context.insert(row.movement)
-                    if let audit = row.audit { context.insert(audit) }
-                    if failAfter == index + 1 { throw Failure.simulatedFailure }
-                }
-            }
-        } catch {
-            context.rollback()
-            throw error
-        }
-        let observer = ModelContext(container)
-        do {
-            for row in pending {
-                guard let verified = try TransactionManagement.transaction(id: row.movement.id, in: observer),
-                      verified.amount == row.movement.amount, verified.date == row.movement.date,
-                      verified.descriptionText == row.movement.descriptionText, verified.accountID == row.movement.accountID,
-                      verified.categoryID == row.movement.categoryID, verified.note == row.movement.note else {
-                    throw Failure.committedButUnverified
-                }
-                if let expected = row.audit {
-                    let auditID = expected.id
-                    let record = try observer.fetch(FetchDescriptor<TransactionAmendmentRecord>(predicate: #Predicate { $0.id == auditID })).first
-                    guard record?.afterJSON == expected.afterJSON else { throw Failure.committedButUnverified }
-                }
-            }
-        } catch {
-            // A read-back failure must never be interpreted as 'zero committed; retry now'.
-            throw Failure.committedButUnverified
-        }
-        return pending.map { $0.movement.id }
-    }
-}
-
 @MainActor
 struct CSVImportJourneyTests {
     private struct Fixture {
@@ -134,7 +25,7 @@ struct CSVImportJourneyTests {
             let context = ModelContext(container)
             context.autosaveEnabled = false
             let account = FinancialAccountRecord(name: "Everyday", kindRawValue: FinancialAccountKind.bank.rawValue, currencyCode: "ZAR")
-            let category = FinancialCategoryRecord(name: "Groceries", kindRawValue: FinancialCategoryKind.expense.rawValue)
+            let category = FinancialCategoryRecord(name: "Groceries", kindRawValue: FinancialCategoryKind.expense.rawValue, sortOrder: 1)
             let existing = TransactionRecord(kindRawValue: TransactionKind.income.rawValue,
                 amountCanonical: "50", currencyCode: "ZAR", dateISO: "2026-12-17", periodStartISO: "2026-12-01",
                 periodEndISO: "2026-12-31", accountID: account.id, descriptionText: "Already recorded")
@@ -188,11 +79,13 @@ struct CSVImportJourneyTests {
         let fixture = try fixture()
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let plan = try await review(fixture)
-        #expect(throws: CSVFixtureWriter.Failure.notConfirmed) {
-            try CSVFixtureWriter.write(plan, confirmedPlanID: nil, reason: nil, accountingDay: 1, container: fixture.container)
+        #expect(throws: CSVAtomicImportError.notConfirmed) {
+            try CSVAtomicImportWriter.write(plan, confirmedPlanID: nil, accountingDay: 1,
+                                            amendmentReason: nil, container: fixture.container)
         }
-        let ids = try CSVFixtureWriter.write(plan, confirmedPlanID: plan.id, reason: nil, accountingDay: 1,
-                                            container: fixture.container)
+        let receipt = try CSVAtomicImportWriter.write(plan, confirmedPlanID: plan.id, accountingDay: 1,
+                                                      amendmentReason: nil, container: fixture.container)
+        let ids = receipt.transactionIDs
         #expect(ids.count == 2)
         #expect(!ids.contains(fixture.existing.id))
         let observer = ModelContext(fixture.container)
@@ -205,7 +98,8 @@ struct CSVImportJourneyTests {
                 category: row.categoryID == fixture.category.id ? fixture.category.name : nil,
                 note: row.note, account: fixture.account.name)
         }
-        let data = try CSVTransactionExport.encode(exportedRows)
+        #expect(receipt.rows == exportedRows)
+        let data = try CSVTransactionExport.encode(receipt.rows)
         let decoded = try CSVTransactionExport.prepareForReimport(CSVRecordParser.parse(data))
         let normal = try CSVImportPreviewBuilder.build(records: decoded.records, mapping: decoded.mapping,
             expectedCurrencyCode: "ZAR", resolveCategoryID: { $0 == "Groceries" ? fixture.category.id : nil })
@@ -222,9 +116,9 @@ struct CSVImportJourneyTests {
         let plan = try await review(fixture)
         fixture.category.name = "Separate pending edit"
         #expect(fixture.context.hasChanges)
-        #expect(throws: CSVFixtureWriter.Failure.simulatedFailure) {
-            try CSVFixtureWriter.write(plan, confirmedPlanID: plan.id, reason: nil, accountingDay: 1,
-                                       container: fixture.container, failAfter: 1)
+        #expect(throws: CSVAtomicImportError.injectedFailure) {
+            try CSVAtomicImportWriter.writeFailingFixture(plan, confirmedPlanID: plan.id, accountingDay: 1,
+                                                          amendmentReason: nil, container: fixture.container, failAfter: 1)
         }
         let observer = ModelContext(fixture.container)
         #expect(try observer.fetchCount(FetchDescriptor<TransactionRecord>()) == 1)

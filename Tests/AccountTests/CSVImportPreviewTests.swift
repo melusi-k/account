@@ -305,4 +305,20 @@ struct CSVImportPreviewTests {
         #expect(preview.writeSet.isEmpty)
         #expect(!preview.canCommit)
     }
+
+    @Test("A refund stays in review until a format can link its original expense")
+    func refusesUnlinkedRefund() throws {
+        let source = """
+        date,description,amount,category,type
+        2026-12-17,Returned item,25,Groceries,refund
+        """
+        var mapped = mapping()
+        mapped.columnByField[.kind] = 4
+        let preview = try CSVImportPreviewBuilder.build(
+            records: try records(source), mapping: mapped, resolveCategoryID: { _ in UUID() }
+        )
+        #expect(preview.rows.first?.status == .needsReview)
+        #expect(preview.rows.first?.issues.contains(.refundNeedsLinkedExpense) == true)
+        #expect(preview.writeSet.isEmpty)
+    }
 }

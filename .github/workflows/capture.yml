@@ -11,6 +11,14 @@ on:
   schedule:
     - cron: '0 2 * * *'
   workflow_dispatch:
+    inputs:
+      screen:
+        description: Capture a named screen set
+        type: choice
+        options:
+          - rolling
+          - csv-preview
+        default: rolling
 
 permissions:
   contents: write
@@ -44,6 +52,7 @@ jobs:
 
       - name: Warm up the simulator
         run: |
+          set -o pipefail
           # The first launches on a cold simulator stall and get killed, which would take the first
           # capture with them. Boot first and build once before asking for any screenshots.
           xcrun simctl boot "${{ steps.simulator.outputs.id }}" || true
@@ -52,18 +61,26 @@ jobs:
             -project account.xcodeproj \
             -scheme Account \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/capture-build.log"
 
       - name: Capture the screens
+        id: screenshots
+        env:
+          CAPTURE_SCREEN: ${{ inputs.screen }}
         run: |
           # The log is kept as a file as well as printed: when a capture fails, the failure has to
           # be readable afterwards. pipefail keeps the step's exit status tied to xcodebuild.
           set -o pipefail
+          if [[ "$CAPTURE_SCREEN" == "csv-preview" ]]; then
+            TESTS=(-only-testing:AccountUITests/ScreenCaptureUITests/testCaptureCSVPreviewFixture)
+          else
+            TESTS=(-only-testing:AccountUITests/ScreenCaptureUITests/testCaptureLightAppearance -only-testing:AccountUITests/ScreenCaptureUITests/testCaptureDarkAppearance)
+          fi
           xcodebuild test-without-building \
             -project account.xcodeproj \
             -scheme Account \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
-            -only-testing:AccountUITests/ScreenCaptureUITests \
+            "${TESTS[@]}" \
             -resultBundlePath "$RUNNER_TEMP/Capture.xcresult" \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/capture.log"
 
@@ -96,30 +113,37 @@ jobs:
           path: |
             ${{ runner.temp }}/Capture.xcresult
             ${{ runner.temp }}/capture.log
+            ${{ runner.temp }}/capture-build.log
           if-no-files-found: warn
 
       - name: Extract the PNGs
+        id: extract
+        if: ${{ always() && (steps.screenshots.outcome == 'success' || steps.screenshots.outcome == 'failure') }}
         run: |
+          test -d "$RUNNER_TEMP/Capture.xcresult"
           mkdir -p shots
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Capture.xcresult" --output-path shots
           echo "--- exported files"
           ls -la shots
           if [ -f shots/manifest.json ]; then cat shots/manifest.json; fi
+          test -n "$(find shots -name '*.png' -print -quit)"
 
       - name: Publish the screenshots on a branch
+        if: ${{ always() && steps.extract.outcome == 'success' }}
         env:
-          GH_TOKEN: ${{ github.token }}
+          CAPTURE_OUTCOME: ${{ steps.screenshots.outcome }}
         run: |
           BRANCH="shots-${{ github.run_number }}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -b "$BRANCH"
+          git fetch origin main
+          TIP="$(git rev-parse FETCH_HEAD)"
+          git switch --detach "$TIP"
           mkdir -p "docs/screenshots/$BRANCH"
           find shots -name '*.png' -maxdepth 2 -exec cp {} "docs/screenshots/$BRANCH/" \;
           # The set names the head it shot, and says so if main moved while the run was going.
           # A screenshot set that implies a build it was not taken from is worse than none.
           HEAD_SHA="${{ github.sha }}"
-          TIP="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
           if [[ "$TIP" == "$HEAD_SHA" ]]; then
             MOVED="no, main is still at this head"
           else
@@ -131,10 +155,12 @@ jobs:
             echo "- Head these screenshots were taken from: \`$HEAD_SHA\`"
             echo "- Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
             echo "- Triggered by: ${{ github.event_name }}"
+            echo "- Capture test outcome: $CAPTURE_OUTCOME (a failing run may contain only partial evidence)"
             echo "- main at publish time: \`$TIP\`"
             echo "- main moved during the run: $MOVED"
           } > "docs/screenshots/$BRANCH/README.md"
           ls -la "docs/screenshots/$BRANCH"
           git add docs/screenshots
-          git commit -m "Screenshots from run ${{ github.run_number }}" || echo "nothing to commit"
-          git push origin "$BRANCH"
+          git commit -m "Screenshots from run ${{ github.run_number }}"
+          OUTPUT_SHA="$(git rev-parse HEAD)"
+          git push origin "$OUTPUT_SHA:refs/heads/$BRANCH"

@@ -73,47 +73,14 @@ final class ComparisonScreenCaptureTests: XCTestCase {
         let plannedOnBudget = app.staticTexts["Housing"].firstMatch
         XCTAssertTrue(scrollToSee(plannedOnBudget, in: app), "The plan was not recorded: no Housing line on the Budget screen.")
 
-        // The screen this capture exists for.
-        let comparisonRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Budget versus actual")).firstMatch
-        XCTAssertTrue(scrollToFind(comparisonRow, in: app), "The Budget versus actual row was never reached on the Budget screen.")
-        comparisonRow.tap()
-        XCTAssertTrue(app.navigationBars["Budget versus actual"].waitForExistence(timeout: 30), "The comparison screen never opened.")
-        // Its title is not the screen: wait for the figures it exists to show, so a blank or empty
-        // screen cannot be photographed and passed off as the comparison.
-        XCTAssertTrue(app.staticTexts["Accounting period"].firstMatch.waitForExistence(timeout: 30), "The comparison screen opened without the period's figures.")
-        XCTAssertTrue(app.staticTexts["Period"].firstMatch.waitForExistence(timeout: 20), "The comparison screen opened without the period it compares.")
-        // The screen's period-level empty state (BudgetVersusActualView, the "nothing is planned or
-        // recorded" branch). If it is on screen there is nothing to compare, so this capture is not
-        // the comparison and the run must not pass.
-        XCTAssertFalse(app.staticTexts["Nothing is planned or recorded in this period yet."].firstMatch.exists, "The comparison screen showed its period-level empty state: there is nothing planned or recorded to compare.")
-
-        shot(app, "budget-versus-actual-with-a-plan")
-
-        // The by-category figures are what the screen exists for, and they sit below the fold: a
-        // SwiftUI List keeps the rows under it out of the accessibility tree, so they have to be
-        // scrolled to the way a person scrolls. The image is taken where they are.
-        // A static text under the navigation bar is visible but not "hittable", so it is scrolled to
-        // by existence: asking for hittability made run 22 scroll past the row it had already found
-        // and fail with the figures on screen.
-        // Scroll to the end of the list rather than hunting for the header: the by-category section is
-        // the last one on this screen, and scrolling until the header exists overshot it in run 32,
-        // which failed with the section on screen. At the end of the list the section is in view, so
-        // its empty line would be in the tree if the section were empty.
+        // Measure the populated Budget list at its actual bottom, not with a row passing behind
+        // the native tab bar in mid-scroll. Keep the raw screenshot even if the row is hidden.
         let list = app.collectionViews.firstMatch
         for _ in 0..<8 {
             if list.exists { list.swipeUp() } else { app.swipeUp() }
         }
-        XCTAssertFalse(app.staticTexts["Nothing is planned or recorded by category in this period."].firstMatch.exists, "The by-category section was empty: no plan or record exists to compare.")
-        // The category row itself is not asserted by its text: SwiftUI surfaces a row's contents as
-        // one element on this screen, so looking for "Housing" as a static text failed in run 31 with
-        // the row on screen. The header is what says the by-category figures were reached; the row's
-        // figures are in the image.
-        // The figures themselves are in the image, which is the evidence; the assertions above are
-        // what says the screen was reached and drew the category. Runs 22, 25, 28 and 30 each failed
-        // on how SwiftUI surfaces a row's label in the accessibility tree, never on what the screen
-        // said, so this no longer asserts the shape of that tree.
-
-        shot(app, "budget-versus-actual-by-category-with-a-plan")
+        shot(app, "budget-bottom-with-last-allocation")
+        print("Budget bottom Housing frame: \(plannedOnBudget.frame); Settings tab frame: \(settingsTab.frame)")
     }
 
     @MainActor

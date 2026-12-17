@@ -48,6 +48,12 @@ struct CSVPreviewFlow: View {
 
     private var selectedAccount: AccountChoice? { accountChoices.first { $0.id == accountID } }
 
+    /// The categories a default may use: active, and permitted for an expense or refund, which is
+    /// the only kind that needs one.
+    private var categories: [FinancialCategoryRecord] {
+        ((try? FinancialCategoryManagement.selectable(in: context, for: .expenseTransaction)) ?? [])
+    }
+
     #if DEBUG
     private static let fixtureAccountID = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
     private static let fixtureCategoryID = UUID(uuidString: "10000000-0000-4000-8000-000000000002")!
@@ -196,6 +202,16 @@ struct CSVPreviewFlow: View {
                 }
                 .accessibilityIdentifier("csv.suggest")
             }
+            Stepper(value: $mapping.skipLeadingRecords, in: 0...max(0, records.count - 1)) {
+                LabeledContent("Skip lines before the table", value: "\(mapping.skipLeadingRecords)")
+            }
+            .disabled(useVersionedExport || records.count < 2)
+            .accessibilityIdentifier("csv.skip")
+            if mapping.skipLeadingRecords > 0 {
+                Text("Records 1 to \(mapping.skipLeadingRecords) are left out of the preview.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
             Picker("Amount format", selection: $mapping.amountConvention) {
                 Text("Signed amount").tag(CSVAmountConvention.signedAmount)
                 Text("Separate debit and credit").tag(CSVAmountConvention.debitAndCredit)
@@ -218,6 +234,13 @@ struct CSVPreviewFlow: View {
                 Text("Dot: 12.34").tag(CSVDecimalConvention.dotDecimalPoint)
                 Text("Comma: 12,34").tag(CSVDecimalConvention.commaDecimalPoint)
             }
+            Picker("Category when a row has none", selection: $mapping.defaultCategoryLabel) {
+                Text("Ask me per row").tag(String?.none)
+                ForEach(categories, id: \.id) { category in
+                    Text(category.name).tag(Optional(category.name))
+                }
+            }
+            .accessibilityIdentifier("csv.default-category")
             ForEach(CSVImportField.allCases.filter { !mapping.unusedFields.contains($0) }, id: \.rawValue) { field in
                 Picker(field.label + (mapping.requiredFields.contains(field) ? " (required)" : ""), selection: column(for: field)) {
                     Text("Not mapped").tag(Int?.none)
@@ -678,6 +701,7 @@ private extension CSVDateFormat {
         case .monthDayYearSlash: "12/17/2026 (month/day/year)"
         case .dayMonthYearDash: "17-12-2026 (day-month-year)"
         case .monthDayYearDash: "12-17-2026 (month-day-year)"
+        case .dayMonthNameYear: "01Mar2026 (day month name year)"
         }
     }
 }

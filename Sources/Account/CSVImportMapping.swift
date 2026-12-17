@@ -41,6 +41,9 @@ enum CSVDateFormat: String, CaseIterable, Sendable {
     case monthDayYearSlash
     case dayMonthYearDash
     case monthDayYearDash
+    /// A bank's fixed-width date: a one- or two-digit day, a three-letter month name and a
+    /// four-digit year, with no separators, for example 01Mar2026.
+    case dayMonthNameYear
 }
 
 /// The decimal conventions a mapping may declare.
@@ -68,6 +71,12 @@ struct CSVColumnMapping: Equatable, Sendable {
     var defaultKind: TransactionKind?
     /// Proposed by the selected account, but the user must confirm it before any row is valid.
     var defaultCurrencyCode: String?
+    /// Records at the top of the file that are not part of the table, such as a statement
+    /// preamble. Counted before the header record is read, and never inferred from the file.
+    var skipLeadingRecords: Int = 0
+    /// Used for an expense or refund row whose category cell is empty, so a statement with no
+    /// category column can be imported instead of leaving every expense in review.
+    var defaultCategoryLabel: String?
 
     func column(for field: CSVImportField) -> Int? {
         columnByField[field]
@@ -217,7 +226,31 @@ enum CSVDateText {
             return separatedDate(text, separator: "-", dayFirst: true)
         case .monthDayYearDash:
             return separatedDate(text, separator: "-", dayFirst: false)
+        case .dayMonthNameYear:
+            return dayMonthNameYear(text)
         }
+    }
+
+    /// Reads a day, a three-letter month name and a four-digit year with no separators: `01Mar2026`,
+    /// `1Mar2026` or `16dec2026`. The month name is matched against a fixed table, so the result does
+    /// not depend on the device locale, and an unknown name is refused rather than guessed.
+    private static func dayMonthNameYear(_ text: String) -> CivilDate? {
+        var characters = Array(text)
+        let dayDigits = characters.prefix { isDigit($0) }
+        guard dayDigits.count == 1 || dayDigits.count == 2,
+              let day = Int(String(dayDigits)) else { return nil }
+        characters.removeFirst(dayDigits.count)
+        guard characters.count == 7 else { return nil }
+        let monthName = String(characters.prefix(3))
+        let yearDigits = characters.suffix(4)
+        guard yearDigits.allSatisfy(isDigit), let year = Int(String(yearDigits)) else { return nil }
+        guard let month = monthNumber(monthName) else { return nil }
+        return try? CivilDate(year: year, month: month, day: day)
+    }
+
+    private static func monthNumber(_ name: String) -> Int? {
+        let names = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+        return names.firstIndex(of: name.lowercased()).map { $0 + 1 }
     }
 
     private static func separatedDate(_ text: String, separator: Character, dayFirst: Bool) -> CivilDate? {

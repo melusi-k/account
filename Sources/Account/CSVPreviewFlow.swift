@@ -5,7 +5,7 @@ import Synchronization
 import UIKit
 import UniformTypeIdentifiers
 
-/// FIN-17 draft: resolve and review the exact write set before any writer is connected.
+/// FIN-17 draft. Regular builds stop at review; only an isolated debug sample can write.
 struct CSVPreviewFlow: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
@@ -18,6 +18,7 @@ struct CSVPreviewFlow: View {
     @State private var reviewing: Task<Void, Never>?
     @State private var records: [CSVParsedRecord] = []
     @State private var columnCount = 0
+    @State private var useVersionedExport = false
     @State private var mapping = CSVColumnMapping()
     @State private var accountID: UUID?
     @State private var useAccountCurrency = false
@@ -28,14 +29,44 @@ struct CSVPreviewFlow: View {
     @State private var excludedRows: Set<Int> = []
     @State private var editingRow: CSVPreviewRowSelection?
     @State private var reviewedPlan: CSVPreviewWriteSet?
+    #if DEBUG
+    @State private var fixtureContainer: ModelContainer?
+    #endif
 
-    private var selectedAccount: FinancialAccountRecord? { accounts.first { $0.id == accountID } }
+    private struct AccountChoice: Identifiable {
+        let id: UUID
+        let name: String
+        let currencyCode: String
+    }
+
+    private var accountChoices: [AccountChoice] {
+        #if DEBUG
+        if fixtureContainer != nil { return [AccountChoice(id: Self.fixtureAccountID, name: "Everyday", currencyCode: "ZAR")] }
+        #endif
+        return accounts.map { AccountChoice(id: $0.id, name: $0.name, currencyCode: $0.currencyCode) }
+    }
+
+    private var selectedAccount: AccountChoice? { accountChoices.first { $0.id == accountID } }
+
+    #if DEBUG
+    private static let fixtureAccountID = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
+    private static let fixtureCategoryID = UUID(uuidString: "10000000-0000-4000-8000-000000000002")!
+    private static let fixtureDuplicateID = UUID(uuidString: "10000000-0000-4000-8000-000000000003")!
+    private var csvCaptureFixture: Bool { ProcessInfo.processInfo.arguments.contains("-csvCaptureFixture") || fixtureCommitEnabled }
+    private var fixtureCommitEnabled: Bool { ProcessInfo.processInfo.arguments.contains("-csvFixtureCommit") }
+    #endif
 
     var body: some View {
         List {
             Section {
                 Button("Choose CSV") { showingPicker = true }
                     .accessibilityIdentifier("csv.choose")
+                #if DEBUG
+                if csvCaptureFixture {
+                    Button("Load sample CSV", action: readCaptureFixture)
+                        .accessibilityIdentifier("csv.capture.load-fixture")
+                }
+                #endif
                 if reading != nil { ProgressView("Reading CSV") }
                 if let error { Text(error).foregroundStyle(.secondary).accessibilityIdentifier("csv.error") }
             } footer: {
@@ -109,7 +140,16 @@ struct CSVPreviewFlow: View {
         }
         .sheet(item: $reviewedPlan) { plan in
             NavigationStack {
+                #if DEBUG
+                if fixtureCommitEnabled, let fixtureContainer {
+                    CSVFixtureConfirmedWriteView(plan: plan, accountingDay: accountingDay, container: fixtureContainer,
+                                                 clearSource: discardDraftAfterFixtureCommit)
+                } else {
+                    CSVPreviewWriteSetView(plan: plan)
+                }
+                #else
                 CSVPreviewWriteSetView(plan: plan)
+                #endif
             }
         }
         .onChange(of: mapping) { _, _ in resetDecisions() }
@@ -121,18 +161,33 @@ struct CSVPreviewFlow: View {
         Section("Map columns") {
             Picker("Match against account", selection: $accountID) {
                 Text("Choose an account").tag(UUID?.none)
-                ForEach(accounts) { account in
+                ForEach(accountChoices) { account in
                     Text("\(account.name) (\(account.currencyCode))").tag(Optional(account.id))
                 }
             }
             .accessibilityIdentifier("csv.account")
-            if accounts.isEmpty { Text("Add a financial account in Settings > Accounts to check for possible duplicates.") }
+            if accountChoices.isEmpty { Text("Add a financial account in Settings > Accounts to check for possible duplicates.") }
             if let selectedAccount {
                 Toggle("Use \(selectedAccount.currencyCode) when a row has no currency", isOn: $useAccountCurrency)
             }
+            if records.first?.fields == CSVTransactionExport.header {
+                if useVersionedExport {
+                    Text("Using account’s v1 export format. Choose the account receiving these rows above.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Button("Use custom mapping instead") {
+                        useVersionedExport = false
+                        mapping = CSVColumnMapping()
+                        resetDecisions()
+                    }
+                } else {
+                    Button("Use account export mapping", action: useAccountExport)
+                        .accessibilityIdentifier("csv.use-account-export")
+                }
+            }
             Toggle("First record contains column names", isOn: $mapping.hasHeaderRow)
+                .disabled(useVersionedExport)
                 .accessibilityIdentifier("csv.header")
-            if mapping.hasHeaderRow, let first = records.first {
+            if !useVersionedExport, mapping.hasHeaderRow, let first = records.first {
                 Button("Suggest columns from headings") {
                     let proposed = CSVColumnMapping.suggested(headers: first.fields)
                     mapping.columnByField = proposed.columnByField
@@ -240,6 +295,13 @@ struct CSVPreviewFlow: View {
     private func reviewWriteSet(_ preview: CSVImportPreview) {
         guard let account = selectedAccount, preview.canCommit else { return }
         do {
+            let reader: ModelContext
+            #if DEBUG
+            if let fixtureContainer { reader = ModelContext(fixtureContainer) }
+            else { reader = context }
+            #else
+            reader = context
+            #endif
             var completedByPeriod: [CivilDate: Bool] = [:]
             let rows = try preview.writeSet.map { row -> CSVPreviewWriteSet.Row in
                 guard let candidate = row.candidate else { throw CSVPreviewReviewError.missingCandidate }
@@ -248,7 +310,7 @@ struct CSVPreviewFlow: View {
                 if let cached = completedByPeriod[period.startDate] {
                     isCompleted = cached
                 } else {
-                    isCompleted = try IncomeManagement.isCompleted(period, in: context)
+                    isCompleted = try IncomeManagement.isCompleted(period, in: reader)
                     completedByPeriod[period.startDate] = isCompleted
                 }
                 return CSVPreviewWriteSet.Row(
@@ -297,7 +359,23 @@ struct CSVPreviewFlow: View {
         records = []
         columnCount = 0
         mapping = CSVColumnMapping()
+        useVersionedExport = false
+        #if DEBUG
+        fixtureContainer = nil
+        #endif
     }
+
+    #if DEBUG
+    private func discardDraftAfterFixtureCommit() {
+        // Keep the outcome sheet open for Files export, but drop file and review working data.
+        clearPreview()
+        records = []
+        columnCount = 0
+        overrides = [:]
+        includedDuplicates = []
+        excludedRows = []
+    }
+    #endif
 
     private func clearPreview() {
         reviewing?.cancel()
@@ -324,12 +402,70 @@ struct CSVPreviewFlow: View {
         }
     }
 
+    private func useAccountExport() {
+        do {
+            let decoded = try CSVTransactionExport.prepareForReimport(records)
+            useVersionedExport = true
+            mapping = decoded.mapping
+            resetDecisions()
+        } catch {
+            self.error = "This file has an unknown account CSV version or does not match its export format. Use the original export or map the columns manually."
+        }
+    }
+
+    #if DEBUG
+    private func readCaptureFixture() {
+        clearDraft()
+        reading = Task {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".csv")
+            defer { try? FileManager.default.removeItem(at: url) }
+            do {
+                let fixture = """
+                date,description,amount,currency,category
+                2026-12-17,Salary,12400,ZAR,
+                2026-12-18,Incorrect amount,not-a-number,ZAR,
+                2026-12-19,Groceries,-285.50,ZAR,Groceries
+                """
+                try Data(fixture.utf8).write(to: url)
+                let result = try await CSVPreviewSource.read(url)
+                try Task.checkCancellation()
+                fixtureContainer = try Self.makeFixtureContainer()
+                records = result
+                columnCount = result.map { $0.fields.count }.max() ?? 0
+            } catch is CancellationError { return }
+            catch {
+                guard !Task.isCancelled else { return }
+                self.error = CSVPreviewSource.message(for: error)
+            }
+            reading = nil
+        }
+    }
+
+    private static func makeFixtureContainer() throws -> ModelContainer {
+        let schema = Schema(versionedSchema: AccountCurrentSchema.self)
+        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        let container = try ModelContainer(for: schema, migrationPlan: AccountMigrationPlan.self, configurations: [configuration])
+        let context = ModelContext(container)
+        context.autosaveEnabled = false
+        context.insert(FinancialAccountRecord(id: fixtureAccountID, name: "Everyday",
+            kindRawValue: FinancialAccountKind.bank.rawValue, currencyCode: "ZAR"))
+        context.insert(FinancialCategoryRecord(id: fixtureCategoryID, name: "Groceries",
+            kindRawValue: FinancialCategoryKind.expense.rawValue, sortOrder: 1))
+        context.insert(TransactionRecord(id: fixtureDuplicateID, kindRawValue: TransactionKind.income.rawValue,
+            amountCanonical: "12400", currencyCode: "ZAR", dateISO: "2026-12-17", periodStartISO: "2026-12-01",
+            periodEndISO: "2026-12-31", accountID: fixtureAccountID, descriptionText: "Salary"))
+        try context.save()
+        return container
+    }
+    #endif
+
     private func buildPreview() {
         guard let account = selectedAccount else { return }
         clearPreview()
         var fixedMapping = mapping
         fixedMapping.defaultCurrencyCode = useAccountCurrency ? account.currencyCode : nil
-        let input = records
+        let rawRecords = records
+        let decodeExport = useVersionedExport
         let rowEdits = overrides
         let included = includedDuplicates
         let excluded = excludedRows
@@ -339,8 +475,15 @@ struct CSVPreviewFlow: View {
             let accountCurrency = account.currencyCode
             let confirmedMapping = fixedMapping
             let transactionQuery = FetchDescriptor<TransactionRecord>(predicate: #Predicate { $0.accountID == accountID })
-            let recorded = try context.fetch(transactionQuery).compactMap { CSVPreviewDuplicateKey.indexedRecord($0) }
-            let categoryRows = try FinancialCategoryManagement.active(in: context).compactMap { record -> (String, UUID)? in
+            let reader: ModelContext
+            #if DEBUG
+            if let fixtureContainer { reader = ModelContext(fixtureContainer) }
+            else { reader = context }
+            #else
+            reader = context
+            #endif
+            let recorded = try reader.fetch(transactionQuery).compactMap { CSVPreviewDuplicateKey.indexedRecord($0) }
+            let categoryRows = try FinancialCategoryManagement.active(in: reader).compactMap { record -> (String, UUID)? in
                 guard let kind = record.kind,
                       FinancialCategoryRules.permittedUses(for: kind).contains(.expenseTransaction) else { return nil }
                 return (record.name, record.id)
@@ -350,6 +493,7 @@ struct CSVPreviewFlow: View {
             reviewing = Task {
                 let worker = Task.detached(priority: .userInitiated) {
                     try Task.checkCancellation()
+                    let input = try decodeExport ? CSVTransactionExport.prepareForReimport(rawRecords).records : rawRecords
                     return try CSVImportPreviewBuilder.build(
                         records: input,
                         mapping: confirmedMapping,
@@ -566,6 +710,7 @@ private extension CSVImportIssue {
         case .kindRequired: "The row does not say what type of movement it is."
         case .unsupportedKind: "The movement type is not recognised."
         case .transferRowNotSupported: "A single CSV row cannot represent both sides of a transfer."
+        case .refundNeedsLinkedExpense: "A refund has to be linked to the expense it offsets. This CSV format cannot provide that link."
         case .missingCategory: "An expense or refund needs a category."
         case .unresolvedCategory: "The label does not match a single active spending category."
         case .categoryNotAllowed: "This movement type does not take a category."

@@ -21,6 +21,7 @@ enum CSVImportIssue: Equatable, Sendable {
     case kindRequired
     case unsupportedKind(value: String)
     case transferRowNotSupported
+    case refundNeedsLinkedExpense
     case missingCategory(kind: TransactionKind)
     case unresolvedCategory(label: String)
     case categoryNotAllowed(kind: TransactionKind)
@@ -31,7 +32,7 @@ extension CSVImportIssue {
     /// invalid until the mapping or the file changes.
     var isReviewable: Bool {
         switch self {
-        case .missingCategory, .unresolvedCategory, .unsupportedKind:
+        case .missingCategory, .unresolvedCategory, .unsupportedKind, .refundNeedsLinkedExpense:
             return true
         default:
             return false
@@ -365,6 +366,11 @@ enum CSVImportPreviewBuilder {
 
         if kind == .transfer {
             issues.append(.transferRowNotSupported)
+        }
+        if kind == .refund {
+            // v1 does not encode the expense a refund offsets. Do not confirm a row the register
+            // would refuse or reinterpret a refund as unrelated income.
+            issues.append(.refundNeedsLinkedExpense)
         }
 
         // Amount, once a currency and a magnitude exist.

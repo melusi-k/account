@@ -14,6 +14,7 @@ on:
   workflow_run:
     workflows: ["iOS CI"]
     types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       run_id:
@@ -45,6 +46,7 @@ jobs:
           conclusion="$(jq -r .conclusion <<<"$run")"
           event="$(jq -r .event <<<"$run")"
           branch="$(jq -r .head_branch <<<"$run")"
+          head="$(jq -er '.head_sha | strings | select(test("^[0-9a-f]{40}$"))' <<<"$run")"
           echo "run $RUN_ID attempt $attempt $conclusion, event $event, branch $branch"
 
           skip() {
@@ -58,6 +60,8 @@ jobs:
           # cancelled job cancels the run. Both mean the release stopped without a real failure.
           [[ "$conclusion" == "failure" || "$conclusion" == "cancelled" ]] || skip "Not re-queued: the run did not fail."
           [[ "$event" == "push" && "$branch" == "main" ]] || skip "Not re-queued: only a push to main owes a release."
+          tip="$(gh api "repos/$REPO/commits/main" --jq .sha)"
+          [[ "$head" == "$tip" ]] || skip "Not re-queued: ${head:0:7} was superseded by main at ${tip:0:7}; owed evidence is handled separately."
 
           jobs="$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100")"
           failed="$(jq -r '[.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled")] | length' <<<"$jobs")"
@@ -75,6 +79,7 @@ jobs:
 
           echo "requeue=true" >> "$GITHUB_OUTPUT"
           echo "attempt=$attempt" >> "$GITHUB_OUTPUT"
+          echo "head=$head" >> "$GITHUB_OUTPUT"
           echo "Every failed job was cancelled without running a step, so this was the queue." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Re-queue the failed jobs
@@ -84,7 +89,23 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
           REPO: ${{ github.repository }}
           ATTEMPT: ${{ steps.decide.outputs.attempt }}
+          EXPECTED_HEAD: ${{ steps.decide.outputs.head }}
         run: |
           set -euo pipefail
+          # The decision can become stale while this step waits or a maintainer retries first.
+          current="$(gh api "repos/$REPO/actions/runs/$RUN_ID")"
+          if ! jq -e --arg head "$EXPECTED_HEAD" --arg attempt "$ATTEMPT" '
+            .head_sha == $head and (.run_attempt | tostring) == $attempt and
+            .event == "push" and .head_branch == "main" and .status == "completed" and
+            (.conclusion == "failure" or .conclusion == "cancelled")
+          ' <<<"$current"; then
+            echo "Not re-queued: the run or its attempt changed after classification." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          tip="$(gh api "repos/$REPO/commits/main" --jq .sha)"
+          if [[ "$EXPECTED_HEAD" != "$tip" ]]; then
+            echo "Not re-queued: main advanced after classification; the older head remains subject to release-debt reconciliation." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun-failed-jobs" >/dev/null
           echo "Re-queued run $RUN_ID: attempt $ATTEMPT was starved of a runner, so the failed jobs were started again. The next attempt is visible on the run page." | tee -a "$GITHUB_STEP_SUMMARY"

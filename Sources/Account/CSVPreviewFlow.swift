@@ -32,6 +32,9 @@ struct CSVPreviewFlow: View {
     @State private var inferenceQuestions: [CSVImportField] = []
     @State private var inferenceNotes: [CSVImportField: String] = [:]
     @State private var inferenceFindings: [CSVColumnFinding] = []
+    @State private var showingAccountForm = false
+    @State private var suggestedAccountName: String?
+    @AppStorage("primaryCurrencyCode") private var primaryCurrencyCode = ""
     #if DEBUG
     @State private var fixtureContainer: ModelContainer?
     #endif
@@ -202,6 +205,13 @@ struct CSVPreviewFlow: View {
                 #endif
             }
         }
+        .sheet(isPresented: $showingAccountForm, onDismiss: selectAccountAfterForm) {
+            AccountForm(existing: nil,
+                        defaultCurrencyCode: primaryCurrencyCode.isEmpty ? "ZAR" : primaryCurrencyCode,
+                        suggestedName: suggestedAccountName,
+                        onSaved: { id in accountID = id },
+                        onError: { message in error = message })
+        }
         .onChange(of: mapping) { _, _ in resetDecisions() }
         .onChange(of: accountID) { _, newValue in
             // A file with no currency column is read in the account's currency, which is the one
@@ -221,9 +231,16 @@ struct CSVPreviewFlow: View {
                 }
             }
             .accessibilityIdentifier("csv.account")
-            if accountChoices.isEmpty { Text("Add a financial account in Settings > Accounts to check for possible duplicates.") }
+            if accountChoices.isEmpty {
+                Text("Add a financial account to import into. Duplicate checking and the account's currency both come from it.")
+                Button("Add account") { showingAccountForm = true }
+                    .accessibilityIdentifier("csv.add-account")
+            }
             if let selectedAccount {
                 Toggle("Use \(selectedAccount.currencyCode) when a row has no currency", isOn: $useAccountCurrency)
+                Text("This account holds \(selectedAccount.currencyCode), fixed when the account was created. A row in another currency is refused rather than converted.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
             if records.first?.fields == CSVTransactionExport.header {
                 if useVersionedExport {
@@ -460,9 +477,18 @@ struct CSVPreviewFlow: View {
         inferenceQuestions = inference.questions
         inferenceNotes = inference.notes
         inferenceFindings = inference.findings
+        // A name the statement states about itself, offered as a starting value in the account form
+        // and never used as anything else. The account number is never read.
+        suggestedAccountName = CSVStatementPreamble.accountDescription(in: records)
         if accountID == nil {
             accountID = CSVImportSetup.initialAccountID(choices: accountChoices.map(\.id))
         }
+    }
+
+    /// After the account form closes, keep a selection that still exists and otherwise take the only
+    /// account there is. A person who had no account before the form has exactly one after it.
+    private func selectAccountAfterForm() {
+        accountID = CSVImportSetup.accountAfterChoosing(choices: accountChoices.map(\.id), current: accountID)
     }
 
     private func clearDraft() {
@@ -472,6 +498,7 @@ struct CSVPreviewFlow: View {
         inferenceQuestions = []
         inferenceNotes = [:]
         inferenceFindings = []
+        suggestedAccountName = nil
         records = []
         columnCount = 0
         mapping = CSVColumnMapping()

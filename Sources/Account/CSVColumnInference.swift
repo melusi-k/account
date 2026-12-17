@@ -440,6 +440,43 @@ enum CSVImportSetup {
     static func initialAccountID(choices: [UUID]) -> UUID? {
         choices.count == 1 ? choices[0] : nil
     }
+
+    /// The account to select once the sheet closes. A selection that still exists is kept, and an
+    /// account just created becomes the selection when it is the only one, which is the case that
+    /// matters for a first-time import: no account before, exactly one after.
+    static func accountAfterChoosing(choices: [UUID], current: UUID?) -> UUID? {
+        if let current, choices.contains(current) { return current }
+        return initialAccountID(choices: choices)
+    }
+}
+
+/// The account name a statement states about itself, read from its own preamble.
+///
+/// Only the account description is read. The account number beside it is never read, stored, logged
+/// or shown: the app keeps no bank identity, and a statement is read once and not retained.
+enum CSVStatementPreamble {
+    private static let labels: Set<String> = ["account description", "account name"]
+
+    /// The description from the leading records, or nil when the file does not state one. The value
+    /// is a suggestion for a field a person edits; nothing here writes anything.
+    static func accountDescription(in records: [CSVParsedRecord]) -> String? {
+        for record in records.prefix(12) {
+            guard record.fields.count >= 2 else { continue }
+            let label = record.fields[0]
+                .replacingOccurrences(of: ":", with: " ")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased()
+                .split(whereSeparator: { $0 == " " || $0 == "\t" })
+                .joined(separator: " ")
+            guard labels.contains(label) else { continue }
+            let value = record.fields[1].trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !value.isEmpty, value.count <= 60 else { continue }
+            // A value with no letters is a number by another name, so it is not a name.
+            guard value.contains(where: { $0.isLetter }) else { continue }
+            return value
+        }
+        return nil
+    }
 }
 
 extension CSVDateFormat {

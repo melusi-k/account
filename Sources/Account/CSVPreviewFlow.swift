@@ -31,6 +31,7 @@ struct CSVPreviewFlow: View {
     @State private var reviewedPlan: CSVPreviewWriteSet?
     @State private var inferenceQuestions: [CSVImportField] = []
     @State private var inferenceNotes: [CSVImportField: String] = [:]
+    @State private var inferenceFindings: [CSVColumnFinding] = []
     #if DEBUG
     @State private var fixtureContainer: ModelContainer?
     #endif
@@ -86,6 +87,18 @@ struct CSVPreviewFlow: View {
             } footer: {
                 Text("Your file stays where it is. Its contents are read on this device and cleared when you close the preview. Nothing is imported here.")
             }
+            if !inferenceFindings.isEmpty {
+                Section("Found in your file") {
+                    if mapping.skipLeadingRecords > 0 {
+                        Text("Records 1 to \(mapping.skipLeadingRecords) are a preamble, not part of the table.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(inferenceFindings) { finding in
+                        LabeledContent(finding.title, value: finding.detail)
+                    }
+                }
+            }
             if !inferenceQuestions.isEmpty {
                 Section("Needs your answer") {
                     ForEach(inferenceQuestions, id: \.rawValue) { field in
@@ -137,6 +150,11 @@ struct CSVPreviewFlow: View {
                                 Text("Record \(row.sourceRecordNumber) · \(row.status.label)")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
+                                if let issue = row.primaryIssue {
+                                    Text(issue.explanation)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
                             }
                         }
                         .accessibilityIdentifier("csv.row.\(row.sourceRecordNumber)")
@@ -327,7 +345,14 @@ struct CSVPreviewFlow: View {
                 if !row.duplicateIDs.isEmpty {
                     Text("\(row.duplicateIDs.count) existing movements on the selected account match the row. A match does not prove it is a duplicate.")
                 }
-                ForEach(row.issues.indices, id: \.self) { index in Text(row.issues[index].explanation) }
+                if let issue = row.primaryIssue {
+                    Text(issue.explanation)
+                }
+                if row.additionalIssueCount > 0 {
+                    Text("\(row.additionalIssueCount) further problem\(row.additionalIssueCount == 1 ? "" : "s") follow from this one.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
             Section("Original cells") {
                 ForEach(row.rawFields.indices, id: \.self) { index in
@@ -427,12 +452,14 @@ struct CSVPreviewFlow: View {
         guard !records.isEmpty else {
             inferenceQuestions = []
             inferenceNotes = [:]
+            inferenceFindings = []
             return
         }
         let inference = CSVColumnInference.infer(records)
         mapping = inference.mapping
         inferenceQuestions = inference.questions
         inferenceNotes = inference.notes
+        inferenceFindings = inference.findings
         if accountID == nil {
             accountID = CSVImportSetup.initialAccountID(choices: accountChoices.map(\.id))
         }
@@ -444,6 +471,7 @@ struct CSVPreviewFlow: View {
         resetDecisions()
         inferenceQuestions = []
         inferenceNotes = [:]
+        inferenceFindings = []
         records = []
         columnCount = 0
         mapping = CSVColumnMapping()
@@ -801,6 +829,17 @@ private extension CSVImportPreviewRow {
     var subtitle: String {
         guard let candidate else { return status.label }
         return "\(candidate.date.iso8601) · \(candidate.amount.currencyCode) \(candidate.amount.canonicalValue) · \(candidate.kind.rawValue.capitalized)"
+    }
+
+    /// The one issue that explains the row. A row read from a header line fails its date, its amount
+    /// and its currency for the same reason, so the screen reports the first real fault and says how
+    /// many follow from it instead of piling consequences on as separate errors.
+    var primaryIssue: CSVImportIssue? {
+        issues.first(where: { !$0.isReviewable }) ?? issues.first
+    }
+
+    var additionalIssueCount: Int {
+        max(0, issues.count - 1)
     }
 }
 

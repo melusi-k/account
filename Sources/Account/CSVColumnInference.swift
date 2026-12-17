@@ -5,12 +5,24 @@ import Foundation
 /// The order is deliberate: read the header names first, then the values in each column. A field is
 /// only inferred when the file supports it. Everything left over comes back as a question, so the
 /// screen asks instead of guessing, and every inference is a mapping the person can still change.
+/// One column as the importer read it: what it decided, and the evidence it decided from.
+struct CSVColumnFinding: Equatable, Sendable, Identifiable {
+    let column: Int
+    let field: CSVImportField?
+    let detail: String
+
+    var id: Int { column }
+    var title: String { "Column \(column + 1)" }
+}
+
 struct CSVInference: Equatable, Sendable {
     var mapping: CSVColumnMapping
     /// Fields the file left genuinely uncertain, in the order they matter.
     var questions: [CSVImportField]
     /// One short line per question, so the screen can say what it could not tell.
     var notes: [CSVImportField: String]
+    /// Every column, in order, with what was found in it.
+    var findings: [CSVColumnFinding]
 
     /// True when every field the amount convention requires is mapped and nothing is in question.
     var isComplete: Bool {
@@ -32,7 +44,7 @@ enum CSVColumnInference {
         var notes: [CSVImportField: String] = [:]
 
         guard let first = records.first else {
-            return CSVInference(mapping: mapping, questions: [.date, .description, .amount], notes: notes)
+            return CSVInference(mapping: mapping, questions: [.date, .description, .amount], notes: notes, findings: [])
         }
 
         // 1. Header names first: they are the file's own statement about its columns.
@@ -53,7 +65,7 @@ enum CSVColumnInference {
         let columnCount = table.map(\.fields.count).max() ?? 0
         guard columnCount > 0, !table.isEmpty else {
             questions.append(contentsOf: mapping.requiredFields.filter { mapping.columnByField[$0] == nil })
-            return CSVInference(mapping: mapping, questions: questions, notes: notes)
+            return CSVInference(mapping: mapping, questions: questions, notes: notes, findings: [])
         }
 
         // 3. Dates: the column, then the format that column actually agrees with.
@@ -117,7 +129,87 @@ enum CSVColumnInference {
             notes[.kind] = "Every amount in this column is positive, so the file does not say which way the money moved."
         }
 
-        return CSVInference(mapping: mapping, questions: questions, notes: notes)
+        return CSVInference(
+            mapping: mapping,
+            questions: questions,
+            notes: notes,
+            findings: findings(table: table, columnCount: columnCount, mapping: mapping)
+        )
+    }
+
+    // MARK: - What was found in each column
+
+    private static func findings(
+        table: ArraySlice<CSVParsedRecord>,
+        columnCount: Int,
+        mapping: CSVColumnMapping
+    ) -> [CSVColumnFinding] {
+        (0..<columnCount).map { column in
+            if let field = mapping.columnByField.first(where: { $0.value == column })?.key {
+                return CSVColumnFinding(column: column, field: field, detail: detail(for: field, table: table, column: column, mapping: mapping))
+            }
+            return CSVColumnFinding(column: column, field: nil, detail: unreadDetail(table: table, column: column))
+        }
+    }
+
+    private static func detail(
+        for field: CSVImportField,
+        table: ArraySlice<CSVParsedRecord>,
+        column: Int,
+        mapping: CSVColumnMapping
+    ) -> String {
+        switch field {
+        case .date:
+            return "date, \(mapping.dateFormat.patternName)"
+        case .amount:
+            switch mapping.amountConvention {
+            case .signedAmount: return "signed amount"
+            case .unsignedAmountWithKind: return "amount, direction from the type column"
+            case .debitAndCredit: return "amount"
+            }
+        case .debit:
+            return "money out"
+        case .credit:
+            return "money in"
+        case .description:
+            return "description"
+        case .currency:
+            let codes = observedCurrencyCodes(table: table, column: column)
+            return codes.isEmpty ? "currency codes" : "currency codes, \(codes.joined(separator: ", "))"
+        case .category:
+            return "category names"
+        case .kind:
+            return "movement type"
+        case .note:
+            return "notes"
+        }
+    }
+
+    private static func unreadDetail(table: ArraySlice<CSVParsedRecord>, column: Int) -> String {
+        var filled = 0
+        var numeric = 0
+        for record in table {
+            guard record.fields.indices.contains(column) else { continue }
+            let text = record.fields[column].trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { continue }
+            filled += 1
+            if decimal(text) != nil { numeric += 1 }
+        }
+        guard filled > 0 else { return "empty" }
+        if Double(numeric) / Double(filled) >= agreement { return "numbers, left unmapped" }
+        return "text, left unmapped"
+    }
+
+    private static func observedCurrencyCodes(table: ArraySlice<CSVParsedRecord>, column: Int) -> [String] {
+        var seen: [String] = []
+        for record in table {
+            guard record.fields.indices.contains(column) else { continue }
+            let text = record.fields[column].trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            guard currencyCodes.contains(text), !seen.contains(text) else { continue }
+            seen.append(text)
+            if seen.count == 3 { break }
+        }
+        return seen
     }
 
     // MARK: - Where the table starts
@@ -347,5 +439,20 @@ enum CSVImportSetup {
     /// The only active account, when there is exactly one. Anything else is a question.
     static func initialAccountID(choices: [UUID]) -> UUID? {
         choices.count == 1 ? choices[0] : nil
+    }
+}
+
+extension CSVDateFormat {
+    /// The pattern a person would recognise, used when reporting what was found in a column.
+    var patternName: String {
+        switch self {
+        case .isoYearMonthDay: "yyyy-MM-dd"
+        case .yearMonthDayCompact: "yyyyMMdd"
+        case .dayMonthYearSlash: "dd/MM/yyyy"
+        case .monthDayYearSlash: "MM/dd/yyyy"
+        case .dayMonthYearDash: "dd-MM-yyyy"
+        case .monthDayYearDash: "MM-dd-yyyy"
+        case .dayMonthNameYear: "ddMMMyyyy"
+        }
     }
 }

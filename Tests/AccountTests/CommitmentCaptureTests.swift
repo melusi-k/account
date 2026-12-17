@@ -180,6 +180,7 @@ struct CommitmentCaptureTests {
         #expect(rows.map(\.periodStartISO) == ["2026-02-01", "2026-03-01"])
         #expect(rows.map { $0.amount?.canonicalValue } == ["400", "600"])
         #expect(rows.allSatisfy { $0.linkedCommitmentID == bill.id })
+        #expect(bill.dueDateISO == "2026-01-31", "Logging later does not move the original occurrence.")
         #expect(try offers(context, today: march.iso8601)[bill.id] == nil)
         let afterPayment = try #require(try CommitmentCapture.states(for: bill, accountingDay: 1, today: march, count: 3, in: context).first)
         #expect(afterPayment.isPaid)

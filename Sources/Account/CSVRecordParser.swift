@@ -115,7 +115,12 @@ enum CSVRecordParser {
             return offset + 1
         }
 
+        var nextCancellationCheck = 0
         while index < bytes.count {
+            if index >= nextCancellationCheck {
+                try Task.checkCancellation()
+                nextCancellationCheck = index + 4_096
+            }
             let byte = bytes[index]
             switch state {
             case .fieldStart:

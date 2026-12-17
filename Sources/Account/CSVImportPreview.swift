@@ -16,6 +16,7 @@ enum CSVImportIssue: Equatable, Sendable {
     case amountSignConflictsWithKind(kind: TransactionKind)
     case descriptionRequired
     case missingCurrency
+    case currencyDoesNotMatchAccount(expected: String)
     case unparseableCurrency(value: String)
     case kindRequired
     case unsupportedKind(value: String)
@@ -128,6 +129,7 @@ enum CSVImportPreviewBuilder {
     static func build(
         records: [CSVParsedRecord],
         mapping: CSVColumnMapping,
+        expectedCurrencyCode: String? = nil,
         excludedRecordNumbers: Set<Int> = [],
         includedDuplicateRecordNumbers: Set<Int> = [],
         resolveCategoryID: (String) -> UUID? = { _ in nil },
@@ -148,9 +150,11 @@ enum CSVImportPreviewBuilder {
         rows.reserveCapacity(dataRecords.count)
 
         for record in dataRecords {
+            if record.sourceRecordNumber.isMultiple(of: 128) { try Task.checkCancellation() }
             let outcome = normalise(
                 record: record,
                 mapping: mapping,
+                expectedCurrencyCode: expectedCurrencyCode,
                 resolveCategoryID: resolveCategoryID
             )
             let duplicates = outcome.candidate.map(existingDuplicateIDs) ?? []
@@ -196,6 +200,7 @@ enum CSVImportPreviewBuilder {
     private static func normalise(
         record: CSVParsedRecord,
         mapping: CSVColumnMapping,
+        expectedCurrencyCode: String?,
         resolveCategoryID: (String) -> UUID?
     ) -> NormalisedOutcome {
         var issues: [CSVImportIssue] = []
@@ -255,6 +260,10 @@ enum CSVImportPreviewBuilder {
             }
         } else {
             issues.append(.missingCurrency)
+        }
+
+        if let expectedCurrencyCode, let currencyCode, currencyCode != expectedCurrencyCode {
+            issues.append(.currencyDoesNotMatchAccount(expected: expectedCurrencyCode))
         }
 
         // Kind and magnitude, per the declared convention.

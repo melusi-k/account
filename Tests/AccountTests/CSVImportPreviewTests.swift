@@ -159,10 +159,11 @@ struct CSVImportPreviewTests {
         unsigned.columnByField[.kind] = 4
         let preview = try CSVImportPreviewBuilder.build(records: try records(source), mapping: unsigned,
             resolveCategoryID: { $0 == "Groceries" ? UUID() : nil })
-        #expect(preview.rows.map(\.status) == [.valid, .valid, .invalid, .invalid])
+        #expect(preview.rows.map(\.status) == [.valid, .valid, .invalid, .needsReview])
         #expect(preview.rows.map { $0.candidate?.kind } == [.income, .expense, nil, nil])
         #expect(preview.rows[2].issues == [.kindRequired])
         #expect(preview.rows[3].issues == [.unsupportedKind(value: "unknown")])
+        #expect(!preview.canCommit)
     }
 
     @Test("A transfer row is refused rather than coerced into another kind")

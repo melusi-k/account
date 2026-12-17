@@ -91,19 +91,32 @@ final class ScreenCaptureUITests: XCTestCase {
         XCTAssertTrue(invalid.exists, "The invalid record was missing from the preview.")
 
         duplicate.tap()
-        app.buttons["Keep as a separate movement"].firstMatch.tap()
+        let keep = app.buttons["Keep as a separate movement"].firstMatch
+        XCTAssertTrue(keep.waitForExistence(timeout: 15))
+        shot(app, "04a-csv-duplicate-decision")
+        keep.tap()
         let duplicateBack = app.navigationBars["Record 2"].buttons.firstMatch
         if duplicateBack.isHittable { duplicateBack.tap() }
-        XCTAssertTrue(invalid.waitForExistence(timeout: 15))
-        invalid.tap()
-        app.buttons["Exclude this row"].firstMatch.tap()
+
+        // Decisions rebuild the preview. A SwiftUI List may return at a different scroll position,
+        // so a wait alone cannot find its offscreen rows. Locate the stable row ID in the list.
+        let invalidRow = app.descendants(matching: .any).matching(identifier: "csv.row.3").firstMatch
+        let invalidTarget = invalidRow.exists ? invalidRow : invalid
+        let invalidVisible = discoverPreviewControl(invalidTarget, in: app)
+        if !invalidVisible { shot(app, "04b-csv-after-keep-diagnostic") }
+        XCTAssertTrue(invalidVisible, "The invalid row was not reachable after keeping the duplicate.")
+        invalidTarget.tap()
+        let exclude = app.buttons["Exclude this row"].firstMatch
+        XCTAssertTrue(exclude.waitForExistence(timeout: 15))
+        shot(app, "04c-csv-invalid-row-decision")
+        exclude.tap()
         let invalidBack = app.navigationBars["Record 3"].buttons.firstMatch
         if invalidBack.isHittable { invalidBack.tap() }
 
         let review = app.buttons["csv.review-write-set"].firstMatch
-        XCTAssertTrue(review.waitForExistence(timeout: 20))
-        for _ in 0..<5 where !review.isHittable { app.swipeDown() }
-        XCTAssertTrue(review.isEnabled && review.isHittable)
+        let reviewVisible = discoverPreviewControl(review, in: app)
+        if !reviewVisible || !review.isEnabled { shot(app, "04d-csv-after-exclude-diagnostic") }
+        XCTAssertTrue(reviewVisible && review.isEnabled, "The exact write set was not available after resolving both flagged rows.")
         review.tap()
         let begin = app.buttons["csv.fixture.confirm-start"].firstMatch
         XCTAssertTrue(begin.waitForExistence(timeout: 10))
@@ -125,6 +138,21 @@ final class ScreenCaptureUITests: XCTestCase {
         let save = app.buttons["Save"].firstMatch
         XCTAssertTrue(save.waitForExistence(timeout: 20), "The Files export sheet did not offer to save the CSV.")
         shot(app, "07-csv-files-export")
+    }
+
+    /// Look in both directions after a navigation pop and a data refresh.
+    @MainActor
+    private func discoverPreviewControl(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        let list = app.collectionViews.firstMatch
+        for attempt in 0..<20 {
+            if element.exists && element.isHittable { return true }
+            if attempt < 10 {
+                if list.exists { list.swipeUp() } else { app.swipeUp() }
+            } else {
+                if list.exists { list.swipeDown() } else { app.swipeDown() }
+            }
+        }
+        return element.exists && element.isHittable
     }
 
     @MainActor

@@ -65,8 +65,15 @@ enum CSVTransactionExport {
             }
             decoded.append(CSVParsedRecord(sourceRecordNumber: row.sourceRecordNumber, fields: fields))
         }
-        var mapping = CSVColumnMapping.suggested(headers: header)
-        mapping.amountConvention = .unsignedAmountWithKind
+        // The exact v1 header matched above. Generic statement aliases are only suggestions:
+        // they don't define this format and must not decide which column supplies the kind.
+        let mapping = CSVColumnMapping(
+            hasHeaderRow: true,
+            columnByField: [.date: 1, .kind: 2, .amount: 3, .currency: 4,
+                            .description: 5, .category: 6, .note: 7],
+            amountConvention: .unsignedAmountWithKind
+        )
+        try mapping.validate(columnCount: header.count)
         return (decoded, mapping)
     }
 

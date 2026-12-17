@@ -11,6 +11,14 @@ on:
   schedule:
     - cron: '0 2 * * *'
   workflow_dispatch:
+    inputs:
+      screen:
+        description: Capture a named screen set
+        type: choice
+        options:
+          - rolling
+          - csv-preview
+        default: rolling
 
 permissions:
   contents: write
@@ -55,15 +63,22 @@ jobs:
             CODE_SIGNING_ALLOWED=NO
 
       - name: Capture the screens
+        env:
+          CAPTURE_SCREEN: ${{ inputs.screen }}
         run: |
           # The log is kept as a file as well as printed: when a capture fails, the failure has to
           # be readable afterwards. pipefail keeps the step's exit status tied to xcodebuild.
           set -o pipefail
+          if [[ "$CAPTURE_SCREEN" == "csv-preview" ]]; then
+            TESTS=(-only-testing:AccountUITests/ScreenCaptureUITests/testCaptureCSVPreviewFixture)
+          else
+            TESTS=(-only-testing:AccountUITests/ScreenCaptureUITests/testCaptureLightAppearance -only-testing:AccountUITests/ScreenCaptureUITests/testCaptureDarkAppearance)
+          fi
           xcodebuild test-without-building \
             -project account.xcodeproj \
             -scheme Account \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
-            -only-testing:AccountUITests/ScreenCaptureUITests \
+            "${TESTS[@]}" \
             -resultBundlePath "$RUNNER_TEMP/Capture.xcresult" \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/capture.log"
 

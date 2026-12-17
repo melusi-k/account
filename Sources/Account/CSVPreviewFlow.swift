@@ -29,13 +29,39 @@ struct CSVPreviewFlow: View {
     @State private var editingRow: CSVPreviewRowSelection?
     @State private var reviewedPlan: CSVPreviewWriteSet?
 
-    private var selectedAccount: FinancialAccountRecord? { accounts.first { $0.id == accountID } }
+    private struct AccountChoice: Identifiable {
+        let id: UUID
+        let name: String
+        let currencyCode: String
+    }
+
+    private var accountChoices: [AccountChoice] {
+        #if DEBUG
+        if csvCaptureFixture { return [AccountChoice(id: Self.fixtureAccountID, name: "Everyday", currencyCode: "ZAR")] }
+        #endif
+        return accounts.map { AccountChoice(id: $0.id, name: $0.name, currencyCode: $0.currencyCode) }
+    }
+
+    private var selectedAccount: AccountChoice? { accountChoices.first { $0.id == accountID } }
+
+    #if DEBUG
+    private static let fixtureAccountID = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
+    private static let fixtureCategoryID = UUID(uuidString: "10000000-0000-4000-8000-000000000002")!
+    private static let fixtureDuplicateID = UUID(uuidString: "10000000-0000-4000-8000-000000000003")!
+    private var csvCaptureFixture: Bool { ProcessInfo.processInfo.arguments.contains("-csvCaptureFixture") }
+    #endif
 
     var body: some View {
         List {
             Section {
                 Button("Choose CSV") { showingPicker = true }
                     .accessibilityIdentifier("csv.choose")
+                #if DEBUG
+                if csvCaptureFixture {
+                    Button("Load sample CSV", action: readCaptureFixture)
+                        .accessibilityIdentifier("csv.capture.load-fixture")
+                }
+                #endif
                 if reading != nil { ProgressView("Reading CSV") }
                 if let error { Text(error).foregroundStyle(.secondary).accessibilityIdentifier("csv.error") }
             } footer: {
@@ -121,12 +147,12 @@ struct CSVPreviewFlow: View {
         Section("Map columns") {
             Picker("Match against account", selection: $accountID) {
                 Text("Choose an account").tag(UUID?.none)
-                ForEach(accounts) { account in
+                ForEach(accountChoices) { account in
                     Text("\(account.name) (\(account.currencyCode))").tag(Optional(account.id))
                 }
             }
             .accessibilityIdentifier("csv.account")
-            if accounts.isEmpty { Text("Add a financial account in Settings > Accounts to check for possible duplicates.") }
+            if accountChoices.isEmpty { Text("Add a financial account in Settings > Accounts to check for possible duplicates.") }
             if let selectedAccount {
                 Toggle("Use \(selectedAccount.currencyCode) when a row has no currency", isOn: $useAccountCurrency)
             }
@@ -324,6 +350,41 @@ struct CSVPreviewFlow: View {
         }
     }
 
+    #if DEBUG
+    private func readCaptureFixture() {
+        clearDraft()
+        reading = Task {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".csv")
+            defer { try? FileManager.default.removeItem(at: url) }
+            do {
+                let fixture = """
+                date,description,amount,currency,category
+                2026-12-17,Salary,12400,ZAR,
+                2026-12-18,Incorrect amount,not-a-number,ZAR,
+                2026-12-19,Groceries,-285.50,ZAR,Groceries
+                """
+                try Data(fixture.utf8).write(to: url)
+                let result = try await CSVPreviewSource.read(url)
+                try Task.checkCancellation()
+                records = result
+                columnCount = result.map { $0.fields.count }.max() ?? 0
+            } catch is CancellationError { return }
+            catch {
+                guard !Task.isCancelled else { return }
+                self.error = CSVPreviewSource.message(for: error)
+            }
+            reading = nil
+        }
+    }
+
+    private static func sampleExistingMovement() throws -> CSVPreviewDuplicateKey.Indexed {
+        let value = CSVImportCandidate(kind: .income, date: try CivilDate(iso8601: "2026-12-17"),
+            amount: try DecimalAmount(value: "12400", currencyCode: "ZAR"), descriptionText: "Salary",
+            categoryLabel: nil, categoryID: nil, note: nil)
+        return CSVPreviewDuplicateKey.Indexed(key: CSVPreviewDuplicateKey(value), id: fixtureDuplicateID)
+    }
+    #endif
+
     private func buildPreview() {
         guard let account = selectedAccount else { return }
         clearPreview()
@@ -339,12 +400,18 @@ struct CSVPreviewFlow: View {
             let accountCurrency = account.currencyCode
             let confirmedMapping = fixedMapping
             let transactionQuery = FetchDescriptor<TransactionRecord>(predicate: #Predicate { $0.accountID == accountID })
-            let recorded = try context.fetch(transactionQuery).compactMap { CSVPreviewDuplicateKey.indexedRecord($0) }
-            let categoryRows = try FinancialCategoryManagement.active(in: context).compactMap { record -> (String, UUID)? in
+            var recorded = try context.fetch(transactionQuery).compactMap { CSVPreviewDuplicateKey.indexedRecord($0) }
+            var categoryRows = try FinancialCategoryManagement.active(in: context).compactMap { record -> (String, UUID)? in
                 guard let kind = record.kind,
                       FinancialCategoryRules.permittedUses(for: kind).contains(.expenseTransaction) else { return nil }
                 return (record.name, record.id)
             }
+            #if DEBUG
+            if csvCaptureFixture {
+                recorded = [try Self.sampleExistingMovement()]
+                categoryRows = [("Groceries", Self.fixtureCategoryID)]
+            }
+            #endif
             let categories = Dictionary(grouping: categoryRows, by: { $0.0 })
             let existing = Dictionary(grouping: recorded, by: \.key)
             reviewing = Task {

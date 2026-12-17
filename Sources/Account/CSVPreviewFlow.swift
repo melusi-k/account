@@ -5,10 +5,11 @@ import Synchronization
 import UIKit
 import UniformTypeIdentifiers
 
-/// First leg of FIN-17. There is deliberately no write action in this view.
+/// FIN-17 draft: resolve and review the exact write set before any writer is connected.
 struct CSVPreviewFlow: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
+    @AppStorage("accountingDay") private var accountingDay = 1
     @Query(filter: #Predicate<FinancialAccountRecord> { !$0.isArchived }, sort: \FinancialAccountRecord.name)
     private var accounts: [FinancialAccountRecord]
 
@@ -22,6 +23,11 @@ struct CSVPreviewFlow: View {
     @State private var useAccountCurrency = false
     @State private var preview: CSVImportPreview?
     @State private var error: String?
+    @State private var overrides: [Int: [CSVImportField: String]] = [:]
+    @State private var includedDuplicates: Set<Int> = []
+    @State private var excludedRows: Set<Int> = []
+    @State private var editingRow: CSVPreviewRowSelection?
+    @State private var reviewedPlan: CSVPreviewWriteSet?
 
     private var selectedAccount: FinancialAccountRecord? { accounts.first { $0.id == accountID } }
 
@@ -50,6 +56,13 @@ struct CSVPreviewFlow: View {
                         LabeledContent(status.label, value: "\(preview.count(of: status))")
                     }
                     if preview.rows.isEmpty { Text("There are no data rows after the header.") }
+                    if !preview.unresolvedRows.isEmpty {
+                        Text("Correct, keep or exclude each flagged row before reviewing the write set.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Button("Review write set") { reviewWriteSet(preview) }
+                        .disabled(!preview.canCommit)
+                        .accessibilityIdentifier("csv.review-write-set")
                 }
                 Section("Source rows") {
                     ForEach(preview.rows, id: \.sourceRecordNumber) { row in
@@ -80,9 +93,28 @@ struct CSVPreviewFlow: View {
                 if let url { read(url) }
             }
         }
-        .onChange(of: mapping) { _, _ in clearPreview() }
-        .onChange(of: accountID) { _, _ in useAccountCurrency = false; clearPreview() }
-        .onChange(of: useAccountCurrency) { _, _ in clearPreview() }
+        .sheet(item: $editingRow) { selected in
+            NavigationStack {
+                CSVPreviewRowEditor(
+                    recordNumber: selected.id,
+                    fields: CSVImportField.allCases.filter { !mapping.unusedFields.contains($0) },
+                    initialValues: editableValues(for: selected.row)
+                ) { changes in
+                    overrides[selected.id] = changes
+                    includedDuplicates.remove(selected.id)
+                    excludedRows.remove(selected.id)
+                    buildPreview()
+                }
+            }
+        }
+        .sheet(item: $reviewedPlan) { plan in
+            NavigationStack {
+                CSVPreviewWriteSetView(plan: plan)
+            }
+        }
+        .onChange(of: mapping) { _, _ in resetDecisions() }
+        .onChange(of: accountID) { _, _ in useAccountCurrency = false; resetDecisions() }
+        .onChange(of: useAccountCurrency) { _, _ in resetDecisions() }
     }
 
     private var mappingSection: some View {
@@ -145,6 +177,28 @@ struct CSVPreviewFlow: View {
 
     private func rowDetails(_ row: CSVImportPreviewRow) -> some View {
         List {
+            Section("Row decision") {
+                Button("Edit values for this import") { editingRow = CSVPreviewRowSelection(row: row) }
+                if row.status == .possibleDuplicate {
+                    if includedDuplicates.contains(row.sourceRecordNumber) {
+                        Text("Keep this row as a separate movement.")
+                        Button("Undo keep decision") { updateDecision(row, keep: false, exclude: false) }
+                    } else {
+                        Button("Keep as a separate movement") { updateDecision(row, keep: true, exclude: false) }
+                    }
+                }
+                if row.status == .excluded {
+                    Button("Review row again") { updateDecision(row, keep: false, exclude: false) }
+                } else {
+                    Button("Exclude this row") { updateDecision(row, keep: false, exclude: true) }
+                }
+                if overrides[row.sourceRecordNumber] != nil {
+                    Button("Restore original mapped values") {
+                        overrides.removeValue(forKey: row.sourceRecordNumber)
+                        updateDecision(row, keep: false, exclude: false)
+                    }
+                }
+            }
             Section("Result") {
                 LabeledContent("Status", value: row.status.label)
                 if let candidate = row.candidate {
@@ -167,6 +221,59 @@ struct CSVPreviewFlow: View {
         .navigationTitle("Record \(row.sourceRecordNumber)")
     }
 
+    private func editableValues(for row: CSVImportPreviewRow) -> [CSVImportField: String] {
+        var values = overrides[row.sourceRecordNumber] ?? [:]
+        for field in CSVImportField.allCases where values[field] == nil {
+            guard let column = mapping.column(for: field), row.rawFields.indices.contains(column) else { continue }
+            values[field] = row.rawFields[column]
+        }
+        return values
+    }
+
+    private func updateDecision(_ row: CSVImportPreviewRow, keep: Bool, exclude: Bool) {
+        let number = row.sourceRecordNumber
+        if keep { includedDuplicates.insert(number) } else { includedDuplicates.remove(number) }
+        if exclude { excludedRows.insert(number) } else { excludedRows.remove(number) }
+        buildPreview()
+    }
+
+    private func reviewWriteSet(_ preview: CSVImportPreview) {
+        guard let account = selectedAccount, preview.canCommit else { return }
+        do {
+            var completedByPeriod: [CivilDate: Bool] = [:]
+            let rows = try preview.writeSet.map { row -> CSVPreviewWriteSet.Row in
+                guard let candidate = row.candidate else { throw CSVPreviewReviewError.missingCandidate }
+                let period = try TransactionRules.period(containing: candidate.date, accountingDay: accountingDay)
+                let isCompleted: Bool
+                if let cached = completedByPeriod[period.startDate] {
+                    isCompleted = cached
+                } else {
+                    isCompleted = try IncomeManagement.isCompleted(period, in: context)
+                    completedByPeriod[period.startDate] = isCompleted
+                }
+                return CSVPreviewWriteSet.Row(
+                    id: row.sourceRecordNumber,
+                    candidate: candidate,
+                    existingDuplicateIDs: row.duplicateIDs,
+                    completedPeriod: isCompleted ? period : nil
+                )
+            }
+            reviewedPlan = CSVPreviewWriteSet(accountID: account.id, accountName: account.name, rows: rows,
+                excludedRecordNumbers: preview.rows.filter { $0.status == .excluded }.map(\.sourceRecordNumber))
+        } catch {
+            self.error = "The write set could not be checked against the current account. Preview the CSV again."
+        }
+    }
+
+    private func resetDecisions() {
+        overrides = [:]
+        includedDuplicates = []
+        excludedRows = []
+        editingRow = nil
+        reviewedPlan = nil
+        clearPreview()
+    }
+
     private func columnLabel(_ index: Int) -> String {
         let base = "Column \(index + 1)"
         guard mapping.hasHeaderRow, let header = records.first?.fields, header.indices.contains(index),
@@ -186,7 +293,7 @@ struct CSVPreviewFlow: View {
     private func clearDraft() {
         reading?.cancel()
         reading = nil
-        clearPreview()
+        resetDecisions()
         records = []
         columnCount = 0
         mapping = CSVColumnMapping()
@@ -223,6 +330,9 @@ struct CSVPreviewFlow: View {
         var fixedMapping = mapping
         fixedMapping.defaultCurrencyCode = useAccountCurrency ? account.currencyCode : nil
         let input = records
+        let rowEdits = overrides
+        let included = includedDuplicates
+        let excluded = excludedRows
         do {
             try fixedMapping.validate(columnCount: columnCount)
             let accountID: UUID? = account.id
@@ -244,6 +354,9 @@ struct CSVPreviewFlow: View {
                         records: input,
                         mapping: confirmedMapping,
                         expectedCurrencyCode: accountCurrency,
+                        overrides: rowEdits,
+                        excludedRecordNumbers: excluded,
+                        includedDuplicateRecordNumbers: included,
                         resolveCategoryID: { name in
                             guard let matches = categories[name], matches.count == 1 else { return nil }
                             return matches[0].1

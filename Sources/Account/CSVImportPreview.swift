@@ -100,16 +100,15 @@ struct CSVImportPreview: Equatable, Sendable {
         }
     }
 
-    /// Rows that still need a decision before the batch can be confirmed: review rows, and duplicate
-    /// rows the person has neither included nor excluded.
+    /// Every invalid or unresolved row needs an explicit correction or exclusion before confirm.
     var unresolvedRows: [CSVImportPreviewRow] {
         rows.filter { row in
             switch row.status {
-            case .needsReview:
+            case .needsReview, .invalid:
                 return true
             case .possibleDuplicate:
                 return !includedDuplicateRecordNumbers.contains(row.sourceRecordNumber)
-            case .valid, .invalid, .excluded:
+            case .valid, .excluded:
                 return false
             }
         }
@@ -130,6 +129,7 @@ enum CSVImportPreviewBuilder {
         records: [CSVParsedRecord],
         mapping: CSVColumnMapping,
         expectedCurrencyCode: String? = nil,
+        overrides: [Int: [CSVImportField: String]] = [:],
         excludedRecordNumbers: Set<Int> = [],
         includedDuplicateRecordNumbers: Set<Int> = [],
         resolveCategoryID: (String) -> UUID? = { _ in nil },
@@ -155,6 +155,7 @@ enum CSVImportPreviewBuilder {
                 record: record,
                 mapping: mapping,
                 expectedCurrencyCode: expectedCurrencyCode,
+                fieldOverrides: overrides[record.sourceRecordNumber] ?? [:],
                 resolveCategoryID: resolveCategoryID
             )
             let duplicates = outcome.candidate.map(existingDuplicateIDs) ?? []
@@ -201,11 +202,13 @@ enum CSVImportPreviewBuilder {
         record: CSVParsedRecord,
         mapping: CSVColumnMapping,
         expectedCurrencyCode: String?,
+        fieldOverrides: [CSVImportField: String],
         resolveCategoryID: (String) -> UUID?
     ) -> NormalisedOutcome {
         var issues: [CSVImportIssue] = []
 
         func value(_ field: CSVImportField) -> String? {
+            if let replacement = fieldOverrides[field] { return replacement }
             guard let column = mapping.columnByField[field],
                   record.fields.indices.contains(column) else { return nil }
             return record.fields[column]

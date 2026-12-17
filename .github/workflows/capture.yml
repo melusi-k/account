@@ -142,7 +142,10 @@ jobs:
           BRANCH="shots-${{ github.run_number }}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -b "$BRANCH"
+          # Base the set on main. A branch carrying this pull request's workflow edit cannot be
+          # created by the run token, which has no workflow permission; the images do not need it.
+          git fetch --quiet origin main
+          git checkout --detach origin/main
           mkdir -p "docs/screenshots/$BRANCH"
           find shots -name '*.png' -maxdepth 2 -exec cp {} "docs/screenshots/$BRANCH/" \;
           # The set names the head it shot, and says so if main moved while the run was going.
@@ -166,4 +169,4 @@ jobs:
           ls -la "docs/screenshots/$BRANCH"
           git add docs/screenshots
           git commit -m "Screenshots from run ${{ github.run_number }}" || echo "nothing to commit"
-          git push origin "$BRANCH"
+          git push origin "HEAD:refs/heads/$BRANCH"

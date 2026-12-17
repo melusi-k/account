@@ -14,7 +14,7 @@ This policy is identical in every project repository. It is written here to be r
 
 | Point | Where it is met |
 | --- | --- |
-| 1 | `.github/workflows/build-and-test.yml`, job `publish-milestone-release`. It needs `package-sideloadly-ipa`, which needs `build-and-test` and `thread-sanitizer`, and it runs on a push to `refs/heads/main`. It publishes with `--target "$GITHUB_SHA"`, the head the run verified. |
+| 1 | `.github/workflows/build-and-test.yml`, job `publish-milestone-release`. It needs `package-sideloadly-ipa`, which needs `build-and-test` and `thread-sanitizer`, and it runs on a push to `refs/heads/main`. It publishes with `--target "$GITHUB_SHA"`, the head the run verified. Pull requests do not build or validate the Release archive or IPA; those checks still run before a release is published from main. |
 | 2 | The same job's `needs` gate, and the step "Refuse to publish a head that is no longer main": it compares `github.sha` with main's current tip and publishes nothing when main has moved on. |
 | 3 | `.github/workflows/release-owed.yml` records merged heads that no published release covers. `.github/workflows/requeue-starved-release.yml` separately retries a push to `main` only when the failed or cancelled jobs ran zero steps. It stops at six total attempts for the same run, including the first attempt. A run cut by capacity publishes nothing. |
 | 4 | The `package-sideloadly-ipa` job resolves the version as `0.<milestone>.<run number>` and the build number as the run number. The `release_version` dispatch input exists for a deliberate version, and is the exception. |

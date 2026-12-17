@@ -51,9 +51,13 @@ final class MonthlyReviewScreenCaptureTests: XCTestCase {
         XCTAssertTrue(onceOff.waitForExistence(timeout: 20), "The Type menu offered no Once-off option.")
         onceOff.tap()
 
-        let amountField = app.textFields.matching(NSPredicate(format: "label BEGINSWITH %@", "Amount")).firstMatch
-        XCTAssertTrue(scrollToFind(amountField, in: app), "The commitment form has no reachable Amount field.")
+        // The form is presented over the commitments list. The first collection can be the list
+        // behind it, so swipe the frontmost surface as the commitment journey does.
+        let amountField = app.textFields["Amount"]
+        for _ in 0..<8 where !amountField.isHittable { app.swipeUp() }
+        XCTAssertTrue(amountField.isHittable, "The commitment form has no reachable Amount field. \(app.debugDescription)")
         amountField.tapAndTypeText("5000", in: app)
+        XCTAssertEqual(amountField.value as? String, "5000", "The seeded amount must reach the form before saving.")
 
         let save = app.buttons["Save"].firstMatch
         XCTAssertTrue(scrollToFind(save, in: app), "The commitment form Save button was not reachable.")

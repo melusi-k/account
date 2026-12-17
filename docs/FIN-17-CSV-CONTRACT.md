@@ -117,6 +117,26 @@ Re-importing an export is still subject to preview and duplicate review. The exp
 
 Set explicit maximum file bytes, record count, field length and column count after profiling on supported iOS devices. Reject over-limit input before expensive parsing where possible. Errors must identify the recoverable action (choose another file, correct mapping, review a row, or retry) and preserve no partial store writes. Do not claim performance limits until measured.
 
+## What a mapping declares
+
+A mapping is the person's statement about their own file. It carries the column indices, whether the
+first record is a header, the amount convention, the decimal convention, and one date convention
+chosen from an explicit list: `2026-12-17`, `20261217`, `17/12/2026`, `12/17/2026`, `17-12-2026`,
+`12-17-2026`, and a fixed-width month-name form such as `01Mar2026` (a one- or two-digit day, a
+three-letter month name matched against a fixed table rather than the device locale, and a
+four-digit year). No format is inferred from the values.
+
+Two further declarations make a real bank export importable:
+
+- a count of leading records that are not part of the table, applied before the header record is
+  read. The count is explicit and nothing detects where the table starts, because a guessed start is
+  a row silently dropped.
+- a default category for rows whose category cell is empty, used only where a category is required
+  (expense and refund). It is chosen once, shown on every row it settles, and never guessed.
+
+Automatic statement-format detection stays with #210/#211. These are the declarations a person can
+make when that detection is absent or wrong.
+
 ## Acceptance-criterion to evidence map
 
 | #92 acceptance criterion | Required automated evidence |

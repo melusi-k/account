@@ -11,6 +11,12 @@ on:
   schedule:
     - cron: '0 2 * * *'
   workflow_dispatch:
+    inputs:
+      screen:
+        description: Which capture to run
+        type: choice
+        options: [all, monthly-review]
+        default: all
 
 permissions:
   contents: write
@@ -55,15 +61,25 @@ jobs:
             CODE_SIGNING_ALLOWED=NO
 
       - name: Capture the screens
+        env:
+          CAPTURE_SCREEN: ${{ inputs.screen }}
         run: |
           # The log is kept as a file as well as printed: when a capture fails, the failure has to
           # be readable afterwards. pipefail keeps the step's exit status tied to xcodebuild.
           set -o pipefail
+          ONLY=(-only-testing:AccountUITests/ScreenCaptureUITests)
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            if [[ "$CAPTURE_SCREEN" == "monthly-review" ]]; then
+              ONLY=(-only-testing:AccountUITests/MonthlyReviewScreenCaptureTests)
+            else
+              ONLY+=(-only-testing:AccountUITests/MonthlyReviewScreenCaptureTests)
+            fi
+          fi
           xcodebuild test-without-building \
             -project account.xcodeproj \
             -scheme Account \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
-            -only-testing:AccountUITests/ScreenCaptureUITests \
+            "${ONLY[@]}" \
             -resultBundlePath "$RUNNER_TEMP/Capture.xcresult" \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/capture.log"
 

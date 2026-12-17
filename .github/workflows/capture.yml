@@ -13,9 +13,11 @@ on:
   workflow_dispatch:
     inputs:
       screen:
-        description: Which capture to run
+        description: 'Which capture to run'
         type: choice
-        options: [all, monthly-review]
+        options:
+          - all
+          - comparison
         default: all
 
 permissions:
@@ -64,23 +66,30 @@ jobs:
         env:
           CAPTURE_SCREEN: ${{ inputs.screen }}
         run: |
+          MONTHLY=()
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "${CAPTURE_SCREEN:-all}" == "all" ]]; then
+            MONTHLY=(-only-testing:AccountUITests/MonthlyReviewScreenCaptureTests)
+          fi
           # The log is kept as a file as well as printed: when a capture fails, the failure has to
           # be readable afterwards. pipefail keeps the step's exit status tied to xcodebuild.
           set -o pipefail
-          ONLY=(-only-testing:AccountUITests/ScreenCaptureUITests)
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
-            if [[ "$CAPTURE_SCREEN" == "monthly-review" ]]; then
-              ONLY=(-only-testing:AccountUITests/MonthlyReviewScreenCaptureTests)
-            else
-              ONLY+=(-only-testing:AccountUITests/MonthlyReviewScreenCaptureTests)
-            fi
-          fi
+          # A manual dispatch can ask for one screen by name. Those single-purpose captures exist
+          # because the tour guards every step: a screen it cannot reach costs an image and the run
+          # still reports success, which is evidence that lies. The named ones assert instead, so a
+          # screen they cannot reach is a red run. The nightly dispatch asks for nothing and runs
+          # everything.
+          ONLY=()
+          case "${{ inputs.screen }}" in
+            comparison) ONLY=(-only-testing:AccountUITests/ComparisonScreenCaptureTests) ;;
+            *) ONLY=(-only-testing:AccountUITests/ScreenCaptureUITests -only-testing:AccountUITests/ComparisonScreenCaptureTests) ;;
+          esac
           xcodebuild test-without-building \
             -project account.xcodeproj \
             -scheme Account \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
             "${ONLY[@]}" \
             -resultBundlePath "$RUNNER_TEMP/Capture.xcresult" \
+            "${MONTHLY[@]}" \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/capture.log"
 
       - name: Name the failing test when the capture fails
@@ -115,6 +124,9 @@ jobs:
           if-no-files-found: warn
 
       - name: Extract the PNGs
+        # A capture that fails must not take the images with it: whatever was photographed is still
+        # evidence, and the run is red on its own.
+        if: always()
         run: |
           mkdir -p shots
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Capture.xcresult" --output-path shots
@@ -123,6 +135,7 @@ jobs:
           if [ -f shots/manifest.json ]; then cat shots/manifest.json; fi
 
       - name: Publish the screenshots on a branch
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

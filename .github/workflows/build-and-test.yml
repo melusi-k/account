@@ -62,6 +62,7 @@ jobs:
         run: xcodegen generate
 
       # Share one exact device/runtime selector with Thread Sanitizer.
+      # Pin the installed simulator runtime version, not the similarly named Xcode SDK.
       - &select_ci_simulator
         name: Select the pinned iPhone simulator
         id: simulator

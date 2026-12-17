@@ -29,6 +29,8 @@ struct CSVPreviewFlow: View {
     @State private var excludedRows: Set<Int> = []
     @State private var editingRow: CSVPreviewRowSelection?
     @State private var reviewedPlan: CSVPreviewWriteSet?
+    @State private var inferenceQuestions: [CSVImportField] = []
+    @State private var inferenceNotes: [CSVImportField: String] = [:]
     #if DEBUG
     @State private var fixtureContainer: ModelContainer?
     #endif
@@ -77,6 +79,21 @@ struct CSVPreviewFlow: View {
                 if let error { Text(error).foregroundStyle(.secondary).accessibilityIdentifier("csv.error") }
             } footer: {
                 Text("Your file stays where it is. Its contents are read on this device and cleared when you close the preview. Nothing is imported here.")
+            }
+            if !inferenceQuestions.isEmpty {
+                Section("Needs your answer") {
+                    ForEach(inferenceQuestions, id: \.rawValue) { field in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(field.label)
+                            if let note = inferenceNotes[field] {
+                                Text(note).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    Text("The columns and formats below are where you answer these, and you can change anything the importer read correctly as well.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
             if !records.isEmpty {
                 mappingSection
@@ -159,7 +176,12 @@ struct CSVPreviewFlow: View {
             }
         }
         .onChange(of: mapping) { _, _ in resetDecisions() }
-        .onChange(of: accountID) { _, _ in useAccountCurrency = false; resetDecisions() }
+        .onChange(of: accountID) { _, newValue in
+            // A file with no currency column is read in the account's currency, which is the one
+            // fact the chosen account settles. The toggle stays there to turn it off.
+            useAccountCurrency = newValue != nil && mapping.columnByField[.currency] == nil
+            resetDecisions()
+        }
         .onChange(of: useAccountCurrency) { _, _ in resetDecisions() }
     }
 
@@ -375,10 +397,34 @@ struct CSVPreviewFlow: View {
         if mapping.amountConvention != .unsignedAmountWithKind { mapping.defaultKind = nil }
     }
 
+    /// Maps the file itself before asking anything. Header names first, then the values in each
+    /// column, then the one account when there is only one. Whatever is left over is shown as a
+    /// question, and every control below stays available to change the answer.
+    private func applyInference() {
+        #if DEBUG
+        // The capture lane drives the manual controls on purpose, so it keeps them unchanged.
+        if csvCaptureFixture { return }
+        #endif
+        guard !records.isEmpty else {
+            inferenceQuestions = []
+            inferenceNotes = [:]
+            return
+        }
+        let inference = CSVColumnInference.infer(records)
+        mapping = inference.mapping
+        inferenceQuestions = inference.questions
+        inferenceNotes = inference.notes
+        if accountID == nil {
+            accountID = CSVImportSetup.initialAccountID(choices: accountChoices.map(\.id))
+        }
+    }
+
     private func clearDraft() {
         reading?.cancel()
         reading = nil
         resetDecisions()
+        inferenceQuestions = []
+        inferenceNotes = [:]
         records = []
         columnCount = 0
         mapping = CSVColumnMapping()
@@ -416,6 +462,7 @@ struct CSVPreviewFlow: View {
                 records = result
                 columnCount = result.map { $0.fields.count }.max() ?? 0
                 if result.isEmpty { error = "This file has no CSV records. Choose another file." }
+                applyInference()
             } catch is CancellationError { return }
             catch {
                 guard !Task.isCancelled else { return }

@@ -10,6 +10,28 @@ struct CSVImportReceipt: Sendable, Equatable {
     let rows: [CSVTransactionExportRow]
     let transactionIDs: [UUID]
     let excludedRecordNumbers: [Int]
+    /// FIN-17: the batch this import recorded, so the receipt can name the import it belongs to.
+    let batchID: UUID
+}
+
+/// FIN-17: what a movement keeps about the row it came from. The raw cells and the corrections the
+/// person made are written with the entry; the file itself is not, and never was.
+enum CSVImportProvenance {
+    /// The reader's version, written onto every batch so a later reader can tell which rules produced
+    /// these rows.
+    static let parserVersion = "csv-record-parser/1"
+
+    static func json(rawFields: [String], corrections: [CSVImportField: String]) -> String {
+        var payload: [String: Any] = ["rawFields": rawFields]
+        if !corrections.isEmpty {
+            var map: [String: String] = [:]
+            for (field, value) in corrections { map[field.rawValue] = value }
+            payload["corrections"] = map
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
+              let text = String(data: data, encoding: .utf8) else { return "{}" }
+        return text
+    }
 }
 
 enum CSVAtomicImportError: Error, Equatable {
@@ -100,6 +122,18 @@ enum CSVAtomicImportWriter {
         let duplicates = Dictionary(grouping: existing, by: \.key)
         var closedPeriods: [CivilDate: Bool] = [:]
         let now = Date.now
+        // The batch is built before the entries so every entry can name it, and it is inserted in the
+        // same transaction: a batch with no entries, or entries with no batch, cannot be left behind.
+        let batch = ImportBatchRecord(
+            fileSHA256: plan.source.sha256,
+            fileByteCount: plan.source.byteCount,
+            parserVersion: plan.parserVersion,
+            adapterIdentifier: plan.adapterIdentifier,
+            rowCount: plan.rowCount,
+            importedRowCount: plan.rows.count,
+            accountID: selectedAccountID,
+            importedAt: now
+        )
         let pending = try plan.rows.map { row -> Pending in
             let candidate = row.candidate
             guard candidate.kind == .income || candidate.kind == .expense else {
@@ -143,7 +177,9 @@ enum CSVAtomicImportWriter {
                 accountID: validated.accountID, categoryID: validated.categoryID,
                 linkedExpectedEventID: validated.linkedExpectedEventID, linkedCommitmentID: validated.linkedCommitmentID,
                 linkedSavingsGoalID: validated.linkedSavingsGoalID, linkedTransactionID: validated.refundedTransactionID,
-                descriptionText: validated.descriptionText, note: validated.note, createdAt: now, updatedAt: now
+                descriptionText: validated.descriptionText, note: validated.note,
+                importBatchID: batch.id, sourceRecordNumber: row.id, sourceValuesJSON: row.sourceValuesJSON,
+                createdAt: now, updatedAt: now
             )
             let category: String?
             if let id = validated.categoryID {
@@ -170,6 +206,7 @@ enum CSVAtomicImportWriter {
 
         do {
             try context.transaction {
+                context.insert(batch)
                 for (index, row) in pending.enumerated() {
                     context.insert(row.movement)
                     if let audit = row.audit { context.insert(audit) }
@@ -217,7 +254,7 @@ enum CSVAtomicImportWriter {
         }
         return CSVImportReceipt(id: UUID(), accountID: selectedAccountID, accountName: account.name,
                                 rows: pending.map(\.export), transactionIDs: pending.map { $0.movement.id },
-                                excludedRecordNumbers: plan.excludedRecordNumbers)
+                                excludedRecordNumbers: plan.excludedRecordNumbers, batchID: batch.id)
     }
 
     /// The entries this import added, read back from the store by the identity the receipt carries. An

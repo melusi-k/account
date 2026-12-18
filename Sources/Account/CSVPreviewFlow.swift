@@ -146,8 +146,8 @@ struct CSVPreviewFlow: View {
                             rowDetails(row)
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(row.headline).lineLimit(2)
-                                Text(row.subtitle)
+                                Text(row.headline(mapping: mapping)).lineLimit(2)
+                                Text(row.subtitle(mapping: mapping))
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
                                 Text("Record \(row.sourceRecordNumber) · \(row.status.label)")
@@ -323,8 +323,8 @@ struct CSVPreviewFlow: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(row.headline).font(.headline)
-                    Text(row.subtitle).font(.subheadline).foregroundStyle(.secondary)
+                    Text(row.headline(mapping: mapping)).font(.headline)
+                    Text(row.subtitle(mapping: mapping)).font(.subheadline).foregroundStyle(.secondary)
                     Text("Record \(row.sourceRecordNumber) · \(row.status.label)")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -377,7 +377,7 @@ struct CSVPreviewFlow: View {
                 }
             }
         }
-        .navigationTitle(row.headline)
+        .navigationTitle(row.headline(mapping: mapping))
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -846,16 +846,34 @@ struct CSVPreviewDuplicateKey: Hashable, Sendable {
 
 private extension CSVImportPreviewRow {
     /// What the row is, before which record it is: the description a person recognises, with the
-    /// source record number kept as secondary information rather than the headline.
-    var headline: String {
+    /// source record number kept as secondary information rather than the headline. A row still in
+    /// review has no candidate, so the description is read from the cell the mapping points at; the
+    /// number is the headline only when the file gave no description at all.
+    func headline(mapping: CSVColumnMapping) -> String {
         if let description = candidate?.descriptionText, !description.isEmpty { return description }
+        if let description = cell(.description, mapping: mapping) { return description }
         return "Record \(sourceRecordNumber)"
     }
 
-    /// The date, amount and kind on one line, so a row can be recognised without opening it.
-    var subtitle: String {
-        guard let candidate else { return status.label }
-        return "\(candidate.date.iso8601) · \(candidate.amount.currencyCode) \(candidate.amount.canonicalValue) · \(candidate.kind.rawValue.capitalized)"
+    /// The date, amount and kind on one line, so a row can be recognised without opening it. While a
+    /// row is in review the line reports the date and amount as the file wrote them, because the
+    /// parsed ones do not exist yet.
+    func subtitle(mapping: CSVColumnMapping) -> String {
+        if let candidate {
+            return "\(candidate.date.iso8601) · \(candidate.amount.currencyCode) \(candidate.amount.canonicalValue) · \(candidate.kind.rawValue.capitalized)"
+        }
+        let amountText = cell(.amount, mapping: mapping)
+            ?? cell(.debit, mapping: mapping)
+            ?? cell(.credit, mapping: mapping)
+        let asWritten = [cell(.date, mapping: mapping), amountText].compactMap { $0 }
+        return asWritten.isEmpty ? status.label : asWritten.joined(separator: " · ")
+    }
+
+    /// The text of the cell the mapping points at for a field, when the file supplied one.
+    func cell(_ field: CSVImportField, mapping: CSVColumnMapping) -> String? {
+        guard let column = mapping.column(for: field), rawFields.indices.contains(column) else { return nil }
+        let text = rawFields[column].trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
     }
 
     /// The one issue that explains the row. A row read from a header line fails its date, its amount

@@ -189,6 +189,18 @@ final class ScreenCaptureUITests: XCTestCase {
             XCTAssertTrue(app.navigationBars["Coffee beans"].waitForExistence(timeout: 10),
                           "The row detail did not lead with the description the file gave the row.")
             shot(app, "04-csv-row-detail-labelled")
+
+            // Repair the row where it is: the fault is a missing category, so the row offers the
+            // category itself rather than sending the person into the full editor.
+            let fix = app.buttons["csv.row.5.category"].firstMatch
+            if fix.waitForExistence(timeout: 10) {
+                fix.tap()
+                let option = app.buttons["Groceries"].firstMatch
+                if option.waitForExistence(timeout: 10) { option.tap() }
+                XCTAssertTrue(app.staticTexts["Ready to review"].waitForExistence(timeout: 15),
+                              "The repaired row did not report itself ready.")
+                shot(app, "05-csv-row-repaired-in-place")
+            }
         }
     }
 

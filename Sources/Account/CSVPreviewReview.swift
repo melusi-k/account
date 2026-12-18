@@ -18,6 +18,13 @@ struct CSVPreviewWriteSet: Identifiable, Sendable {
     let accountName: String
     let rows: [Row]
     let excludedRecordNumbers: [Int]
+    /// Rows the preview still reported as unresolved when this plan was built. The writer refuses a plan
+    /// that carries any, so a future screen change cannot be the only thing standing between an
+    /// unresolved row and the store.
+    let unresolvedRecordNumbers: [Int]
+    /// Duplicate rows the person explicitly kept. A row whose movement already exists in the account is
+    /// written only when its record number is here, so a duplicate can never be added quietly.
+    let keptDuplicateRecordNumbers: [Int]
 }
 
 enum CSVPreviewReviewError: Error {

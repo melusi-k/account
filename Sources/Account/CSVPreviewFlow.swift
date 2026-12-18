@@ -67,6 +67,9 @@ struct CSVPreviewFlow: View {
     private static let fixtureDuplicateID = UUID(uuidString: "10000000-0000-4000-8000-000000000003")!
     private var csvCaptureFixture: Bool { ProcessInfo.processInfo.arguments.contains("-csvCaptureFixture") || fixtureCommitEnabled }
     private var fixtureCommitEnabled: Bool { ProcessInfo.processInfo.arguments.contains("-csvFixtureCommit") }
+    /// The capture lane that imports into the app's own store instead of the synthetic one, so the
+    /// receipt it captures is a real import into a real account.
+    private var realStoreSample: Bool { ProcessInfo.processInfo.arguments.contains("-csvRealStoreSample") }
     /// The capture lane that shows the auto-mapped open state, rather than driving the controls.
     private var autoMapFixture: Bool { ProcessInfo.processInfo.arguments.contains("-csvCaptureAutoMap") }
     #endif
@@ -207,13 +210,15 @@ struct CSVPreviewFlow: View {
             NavigationStack {
                 #if DEBUG
                 if fixtureCommitEnabled, let fixtureContainer {
-                    CSVFixtureConfirmedWriteView(plan: plan, accountingDay: accountingDay, container: fixtureContainer,
-                                                 clearSource: discardDraftAfterFixtureCommit)
+                    CSVImportConfirmView(plan: plan, accountingDay: accountingDay, container: fixtureContainer,
+                                         sample: true, clearSource: discardDraftAfterImport)
                 } else {
-                    CSVPreviewWriteSetView(plan: plan)
+                    CSVImportConfirmView(plan: plan, accountingDay: accountingDay, container: context.container,
+                                         sample: false, clearSource: discardDraftAfterImport)
                 }
                 #else
-                CSVPreviewWriteSetView(plan: plan)
+                CSVImportConfirmView(plan: plan, accountingDay: accountingDay, container: context.container,
+                                     sample: false, clearSource: discardDraftAfterImport)
                 #endif
             }
         }
@@ -569,7 +574,14 @@ struct CSVPreviewFlow: View {
                 )
             }
             reviewedPlan = CSVPreviewWriteSet(accountID: account.id, accountName: account.name, rows: rows,
-                excludedRecordNumbers: preview.rows.filter { $0.status == .excluded }.map(\.sourceRecordNumber))
+                excludedRecordNumbers: preview.rows.filter { $0.status == .excluded }.map(\.sourceRecordNumber),
+                // Carried so the writer can refuse on its own terms rather than trusting this screen.
+                unresolvedRecordNumbers: preview.rows
+                    .filter { $0.status == .needsReview || $0.status == .invalid }
+                    .map(\.sourceRecordNumber),
+                keptDuplicateRecordNumbers: preview.writeSet
+                    .filter { !$0.duplicateIDs.isEmpty }
+                    .map(\.sourceRecordNumber))
         } catch {
             self.error = "The write set could not be checked against the current account. Preview the CSV again."
         }
@@ -673,7 +685,13 @@ struct CSVPreviewFlow: View {
                 try Data(fixture.utf8).write(to: url)
                 let result = try await CSVPreviewSource.read(url)
                 try Task.checkCancellation()
-                fixtureContainer = try Self.makeFixtureContainer()
+                if realStoreSample {
+                    // The real-store capture lane: no synthetic container, and one spending category so an
+                    // expense row can be resolved exactly as a person would resolve it.
+                    try Self.ensureCaptureCategory(in: context)
+                } else {
+                    fixtureContainer = try Self.makeFixtureContainer()
+                }
                 records = result
                 columnCount = result.map { $0.fields.count }.max() ?? 0
                 applyInference()
@@ -687,7 +705,7 @@ struct CSVPreviewFlow: View {
     }
     #endif
 
-    private func discardDraftAfterFixtureCommit() {
+    private func discardDraftAfterImport() {
         // Keep the outcome sheet open for Files export, but drop file and review working data.
         clearPreview()
         records = []
@@ -778,6 +796,16 @@ struct CSVPreviewFlow: View {
             periodEndISO: "2026-12-31", accountID: fixtureAccountID, descriptionText: "Salary"))
         try context.save()
         return container
+    }
+
+    /// The real-store capture lane needs one spending category in the store it imports into. It creates
+    /// one only when there is none, and it never touches a transaction.
+    private static func ensureCaptureCategory(in context: ModelContext) throws {
+        let existing = try FinancialCategoryManagement.selectable(in: context, for: .expenseTransaction)
+        guard existing.isEmpty else { return }
+        context.insert(FinancialCategoryRecord(name: "Groceries",
+            kindRawValue: FinancialCategoryKind.expense.rawValue, sortOrder: 1))
+        try context.save()
     }
     #endif
 

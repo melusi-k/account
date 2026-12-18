@@ -57,14 +57,14 @@ struct CSVPreviewRowEditor: View {
                     .accessibilityIdentifier("csv.edit.\(field.rawValue)")
                 }
             } footer: {
-                Text("Edits apply to this preview only. Dates and amounts must still match the formats you chose. Enter an existing spending category by its name or leave it blank to review again.")
+                Text("Edits apply to this import only. Dates and amounts must still match the formats you chose. Enter an existing spending category by its name or leave it blank to review again.")
             }
         }
         .navigationTitle("Edit record \(recordNumber)")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Apply to preview") {
+                Button("Apply to these rows") {
                     apply(values)
                     dismiss()
                 }
@@ -84,7 +84,7 @@ struct CSVPreviewWriteSetView: View {
                 Text(plan.accountName)
                 LabeledContent("Rows to import", value: "\(plan.rows.count)")
                 LabeledContent("Rows excluded", value: "\(plan.excludedRecordNumbers.count)")
-                Text("This is a review only. No transactions have been added.")
+                Text("This is a review only. Nothing has been added yet.")
                     .foregroundStyle(.secondary)
             }
             Section("Write set") {
@@ -110,7 +110,7 @@ struct CSVPreviewWriteSetView: View {
         }
         .navigationTitle("Review write set")
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Back to preview") { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) { Button("Back to the rows") { dismiss() } }
         }
     }
 }

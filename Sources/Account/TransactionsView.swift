@@ -46,7 +46,7 @@ struct TransactionsView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button { showingCSVPreview = true } label: {
-                        Label("Preview a CSV", systemImage: "doc.text")
+                        Label("Import from a CSV", systemImage: "doc.text")
                     }
                     if periodIsCompleted {
                         Button {

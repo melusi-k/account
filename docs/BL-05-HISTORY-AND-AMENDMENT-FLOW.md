@@ -2,6 +2,8 @@
 
 **Status:** Product/design refinement accepted 1 December 2026; partial BL-05 implementation is present in the repository. This contract remains the expected interaction/behaviour baseline; code presence is not proof of full verification, acceptance or Phase 1 sign-off.
 
+**Decision of 18 December 2026:** a transaction is an append-only entry, balances are derived from the entries, and a correction is a reversing entry rather than an edit to history. See `docs/DECISION-APPEND-ONLY-TRANSACTIONS.md`. That decision governs the transaction record and new work from here; this contract still describes the amendment flow the app implements today.
+
 **Traceability:** PRD-001 history/version behaviour; AC-010, AC-022–AC-026 and applicable AC-047–AC-048; domain model contract; BL-05 issue #12.
 
 ## 1. Authority and version states

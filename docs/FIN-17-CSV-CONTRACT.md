@@ -119,12 +119,15 @@ Set explicit maximum file bytes, record count, field length and column count aft
 
 ## What a mapping declares
 
-A mapping is the person's statement about their own file. It carries the column indices, whether the
-first record is a header, the amount convention, the decimal convention, and one date convention
-chosen from an explicit list: `2026-12-17`, `20261217`, `17/12/2026`, `12/17/2026`, `17-12-2026`,
-`12-17-2026`, and a fixed-width month-name form such as `01Mar2026` (a one- or two-digit day, a
-three-letter month name matched against a fixed table rather than the device locale, and a
-four-digit year). No format is inferred from the values.
+A mapping is the person's statement about their own file. The importer proposes one before it asks
+anything: header names first, then the values in each column, then the only active account when there
+is exactly one. A field is only proposed when the file supports it; anything else is a question on the
+screen, with every control still available to change the answer. The mapping carries the column
+indices, whether the first record is a header, the amount convention, the decimal convention, and one
+date convention chosen from an explicit list: `2026-12-17`, `20261217`, `17/12/2026`, `12/17/2026`,
+`17-12-2026`, `12-17-2026`, and a fixed-width month-name form such as `01Mar2026` (a one- or two-digit
+day, a three-letter month name matched against a fixed table rather than the device locale, and a
+four-digit year). No format is inferred from a value the column does not agree with.
 
 Two further declarations make a real bank export importable:
 

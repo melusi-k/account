@@ -94,7 +94,7 @@ struct CSVPreviewFlow: View {
                 if reading != nil { ProgressView("Reading CSV") }
                 if let error { Text(error).foregroundStyle(.secondary).accessibilityIdentifier("csv.error") }
             } footer: {
-                Text("Your file stays where it is. Its contents are read on this device and cleared when you close this screen. You review every row before anything is added.")
+                Text("Your file stays where it is. Its contents are read on this device and cleared when you close the preview. Nothing is imported here.")
             }
             if !inferenceFindings.isEmpty {
                 Section("Found in your file") {
@@ -126,14 +126,14 @@ struct CSVPreviewFlow: View {
             if !records.isEmpty {
                 mappingSection
                 Section {
-                    Button("Check every row", action: buildPreview)
+                    Button("Preview rows", action: buildPreview)
                         .accessibilityIdentifier("csv.preview")
                         .disabled(reading != nil || reviewing != nil || selectedAccount == nil)
                     if reviewing != nil { ProgressView("Checking rows") }
                 }
             }
             if let preview {
-                Section("Rows") {
+                Section("Preview") {
                     ForEach(CSVImportRowStatus.allCases, id: \.rawValue) { status in
                         LabeledContent(status.label, value: "\(preview.count(of: status))")
                     }
@@ -182,10 +182,10 @@ struct CSVPreviewFlow: View {
                 }
             }
         }
-        .navigationTitle("Import from a CSV")
+        .navigationTitle("Preview a CSV")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") { clearDraft(); dismiss() }
+                Button("Close") { clearDraft(); dismiss() }
             }
         }
         .sheet(isPresented: $showingPicker) {
@@ -293,7 +293,7 @@ struct CSVPreviewFlow: View {
             .disabled(useVersionedExport || records.count < 2)
             .accessibilityIdentifier("csv.skip")
             if mapping.skipLeadingRecords > 0 {
-                Text("Records 1 to \(mapping.skipLeadingRecords) are left out of the rows.")
+                Text("Records 1 to \(mapping.skipLeadingRecords) are left out of the preview.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -384,6 +384,9 @@ struct CSVPreviewFlow: View {
                 }
                 if !row.duplicateIDs.isEmpty {
                     Text("\(row.duplicateIDs.count) existing movements on the selected account match the row. A match does not prove it is a duplicate.")
+                }
+                if !row.sourceIdentityIDs.isEmpty {
+                    Text("This file was imported before, and record \(row.sourceRecordNumber) is already on the selected account. Keeping this row would add it a second time.")
                 }
                 if let issue = row.primaryIssue {
                     Text(issue.explanation)
@@ -592,7 +595,7 @@ struct CSVPreviewFlow: View {
                     .filter { !$0.duplicateIDs.isEmpty }
                     .map(\.sourceRecordNumber))
         } catch {
-            self.error = "The write set could not be checked against the current account. Check the rows again."
+            self.error = "The write set could not be checked against the current account. Preview the CSV again."
         }
     }
 
@@ -846,7 +849,20 @@ struct CSVPreviewFlow: View {
             #else
             reader = context
             #endif
-            let recorded = try reader.fetch(transactionQuery).compactMap { CSVPreviewDuplicateKey.indexedRecord($0) }
+            let recordedMovements = try reader.fetch(transactionQuery)
+            let recorded = recordedMovements.compactMap { CSVPreviewDuplicateKey.indexedRecord($0) }
+            // FIN-17: which batches this account was imported from, so a movement can name the file and the
+            // row it came from. A hash is derived data: the file itself was read once and released.
+            let batchAccountID = account.id
+            let batches = try reader.fetch(FetchDescriptor<ImportBatchRecord>(
+                predicate: #Predicate { $0.accountID == batchAccountID }
+            ))
+            let batchHashes = Dictionary(batches.map { ($0.id, $0.fileSHA256) },
+                                         uniquingKeysWith: { first, _ in first })
+            let recordedSources = Dictionary(grouping: recordedMovements.compactMap {
+                CSVPreviewSourceKey.indexedRecord($0, batchHashes: batchHashes)
+            }, by: \.key)
+            let fileSHA256 = sourceIdentity?.sha256
             let categoryRows = try FinancialCategoryManagement.active(in: reader).compactMap { record -> (String, UUID)? in
                 guard let kind = record.kind,
                       FinancialCategoryRules.permittedUses(for: kind).contains(.expenseTransaction) else { return nil }
@@ -871,6 +887,12 @@ struct CSVPreviewFlow: View {
                         },
                         existingDuplicateIDs: { row in
                             existing[CSVPreviewDuplicateKey(row)]?.map(\.id) ?? []
+                        },
+                        existingSourceIdentityIDs: { recordNumber in
+                            guard let fileSHA256 else { return [] }
+                            let key = CSVPreviewSourceKey(fileSHA256: fileSHA256,
+                                                          sourceRecordNumber: recordNumber)
+                            return recordedSources[key]?.map(\.id) ?? []
                         }
                     )
                 }
@@ -993,7 +1015,7 @@ enum CSVPreviewSource {
         if let error = error as? CSVParserError {
             switch error {
             case .fileTooLarge, .tooManyRecords, .tooManyColumns, .fieldTooLarge:
-                return "This file is too large or complex for the import. Choose a smaller CSV."
+                return "This file is too large or complex for the preview. Choose a smaller CSV."
             case .invalidUTF8: return "This is not UTF-8 text. Export it as a UTF-8 CSV and try again."
             case .unexpectedQuote(let row, let column), .unexpectedCharacterAfterQuote(let row, let column),
                  .unterminatedQuotedField(let row, let column), .bareCarriageReturn(let row, let column):
@@ -1010,7 +1032,7 @@ enum CSVPreviewSource {
             }
         }
         // Never surface system descriptions: they can include a filename or path.
-        return "The CSV could not be opened. Check that the file is available, then try again."
+        return "The CSV preview could not be opened. Check that the file is available, then try again."
     }
 }
 
@@ -1042,6 +1064,37 @@ struct CSVPreviewDuplicateKey: Hashable, Sendable {
             key: CSVPreviewDuplicateKey(kind: record.kindRawValue, dateISO: record.dateISO, amount: amount),
             id: record.id
         )
+    }
+}
+
+/// FIN-17: where a movement came from inside one file, so the same statement row is recognised when the
+/// same file is chosen a second time. Keyed on the file's hash and the row's logical record number, never
+/// on the values the row happened to hold: two identical rows in one statement are two movements, and the
+/// same row read twice is one.
+struct CSVPreviewSourceKey: Hashable, Sendable {
+    struct Indexed: Sendable {
+        let key: CSVPreviewSourceKey
+        let id: UUID
+    }
+
+    private let fileSHA256: String
+    private let sourceRecordNumber: Int
+
+    init(fileSHA256: String, sourceRecordNumber: Int) {
+        self.fileSHA256 = fileSHA256
+        self.sourceRecordNumber = sourceRecordNumber
+    }
+
+    /// The movement's origin, when it was imported from a file whose batch the store still holds. A
+    /// movement written by hand, or one whose batch is gone, has no source identity and is never matched
+    /// here: an absent batch must not be read as a new statement.
+    @MainActor
+    static func indexedRecord(_ record: TransactionRecord, batchHashes: [UUID: String]) -> Indexed? {
+        guard let batchID = record.importBatchID,
+              let fileSHA256 = batchHashes[batchID],
+              let sourceRecordNumber = record.sourceRecordNumber else { return nil }
+        return Indexed(key: CSVPreviewSourceKey(fileSHA256: fileSHA256, sourceRecordNumber: sourceRecordNumber),
+                       id: record.id)
     }
 }
 

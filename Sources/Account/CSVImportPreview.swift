@@ -71,6 +71,10 @@ struct CSVImportPreviewRow: Equatable, Sendable {
     let issues: [CSVImportIssue]
     /// Existing movements this row may repeat. A duplicate is a review candidate, never a merge.
     let duplicateIDs: [UUID]
+    /// FIN-17: the existing movements this row was already imported as, matched on the file's hash and
+    /// this row's record number rather than on its values. Always a subset of `duplicateIDs`, kept apart
+    /// so the screen can say why the row is being questioned.
+    let sourceIdentityIDs: [UUID]
     let status: CSVImportRowStatus
 }
 
@@ -147,7 +151,8 @@ enum CSVImportPreviewBuilder {
         excludedRecordNumbers: Set<Int> = [],
         includedDuplicateRecordNumbers: Set<Int> = [],
         resolveCategoryID: (String) -> UUID? = { _ in nil },
-        existingDuplicateIDs: (CSVImportCandidate) -> [UUID] = { _ in [] }
+        existingDuplicateIDs: (CSVImportCandidate) -> [UUID] = { _ in [] },
+        existingSourceIdentityIDs: (Int) -> [UUID] = { _ in [] }
     ) throws -> CSVImportPreview {
         let columnCount = records.map(\.fields.count).max() ?? 0
         guard !records.isEmpty else {
@@ -178,7 +183,14 @@ enum CSVImportPreviewBuilder {
                 fieldOverrides: overrides[record.sourceRecordNumber] ?? [:],
                 resolveCategoryID: resolveCategoryID
             )
-            let duplicates = outcome.candidate.map(existingDuplicateIDs) ?? []
+            let valueMatches = outcome.candidate.map(existingDuplicateIDs) ?? []
+            // FIN-17: the same file chosen again is the same statement. A row is questioned even when the
+            // account holds no movement whose kind, date and amount match it, because the file itself says
+            // this row was already imported. The two kinds of match are folded into one list, in a stable
+            // order, so the include/exclude decision stays a single decision on the row.
+            let sourceMatches = existingSourceIdentityIDs(record.sourceRecordNumber)
+            var duplicates = valueMatches
+            for id in sourceMatches where !duplicates.contains(id) { duplicates.append(id) }
             let status = status(
                 for: outcome.issues,
                 duplicateIDs: duplicates,
@@ -190,6 +202,7 @@ enum CSVImportPreviewBuilder {
                 candidate: outcome.candidate,
                 issues: outcome.issues,
                 duplicateIDs: duplicates,
+                sourceIdentityIDs: sourceMatches,
                 status: status
             ))
         }

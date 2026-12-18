@@ -22,17 +22,19 @@ struct BackupRestoreView: View {
     var body: some View {
         Form {
             Section {
+                // The automatic path is a stored preference and a tested policy with nothing that runs
+                // it yet, so the switch is shown off and disabled rather than left green over nothing.
                 Toggle("Automatic backup", isOn: $automaticBackupEnabled)
-                if automaticBackupEnabled {
-                    automaticStatus
-                }
+                    .disabled(true)
+                Text(BackupSectionCopy.automaticNotActive)
+                    .foregroundStyle(.secondary)
                 // The deletion guidance (Decision 33, AC-004) sits in its own row, not the
                 // section footer: a footer's second Text is not reliably exposed to the
                 // accessibility tree, and the guidance must stay inspectable.
                 Text(BackupSectionCopy.deletionWarning)
                     .foregroundStyle(.secondary)
             } footer: {
-                Text(BackupSectionCopy.automaticBackupFooter)
+                Text("A backup file you save with the Files app is the working path on this build.")
             }
 
             Section {
@@ -87,21 +89,6 @@ struct BackupRestoreView: View {
         }
         .onChange(of: automaticBackupEnabled) { _, _ in
             backupState = AutomaticBackupPreferences.state(in: .standard)
-        }
-    }
-
-    @ViewBuilder
-    private var automaticStatus: some View {
-        if let lastSuccess = backupState.lastSuccessAt {
-            Text("Last backup: \(lastSuccess.formatted(date: .abbreviated, time: .shortened))")
-                .foregroundStyle(.secondary)
-        } else {
-            Text("No automatic backup yet.")
-                .foregroundStyle(.secondary)
-        }
-        if backupState.lastFailureAt != nil {
-            Text("The last automatic backup failed. account tries again later on its own.")
-                .foregroundStyle(.secondary)
         }
     }
 

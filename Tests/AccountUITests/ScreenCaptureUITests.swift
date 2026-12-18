@@ -198,9 +198,11 @@ final class ScreenCaptureUITests: XCTestCase {
                 let option = app.descendants(matching: .any)
                     .matching(NSPredicate(format: "label == %@", "Groceries")).firstMatch
                 if option.waitForExistence(timeout: 10) { option.tap() }
-                // Capture what the row shows after the repair, then say whether it settled: the image is
-                // the evidence either way, and this lane never gates a pull request.
-                let settled = app.staticTexts["Ready to review"].waitForExistence(timeout: 15)
+                // The row stops offering the repair once it is settled: that is the evidence the fix
+                // applied to this row. The image is taken either way; this lane never gates a PR.
+                let settledExpectation = XCTNSPredicateExpectation(
+                    predicate: NSPredicate(format: "exists == false"), object: fix)
+                let settled = XCTWaiter.wait(for: [settledExpectation], timeout: 15) == .completed
                 shot(app, "05-csv-row-repaired-in-place")
                 XCTAssertTrue(settled, "The repaired row did not report itself ready.")
             }

@@ -184,6 +184,10 @@ final class ScreenCaptureUITests: XCTestCase {
         let firstRow = app.descendants(matching: .any).matching(identifier: "csv.row.5").firstMatch
         if discoverPreviewControl(firstRow, in: app) {
             firstRow.tap()
+            // The row is named by what it is, not by its position: the description the file gave it
+            // is the title, and the record number stays on the secondary line.
+            XCTAssertTrue(app.navigationBars["Coffee beans"].waitForExistence(timeout: 10),
+                          "The row detail did not lead with the description the file gave the row.")
             shot(app, "04-csv-row-detail-labelled")
         }
     }

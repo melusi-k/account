@@ -385,6 +385,9 @@ struct CSVPreviewFlow: View {
                 if !row.duplicateIDs.isEmpty {
                     Text("\(row.duplicateIDs.count) existing movements on the selected account match the row. A match does not prove it is a duplicate.")
                 }
+                if !row.sourceIdentityIDs.isEmpty {
+                    Text("This file was imported before, and record \(row.sourceRecordNumber) is already on the selected account. Keeping this row would add it a second time.")
+                }
                 if let issue = row.primaryIssue {
                     Text(issue.explanation)
                 }
@@ -846,7 +849,20 @@ struct CSVPreviewFlow: View {
             #else
             reader = context
             #endif
-            let recorded = try reader.fetch(transactionQuery).compactMap { CSVPreviewDuplicateKey.indexedRecord($0) }
+            let recordedMovements = try reader.fetch(transactionQuery)
+            let recorded = recordedMovements.compactMap { CSVPreviewDuplicateKey.indexedRecord($0) }
+            // FIN-17: which batches this account was imported from, so a movement can name the file and the
+            // row it came from. A hash is derived data: the file itself was read once and released.
+            let batchAccountID = account.id
+            let batches = try reader.fetch(FetchDescriptor<ImportBatchRecord>(
+                predicate: #Predicate { $0.accountID == batchAccountID }
+            ))
+            let batchHashes = Dictionary(batches.map { ($0.id, $0.fileSHA256) },
+                                         uniquingKeysWith: { first, _ in first })
+            let recordedSources = Dictionary(grouping: recordedMovements.compactMap {
+                CSVPreviewSourceKey.indexedRecord($0, batchHashes: batchHashes)
+            }, by: \.key)
+            let fileSHA256 = sourceIdentity?.sha256
             let categoryRows = try FinancialCategoryManagement.active(in: reader).compactMap { record -> (String, UUID)? in
                 guard let kind = record.kind,
                       FinancialCategoryRules.permittedUses(for: kind).contains(.expenseTransaction) else { return nil }
@@ -871,6 +887,12 @@ struct CSVPreviewFlow: View {
                         },
                         existingDuplicateIDs: { row in
                             existing[CSVPreviewDuplicateKey(row)]?.map(\.id) ?? []
+                        },
+                        existingSourceIdentityIDs: { recordNumber in
+                            guard let fileSHA256 else { return [] }
+                            let key = CSVPreviewSourceKey(fileSHA256: fileSHA256,
+                                                          sourceRecordNumber: recordNumber)
+                            return recordedSources[key]?.map(\.id) ?? []
                         }
                     )
                 }
@@ -1042,6 +1064,37 @@ struct CSVPreviewDuplicateKey: Hashable, Sendable {
             key: CSVPreviewDuplicateKey(kind: record.kindRawValue, dateISO: record.dateISO, amount: amount),
             id: record.id
         )
+    }
+}
+
+/// FIN-17: where a movement came from inside one file, so the same statement row is recognised when the
+/// same file is chosen a second time. Keyed on the file's hash and the row's logical record number, never
+/// on the values the row happened to hold: two identical rows in one statement are two movements, and the
+/// same row read twice is one.
+struct CSVPreviewSourceKey: Hashable, Sendable {
+    struct Indexed: Sendable {
+        let key: CSVPreviewSourceKey
+        let id: UUID
+    }
+
+    private let fileSHA256: String
+    private let sourceRecordNumber: Int
+
+    init(fileSHA256: String, sourceRecordNumber: Int) {
+        self.fileSHA256 = fileSHA256
+        self.sourceRecordNumber = sourceRecordNumber
+    }
+
+    /// The movement's origin, when it was imported from a file whose batch the store still holds. A
+    /// movement written by hand, or one whose batch is gone, has no source identity and is never matched
+    /// here: an absent batch must not be read as a new statement.
+    @MainActor
+    static func indexedRecord(_ record: TransactionRecord, batchHashes: [UUID: String]) -> Indexed? {
+        guard let batchID = record.importBatchID,
+              let fileSHA256 = batchHashes[batchID],
+              let sourceRecordNumber = record.sourceRecordNumber else { return nil }
+        return Indexed(key: CSVPreviewSourceKey(fileSHA256: fileSHA256, sourceRecordNumber: sourceRecordNumber),
+                       id: record.id)
     }
 }
 

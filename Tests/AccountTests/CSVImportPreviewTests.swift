@@ -124,6 +124,94 @@ struct CSVImportPreviewTests {
         #expect(included.canCommit)
     }
 
+    @Test("A row from a file already imported is a duplicate even when no movement matches its values")
+    func recognisesAReimportBySourceIdentity() throws {
+        let source = """
+        date,description,amount,category
+        2026-12-02,Salary,1500.00,
+        """
+        let existing = UUID()
+        let preview = try CSVImportPreviewBuilder.build(
+            records: try records(source),
+            mapping: mapping(),
+            existingSourceIdentityIDs: { recordNumber in recordNumber == 2 ? [existing] : [] }
+        )
+
+        #expect(preview.rows[0].status == .possibleDuplicate)
+        #expect(preview.rows[0].sourceIdentityIDs == [existing])
+        #expect(preview.rows[0].duplicateIDs == [existing])
+        #expect(preview.writeSet.isEmpty)
+        #expect(!preview.canCommit)
+    }
+
+    @Test("A row the file has not been imported for stays valid")
+    func keepsANewSourceRowValid() throws {
+        let source = """
+        date,description,amount,category
+        2026-12-02,Salary,1500.00,
+        """
+        let preview = try CSVImportPreviewBuilder.build(
+            records: try records(source),
+            mapping: mapping(),
+            existingSourceIdentityIDs: { _ in [] }
+        )
+
+        #expect(preview.rows[0].status == .valid)
+        #expect(preview.rows[0].sourceIdentityIDs.isEmpty)
+        #expect(preview.rows[0].duplicateIDs.isEmpty)
+        #expect(preview.canCommit)
+    }
+
+    @Test("A value match and a source match on the same movement are reported once")
+    func mergesValueAndSourceMatches() throws {
+        let source = """
+        date,description,amount,category
+        2026-12-02,Salary,1500.00,
+        """
+        let existing = UUID()
+        let preview = try CSVImportPreviewBuilder.build(
+            records: try records(source),
+            mapping: mapping(),
+            existingDuplicateIDs: { _ in [existing] },
+            existingSourceIdentityIDs: { _ in [existing] }
+        )
+
+        #expect(preview.rows[0].duplicateIDs == [existing])
+        #expect(preview.rows[0].sourceIdentityIDs == [existing])
+        #expect(preview.rows[0].status == .possibleDuplicate)
+    }
+
+    @Test("A movement's source identity is its batch's file hash and its record number")
+    @MainActor
+    func indexesAMovementSourceIdentity() {
+        let batchID = UUID()
+        let imported = TransactionRecord(
+            kindRawValue: TransactionKind.expense.rawValue,
+            amountCanonical: "12.5",
+            currencyCode: "ZAR",
+            dateISO: "2026-12-01",
+            periodStartISO: "2026-12-01",
+            periodEndISO: "2026-12-31",
+            importBatchID: batchID,
+            sourceRecordNumber: 2
+        )
+
+        let indexed = CSVPreviewSourceKey.indexedRecord(imported, batchHashes: [batchID: "abc123"])
+        #expect(indexed?.key == CSVPreviewSourceKey(fileSHA256: "abc123", sourceRecordNumber: 2))
+        #expect(indexed?.id == imported.id)
+        #expect(CSVPreviewSourceKey.indexedRecord(imported, batchHashes: [:])?.key == nil)
+
+        let byHand = TransactionRecord(
+            kindRawValue: TransactionKind.expense.rawValue,
+            amountCanonical: "12.5",
+            currencyCode: "ZAR",
+            dateISO: "2026-12-01",
+            periodStartISO: "2026-12-01",
+            periodEndISO: "2026-12-31"
+        )
+        #expect(CSVPreviewSourceKey.indexedRecord(byHand, batchHashes: [batchID: "abc123"])?.key == nil)
+    }
+
     @Test("Debit and credit columns decide direction and refuse two filled amounts")
     func normalisesPairedAmountColumns() throws {
         let source = """

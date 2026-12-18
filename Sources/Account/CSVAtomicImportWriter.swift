@@ -1,7 +1,12 @@
 import Foundation
 import SwiftData
 
-struct CSVImportReceipt: Sendable {
+struct CSVImportReceipt: Sendable, Equatable {
+    /// The import's identity. The entries it created are named by `transactionIDs`; the identity stays
+    /// with the receipt and is never written onto a movement, so the record stays append-only.
+    let id: UUID
+    let accountID: UUID
+    let accountName: String
     let rows: [CSVTransactionExportRow]
     let transactionIDs: [UUID]
     let excludedRecordNumbers: [Int]
@@ -10,6 +15,12 @@ struct CSVImportReceipt: Sendable {
 enum CSVAtomicImportError: Error, Equatable {
     case notConfirmed
     case invalidWriteSet
+    /// The plan carried rows the preview still reported as unresolved.
+    case unresolvedRows([Int])
+    /// A row would add a movement the account already has, and it was not explicitly kept.
+    case duplicateNotResolved(Int)
+    /// The account the plan names is not in the store any more.
+    case accountMissing
     case unsupportedRow(Int)
     case staleReview(Int)
     case reasonRequired
@@ -44,17 +55,30 @@ enum CSVAtomicImportWriter {
     private static func write(_ plan: CSVPreviewWriteSet, confirmedPlanID: UUID?, accountingDay: Int,
                               amendmentReason: String?, container: ModelContainer, failAfter: Int?) throws -> CSVImportReceipt {
         guard plan.id == confirmedPlanID else { throw CSVAtomicImportError.notConfirmed }
+        // The writer enforces the review on its own terms, not on the screen's: an unresolved row or an
+        // undecided duplicate refuses the whole plan, whatever the caller believed it had resolved.
+        guard plan.unresolvedRecordNumbers.isEmpty else {
+            throw CSVAtomicImportError.unresolvedRows(plan.unresolvedRecordNumbers)
+        }
         guard !plan.rows.isEmpty,
               Set(plan.rows.map(\.id)).count == plan.rows.count,
               Set(plan.rows.map(\.id)).isDisjoint(with: plan.excludedRecordNumbers) else {
             throw CSVAtomicImportError.invalidWriteSet
+        }
+        if let undecided = plan.rows.first(where: {
+            !$0.existingDuplicateIDs.isEmpty && !plan.keptDuplicateRecordNumbers.contains($0.id)
+        }) {
+            throw CSVAtomicImportError.duplicateNotResolved(undecided.id)
         }
         let context = ModelContext(container)
         context.autosaveEnabled = false
         let selectedAccountID = plan.accountID
         guard let account = try context.fetch(FetchDescriptor<FinancialAccountRecord>(
             predicate: #Predicate { $0.id == selectedAccountID }
-        )).first, !account.isArchived, account.name == plan.accountName else {
+        )).first else {
+            throw CSVAtomicImportError.accountMissing
+        }
+        guard !account.isArchived, account.name == plan.accountName else {
             throw CSVAtomicImportError.invalidWriteSet
         }
         let reason: String?
@@ -191,8 +215,25 @@ enum CSVAtomicImportWriter {
         } catch {
             throw CSVAtomicImportError.verificationPending
         }
-        return CSVImportReceipt(rows: pending.map(\.export), transactionIDs: pending.map { $0.movement.id },
+        return CSVImportReceipt(id: UUID(), accountID: selectedAccountID, accountName: account.name,
+                                rows: pending.map(\.export), transactionIDs: pending.map { $0.movement.id },
                                 excludedRecordNumbers: plan.excludedRecordNumbers)
+    }
+
+    /// The entries this import added, read back from the store by the identity the receipt carries. An
+    /// import only ever adds entries, so this is also how a correction is checked later: the receipt
+    /// names exactly what the import put in, and nothing here reads or rewrites anything else.
+    static func exportEntries(of receipt: CSVImportReceipt, container: ModelContainer) throws -> [CSVTransactionExportRow] {
+        let context = ModelContext(container)
+        return try receipt.transactionIDs.map { id in
+            guard let record = try TransactionManagement.transaction(id: id, in: context),
+                  let date = record.date, let kind = record.kind, let amount = record.amount else {
+                throw CSVAtomicImportError.verificationPending
+            }
+            let category = try record.categoryID.flatMap { try FinancialCategoryManagement.label(for: $0, in: context) }
+            return CSVTransactionExportRow(date: date, kind: kind, amount: amount, description: record.descriptionText,
+                                           category: category, note: record.note, account: receipt.accountName)
+        }
     }
 
     private static func readAudit(id: UUID, in context: ModelContext) throws -> TransactionAmendmentRecord? {

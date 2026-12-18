@@ -96,6 +96,22 @@ A flagged row is repaired where it is read, not only in the full editor. The row
 - A bulk category covers exactly the rows whose category cell was empty, states the count, and leaves each of those rows individually correctable afterwards.
 - Repairing rows changes the write set only. Nothing is written until the write set is confirmed, which is still gated on #212.
 
+### The production writer
+
+The writer that adds entries to a real account is compiled in every configuration, not only Debug. It writes into the account selected in the mapping, whether that account already existed or was created in the flow.
+
+It refuses on its own terms, so a future screen change cannot bypass the review:
+
+- a plan that still carries an unresolved row is refused whole;
+- a row that would add a movement the account already has is refused unless it was explicitly kept, and the writer re-checks the live duplicates so a stale review is refused too;
+- an account that is not in the store, is archived, or no longer carries the name the review recorded is refused.
+
+Entries are append-only, per `DECISION-APPEND-ONLY-TRANSACTIONS.md`: an import adds entries with their own identity and never mutates or deletes history. The import's identity lives with its receipt, which names exactly the entries it added; the identity is not written onto a movement. A correction is a reversing entry of its own.
+
+The whole reviewed write set lands in one transaction or not at all. A failure part way through rolls back, and the writer then reads the store back in a fresh context: if it cannot prove the prepared entries are absent it reports the outcome as unverified and never invites a retry.
+
+The receipt states the account, the number of entries added, the rows excluded, and offers the export of exactly those entries.
+
 ### Existing-domain constraints to preserve
 
 - `TransactionManagement.validate` is the per-row domain preflight and must remain the source of transaction rules.

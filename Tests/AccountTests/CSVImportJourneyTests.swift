@@ -71,7 +71,8 @@ struct CSVImportJourneyTests {
                                    existingDuplicateIDs: row.duplicateIDs, completedPeriod: nil)
         }
         return CSVPreviewWriteSet(accountID: fixture.account.id, accountName: fixture.account.name,
-                                  rows: rows, excludedRecordNumbers: [3])
+                                  rows: rows, excludedRecordNumbers: [3],
+                                  unresolvedRecordNumbers: [], keptDuplicateRecordNumbers: [2])
     }
 
     @Test("File-backed CSV fixture round-trips pick, map, preview, resolve, confirm, import and export domain steps")

@@ -69,13 +69,17 @@ enum CSVColumnInference {
         }
 
         // 1b. A header name is the file's claim about a column, not proof of what it holds. A bank
-        //     statement's "Type" column says "Card purchase" or "EFT", not income or expense. Mapping
-        //     it as a kind would make every row an unsupported kind, and because a row with no kind
-        //     never reaches the category question, it would take the missing category with it. A kind
-        //     column whose values do not read as a kind is left unmapped and shows as left unmapped.
-        if hasHeaderRow, let kindColumn = mapping.columnByField[.kind],
-           !columnReadsAsKind(table: table, column: kindColumn) {
-            mapping.columnByField[.kind] = nil
+        //     statement's "Type" column says "Card purchase", not income or expense, and a column
+        //     headed "Amount" can hold a time. Every field whose values can be checked is checked
+        //     before it is trusted: a column that does not read as the field its header claims is left
+        //     unmapped, so the steps below find the real column by its values or ask, instead of
+        //     flagging every row for a fault the file does not have.
+        if hasHeaderRow {
+            for field in [CSVImportField.date, .amount, .debit, .credit, .currency, .kind] {
+                guard let column = mapping.columnByField[field],
+                      !columnReads(as: field, table: table, column: column) else { continue }
+                mapping.columnByField[field] = nil
+            }
         }
 
         // 3. Dates: the column, then the format that column actually agrees with.
@@ -210,19 +214,36 @@ enum CSVColumnInference {
         return "text, left unmapped"
     }
 
-    /// Whether a column's filled values read as a movement kind or direction at all.
-    private static func columnReadsAsKind(table: ArraySlice<CSVParsedRecord>, column: Int) -> Bool {
+    /// Whether a column's filled values read as the field its header claims.
+    private static func columnReads(as field: CSVImportField, table: ArraySlice<CSVParsedRecord>, column: Int) -> Bool {
         var filled = 0
-        var kinds = 0
+        var reading = 0
         for record in table {
             guard record.fields.indices.contains(column) else { continue }
             let text = record.fields[column].trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { continue }
             filled += 1
-            if readsAsKind(text) { kinds += 1 }
+            if reads(text, as: field) { reading += 1 }
         }
-        guard filled > 0 else { return false }
-        return Double(kinds) / Double(filled) >= agreement
+        // Nothing to judge from: the mapping stands, and the rows will say what they need.
+        guard filled > 0 else { return true }
+        return Double(reading) / Double(filled) >= agreement
+    }
+
+    private static func reads(_ text: String, as field: CSVImportField) -> Bool {
+        switch field {
+        case .date:
+            return CSVDateFormat.allCases.contains { CSVDateText.civilDate(from: text, format: $0) != nil }
+        case .amount, .debit, .credit:
+            return CSVDecimalText.parse(text, convention: .dotDecimalPoint) != nil
+                || CSVDecimalText.parse(text, convention: .commaDecimalPoint) != nil
+        case .currency:
+            return currencyCodes.contains(text.uppercased())
+        case .kind:
+            return readsAsKind(text)
+        default:
+            return true
+        }
     }
 
     /// The same vocabulary the preview uses to read a kind cell, so the two cannot disagree.

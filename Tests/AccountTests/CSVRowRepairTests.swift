@@ -76,8 +76,8 @@ struct CSVRowRepairTests {
         // The two expense rows with an empty category cell, and nothing else: the row the file gave a
         // category to, and the income row that needs none, are both left out.
         #expect(missing.map(\.sourceRecordNumber) == [2, 5])
-        #expect(before.rows.first { $0.sourceRecordNumber == 3 }?.status == .valid)
-        #expect(before.rows.first { $0.sourceRecordNumber == 4 }?.status == .valid)
+        #expect(before.rows.first(where: { $0.sourceRecordNumber == 3 })?.status == .valid)
+        #expect(before.rows.first(where: { $0.sourceRecordNumber == 4 })?.status == .valid)
 
         let updated = CSVRowRepairs.applying(categoryLabel: "Groceries", to: missing, overrides: [:])
         #expect(Set(updated.keys) == [2, 5])
@@ -85,16 +85,16 @@ struct CSVRowRepairTests {
         #expect(updated[4] == nil)
 
         let after = try preview(source, overrides: updated)
-        #expect(after.rows.first { $0.sourceRecordNumber == 2 }?.status == .valid)
-        #expect(after.rows.first { $0.sourceRecordNumber == 5 }?.status == .valid)
+        #expect(after.rows.first(where: { $0.sourceRecordNumber == 2 })?.status == .valid)
+        #expect(after.rows.first(where: { $0.sourceRecordNumber == 5 })?.status == .valid)
         // The row that already had its own category keeps it.
-        #expect(after.rows.first { $0.sourceRecordNumber == 3 }?.candidate?.categoryLabel == "Transport")
+        #expect(after.rows.first(where: { $0.sourceRecordNumber == 3 })?.candidate?.categoryLabel == "Transport")
         #expect(after.canCommit)
 
         // A row is still individually correctable after the bulk apply.
         let corrected = try preview(source, overrides: CSVRowRepairs.applying(categoryLabel: "Transport", to: [missing[0]], overrides: updated))
-        #expect(corrected.rows.first { $0.sourceRecordNumber == 2 }?.candidate?.categoryLabel == "Transport")
-        #expect(corrected.rows.first { $0.sourceRecordNumber == 5 }?.candidate?.categoryLabel == "Groceries")
+        #expect(corrected.rows.first(where: { $0.sourceRecordNumber == 2 })?.candidate?.categoryLabel == "Transport")
+        #expect(corrected.rows.first(where: { $0.sourceRecordNumber == 5 })?.candidate?.categoryLabel == "Groceries")
     }
 
     @Test("An amount typed for a row clears its format fault and leaves the other rows alone")

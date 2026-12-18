@@ -77,9 +77,9 @@ struct CSVImportWriterTests {
                                    sourceValuesJSON: CSVImportProvenance.json(rawFields: row.rawFields, corrections: [:]))
         }
         return CSVPreviewWriteSet(accountID: accountID ?? fixture.account.id, accountName: fixture.account.name,
-            rows: rows,
             source: CSVImportSourceIdentity(sha256: String(repeating: "0", count: 64), byteCount: 0),
             parserVersion: CSVImportProvenance.parserVersion, adapterIdentifier: nil, rowCount: preview.rows.count,
+            rows: rows,
             excludedRecordNumbers: preview.rows.filter { $0.status == .excluded }.map(\.sourceRecordNumber),
             unresolvedRecordNumbers: unresolved, keptDuplicateRecordNumbers: kept)
     }

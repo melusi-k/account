@@ -500,7 +500,7 @@ struct CSVPreviewFlow: View {
                     .textInputAutocapitalization(.never)
                     .accessibilityIdentifier("csv.row.\(row.sourceRecordNumber).\(field.rawValue)Field")
                 Button("Use it") {
-                    applyRepair(field, value: repairDrafts[draftKey(row, field)] ?? "", to: row)
+                    applyRepair(field, value: repairDrafts[draftKey(row, field: field)] ?? "", to: row)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityIdentifier("csv.row.\(row.sourceRecordNumber).\(field.rawValue)Apply")
@@ -519,8 +519,8 @@ struct CSVPreviewFlow: View {
 
     private func draftBinding(_ row: CSVImportPreviewRow, field: CSVImportField) -> Binding<String> {
         Binding(
-            get: { repairDrafts[draftKey(row, field)] ?? "" },
-            set: { repairDrafts[draftKey(row, field)] = $0 }
+            get: { repairDrafts[draftKey(row, field: field)] ?? "" },
+            set: { repairDrafts[draftKey(row, field: field)] = $0 }
         )
     }
 
@@ -531,7 +531,7 @@ struct CSVPreviewFlow: View {
         let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         overrides[row.sourceRecordNumber, default: [:]][field] = text
-        repairDrafts[draftKey(row, field)] = ""
+        repairDrafts[draftKey(row, field: field)] = ""
         buildPreview()
     }
 

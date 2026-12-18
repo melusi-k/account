@@ -25,6 +25,7 @@ struct CSVPreviewFlow: View {
     @State private var preview: CSVImportPreview?
     @State private var error: String?
     @State private var overrides: [Int: [CSVImportField: String]] = [:]
+    @State private var repairDrafts: [String: String] = [:]
     @State private var includedDuplicates: Set<Int> = []
     @State private var excludedRows: Set<Int> = []
     @State private var editingRow: CSVPreviewRowSelection?
@@ -158,10 +159,21 @@ struct CSVPreviewFlow: View {
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
+                                if overrides[row.sourceRecordNumber] != nil {
+                                    Text("Changed for this import")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
                             }
                         }
                         .accessibilityIdentifier("csv.row.\(row.sourceRecordNumber)")
+                        // The repair sits on the row it settles, so a file with many flagged rows is
+                        // worked through here instead of one detail screen at a time.
+                        repairControl(for: row)
                     }
+                }
+                if !rowsMissingCategory(in: preview).isEmpty {
+                    bulkCategorySection(preview)
                 }
             }
         }
@@ -319,8 +331,11 @@ struct CSVPreviewFlow: View {
         }
     }
 
-    private func rowDetails(_ row: CSVImportPreviewRow) -> some View {
-        List {
+    private func rowDetails(_ selection: CSVImportPreviewRow) -> some View {
+        // Re-read the row from the live preview, so a repair applied here shows its result here rather
+        // than on a copy taken when the row was opened.
+        let row = preview?.rows.first { $0.sourceRecordNumber == selection.sourceRecordNumber } ?? selection
+        return List {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(row.headline(mapping: mapping)).font(.headline)
@@ -330,6 +345,7 @@ struct CSVPreviewFlow: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            repairSection(for: row)
             Section("Row decision") {
                 Button("Edit values for this import") { editingRow = CSVPreviewRowSelection(row: row) }
                 if row.status == .possibleDuplicate {
@@ -394,6 +410,133 @@ struct CSVPreviewFlow: View {
         let number = row.sourceRecordNumber
         if keep { includedDuplicates.insert(number) } else { includedDuplicates.remove(number) }
         if exclude { excludedRows.insert(number) } else { excludedRows.remove(number) }
+        buildPreview()
+    }
+
+    // MARK: - Repairing a row in place
+
+    private func rowsMissingCategory(in preview: CSVImportPreview) -> [CSVImportPreviewRow] {
+        CSVRowRepairs.rowsMissingCategory(in: preview)
+    }
+
+    /// The bulk route for a statement where many expenses carry no category at all. It covers only the
+    /// rows whose category cell was empty, and each of those stays individually correctable afterwards.
+    private func bulkCategorySection(_ preview: CSVImportPreview) -> some View {
+        let rows = rowsMissingCategory(in: preview)
+        return Section("Rows without a category") {
+            Text("\(rows.count) row\(rows.count == 1 ? "" : "s") here \(rows.count == 1 ? "has" : "have") no category. Apply one to \(rows.count == 1 ? "it" : "them"), then correct any row that needs a different one. Nothing is written until you review the write set.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Menu {
+                ForEach(categories, id: \.id) { category in
+                    Button(category.name) { applyBulkCategory(category.name, to: rows) }
+                }
+            } label: {
+                Label("Apply a category to the \(rows.count) row\(rows.count == 1 ? "" : "s") without one", systemImage: "tag")
+            }
+            .accessibilityIdentifier("csv.bulk-category")
+        }
+    }
+
+    /// The one control that settles the fault this row actually has. Nothing else is offered here, so a
+    /// row is fixed one fault at a time.
+    @ViewBuilder
+    private func repairControl(for row: CSVImportPreviewRow) -> some View {
+        switch CSVRowRepair.forRow(row) {
+        case .category(_):
+            Menu {
+                ForEach(categories, id: \.id) { category in
+                    Button(category.name) { applyRepair(.category, value: category.name, to: row) }
+                }
+            } label: {
+                Label("Choose a category for this row", systemImage: "tag")
+            }
+            .accessibilityIdentifier("csv.row.\(row.sourceRecordNumber).category")
+        case .amount:
+            cellControl(row: row, field: .amount, title: "Amount")
+        case .date:
+            cellControl(row: row, field: .date, title: "Date")
+        case .fullSheet:
+            EmptyView()
+        }
+    }
+
+    /// The repair on the row detail screen, where there is room to say what the file wrote.
+    @ViewBuilder
+    private func repairSection(for row: CSVImportPreviewRow) -> some View {
+        let repair = CSVRowRepair.forRow(row)
+        if repair == .fullSheet {
+            EmptyView()
+        } else {
+            Section("Fix this row") {
+                repairControl(for: row)
+                Text(repairHint(repair))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func repairHint(_ repair: CSVRowRepair) -> String {
+        switch repair {
+        case .category(_):
+            return "This sets the category for this row only. The file gave the row none."
+        case .amount:
+            return "The amount did not read. Type it as the file should have written it; only this row changes."
+        case .date:
+            return "The date did not read. Type it in the format the mapping declares; only this row changes."
+        case .fullSheet:
+            return ""
+        }
+    }
+
+    private func cellControl(row: CSVImportPreviewRow, field: CSVImportField, title: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                TextField(title, text: draftBinding(row, field: field))
+                    .textFieldStyle(.roundedBorder)
+                    .keyboardType(field == .amount ? .decimalPad : .numbersAndPunctuation)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .accessibilityIdentifier("csv.row.\(row.sourceRecordNumber).\(field.rawValue)Field")
+                Button("Use it") {
+                    applyRepair(field, value: repairDrafts[draftKey(row, field)] ?? "", to: row)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("csv.row.\(row.sourceRecordNumber).\(field.rawValue)Apply")
+            }
+            if let written = row.cell(field, mapping: mapping) {
+                Text("The file wrote \(written). Nothing changes unless you type a replacement.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func draftKey(_ row: CSVImportPreviewRow, field: CSVImportField) -> String {
+        "\(row.sourceRecordNumber)-\(field.rawValue)"
+    }
+
+    private func draftBinding(_ row: CSVImportPreviewRow, field: CSVImportField) -> Binding<String> {
+        Binding(
+            get: { repairDrafts[draftKey(row, field)] ?? "" },
+            set: { repairDrafts[draftKey(row, field)] = $0 }
+        )
+    }
+
+    /// Applies one repair to one row. The override replaces that cell for that row only, so a value the
+    /// file did provide is changed only when the person types a replacement, and the preview is rebuilt
+    /// at once so the row shows its new status where it was repaired.
+    private func applyRepair(_ field: CSVImportField, value: String, to row: CSVImportPreviewRow) {
+        let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        overrides[row.sourceRecordNumber, default: [:]][field] = text
+        repairDrafts[draftKey(row, field)] = ""
+        buildPreview()
+    }
+
+    private func applyBulkCategory(_ label: String, to rows: [CSVImportPreviewRow]) {
+        overrides = CSVRowRepairs.applying(categoryLabel: label, to: rows, overrides: overrides)
         buildPreview()
     }
 
@@ -876,16 +1019,6 @@ private extension CSVImportPreviewRow {
         return text.isEmpty ? nil : text
     }
 
-    /// The one issue that explains the row. A row read from a header line fails its date, its amount
-    /// and its currency for the same reason, so the screen reports the first real fault and says how
-    /// many follow from it instead of piling consequences on as separate errors.
-    var primaryIssue: CSVImportIssue? {
-        issues.first(where: { !$0.isReviewable }) ?? issues.first
-    }
-
-    var additionalIssueCount: Int {
-        max(0, issues.count - 1)
-    }
 }
 
 private extension CSVImportField {

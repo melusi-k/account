@@ -100,7 +100,7 @@ struct AutomaticBackupWiringTests {
         let fresh = try ModelContainer(for: schema, migrationPlan: AccountMigrationPlan.self,
                                        configurations: [ModelConfiguration(url: freshURL)])
         let restoredContext = ModelContext(fresh)
-        let restore = try ArchiveBackup.restore(data, secret: .passphrase("correct horse"), mode: .replace,
+        let restore = try ArchiveBackupService.restore(data, secret: .passphrase("correct horse"), mode: .replace,
                                                 into: restoredContext, defaults: fixture.defaults,
                                                 safetyBackup: {})
         guard case .replaced(let summary) = restore else {

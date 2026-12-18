@@ -106,8 +106,45 @@ jobs:
             say "the newest release is $REL_TAG from \`$REL_SHA\`"
           fi
 
+          # A release that lands later covers an earlier owed head. Say so on the
+          # record, with the release and the head that carried it, then close the
+          # debt record so that an open one always means a head still owes a release.
+          # Settling is a separate question from whether main's tip owes anything: a
+          # release sitting on the tip settles the debts it covers just as a release
+          # behind the tip does, so this runs before the tip case returns.
+          settle_debts() {
+            local CLOSED=0
+            local NUMBER HEAD COVERAGE
+            if [[ -z "$REL_TAG" || -z "$REL_SHA" ]]; then
+              say "there is no release to compare against, so no debt record can be closed"
+              return 0
+            fi
+            for NUMBER in $(jq -r '[.[] | select(.state=="open" and (.title | startswith("Release owed: "))) | .number] | .[]' "$RUNNER_TEMP/issues.json"); do
+              HEAD="$(jq -r --argjson n "$NUMBER" '[.[] | select(.number==$n) | .body] | first' "$RUNNER_TEMP/issues.json" | sed -nE 's/.*Head: `([0-9a-f]{40})`.*/\1/p' | head -1)"
+              if [[ -z "$HEAD" ]]; then
+                continue
+              fi
+              if gh issue view "$NUMBER" --repo "$REPO" --json comments --jq '[.comments[].body] | join("\n")' | grep -qF "Paid by $REL_TAG"; then
+                continue
+              fi
+              COVERAGE="$(gh api "repos/$REPO/compare/$HEAD...$REL_SHA" --jq .status || echo "")"
+              if [[ "$COVERAGE" == "ahead" || "$COVERAGE" == "identical" ]]; then
+                printf 'Paid by %s, published from head `%s`. This head was carried by that release.\n' "$REL_TAG" "$REL_SHA" > "$RUNNER_TEMP/paid.md"
+                gh issue comment "$NUMBER" --repo "$REPO" --body-file "$RUNNER_TEMP/paid.md"
+                gh issue close "$NUMBER" --repo "$REPO" --reason completed
+                say "#$NUMBER paid by $REL_TAG from head \`$REL_SHA\` and closed"
+                CLOSED=$((CLOSED+1))
+              fi
+            done
+            if [[ "$CLOSED" == "0" ]]; then
+              say "no open debt record was paid by $REL_TAG"
+            fi
+            return 0
+          }
+
           if [[ "$REL_SHA" == "$TIP" ]]; then
             say "release $REL_TAG already covers main's tip, nothing owed"
+            settle_debts
             exit 0
           fi
 
@@ -153,31 +190,4 @@ jobs:
             fi
           done
 
-          # A release that lands later covers an earlier owed head. Say so on the
-          # record, with the release and the head that carried it, then close the
-          # debt record so that an open one always means a head still owes a release.
-          if [[ -z "$REL_TAG" || -z "$REL_SHA" ]]; then
-            say "there is no release to compare against, so no debt record can be closed"
-            exit 0
-          fi
-          CLOSED=0
-          for NUMBER in $(jq -r '[.[] | select(.state=="open" and (.title | startswith("Release owed: "))) | .number] | .[]' "$RUNNER_TEMP/issues.json"); do
-            HEAD="$(jq -r --argjson n "$NUMBER" '[.[] | select(.number==$n) | .body] | first' "$RUNNER_TEMP/issues.json" | sed -nE 's/.*Head: `([0-9a-f]{40})`.*/\1/p' | head -1)"
-            if [[ -z "$HEAD" ]]; then
-              continue
-            fi
-            if gh issue view "$NUMBER" --repo "$REPO" --json comments --jq '[.comments[].body] | join("\n")' | grep -qF "Paid by $REL_TAG"; then
-              continue
-            fi
-            COVERAGE="$(gh api "repos/$REPO/compare/$HEAD...$REL_SHA" --jq .status || echo "")"
-            if [[ "$COVERAGE" == "ahead" || "$COVERAGE" == "identical" ]]; then
-              printf 'Paid by %s, published from head `%s`. This head was carried by that release.\n' "$REL_TAG" "$REL_SHA" > "$RUNNER_TEMP/paid.md"
-              gh issue comment "$NUMBER" --repo "$REPO" --body-file "$RUNNER_TEMP/paid.md"
-              gh issue close "$NUMBER" --repo "$REPO" --reason completed
-              say "#$NUMBER paid by $REL_TAG from head \`$REL_SHA\` and closed"
-              CLOSED=$((CLOSED+1))
-            fi
-          done
-          if [[ "$CLOSED" == "0" ]]; then
-            say "no open debt record was paid by $REL_TAG"
-          fi
+          settle_debts

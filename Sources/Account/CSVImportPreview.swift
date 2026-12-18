@@ -74,6 +74,19 @@ struct CSVImportPreviewRow: Equatable, Sendable {
     let status: CSVImportRowStatus
 }
 
+extension CSVImportPreviewRow {
+    /// The one issue that explains the row. A row read from a header line fails its date, its amount
+    /// and its currency for the same reason, so the screen reports the first real fault and says how
+    /// many follow from it instead of piling consequences on as separate errors.
+    var primaryIssue: CSVImportIssue? {
+        issues.first(where: { !$0.isReviewable }) ?? issues.first
+    }
+
+    var additionalIssueCount: Int {
+        max(0, issues.count - 1)
+    }
+}
+
 struct CSVImportPreview: Equatable, Sendable {
     let hasHeaderRow: Bool
     let rows: [CSVImportPreviewRow]

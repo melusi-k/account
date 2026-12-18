@@ -68,6 +68,16 @@ enum CSVColumnInference {
             return CSVInference(mapping: mapping, questions: questions, notes: notes, findings: [])
         }
 
+        // 1b. A header name is the file's claim about a column, not proof of what it holds. A bank
+        //     statement's "Type" column says "Card purchase" or "EFT", not income or expense. Mapping
+        //     it as a kind would make every row an unsupported kind, and because a row with no kind
+        //     never reaches the category question, it would take the missing category with it. A kind
+        //     column whose values do not read as a kind is left unmapped and shows as left unmapped.
+        if hasHeaderRow, let kindColumn = mapping.columnByField[.kind],
+           !columnReadsAsKind(table: table, column: kindColumn) {
+            mapping.columnByField[.kind] = nil
+        }
+
         // 3. Dates: the column, then the format that column actually agrees with.
         if let dateColumn = mapping.columnByField[.date] {
             if let format = inferredDateFormat(table: table, column: dateColumn) {
@@ -198,6 +208,32 @@ enum CSVColumnInference {
         guard filled > 0 else { return "empty" }
         if Double(numeric) / Double(filled) >= agreement { return "numbers, left unmapped" }
         return "text, left unmapped"
+    }
+
+    /// Whether a column's filled values read as a movement kind or direction at all.
+    private static func columnReadsAsKind(table: ArraySlice<CSVParsedRecord>, column: Int) -> Bool {
+        var filled = 0
+        var kinds = 0
+        for record in table {
+            guard record.fields.indices.contains(column) else { continue }
+            let text = record.fields[column].trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { continue }
+            filled += 1
+            if readsAsKind(text) { kinds += 1 }
+        }
+        guard filled > 0 else { return false }
+        return Double(kinds) / Double(filled) >= agreement
+    }
+
+    /// The same vocabulary the preview uses to read a kind cell, so the two cannot disagree.
+    private static func readsAsKind(_ text: String) -> Bool {
+        switch text.lowercased() {
+        case "debit", "money out", "out", "withdrawal", "paid out",
+             "credit", "money in", "in", "deposit", "paid in":
+            return true
+        default:
+            return TransactionKind(rawValue: text.lowercased()) != nil
+        }
     }
 
     private static func observedCurrencyCodes(table: ArraySlice<CSVParsedRecord>, column: Int) -> [String] {

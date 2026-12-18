@@ -341,4 +341,102 @@ struct CSVImportPreviewTests {
         #expect(preview.rows.first?.issues.contains(.refundNeedsLinkedExpense) == true)
         #expect(preview.writeSet.isEmpty)
     }
+
+    @Test("A statement preamble is skipped only when the mapping says how many records it is")
+    func skipsDeclaredPreambleRecords() throws {
+        let source = """
+        Statement Enquiry:
+        Account Number :,0000000000
+        Account Description :,Everyday
+        Statement Number:,1
+        01Mar2026,Coffee beans,-12.50,1200.00
+        16Dec2026,Salary,1500.00,2700.00
+        """
+        var statement = CSVColumnMapping()
+        statement.hasHeaderRow = false
+        statement.dateFormat = .dayMonthNameYear
+        statement.amountConvention = .signedAmount
+        statement.decimalConvention = .dotDecimalPoint
+        statement.defaultCurrencyCode = "ZAR"
+        statement.defaultCategoryLabel = "Uncategorised"
+        statement.columnByField = [.date: 0, .description: 1, .amount: 2]
+
+        let withoutSkip = try CSVImportPreviewBuilder.build(
+            records: try records(source),
+            mapping: statement,
+            resolveCategoryID: { label in label == "Uncategorised" ? UUID() : nil }
+        )
+        #expect(withoutSkip.rows.count == 6)
+        #expect(withoutSkip.count(of: .invalid) == 4)
+        #expect(!withoutSkip.canCommit)
+
+        var skipped = statement
+        skipped.skipLeadingRecords = 4
+        let withSkip = try CSVImportPreviewBuilder.build(
+            records: try records(source),
+            mapping: skipped,
+            resolveCategoryID: { label in label == "Uncategorised" ? UUID() : nil }
+        )
+        #expect(withSkip.rows.map(\.sourceRecordNumber) == [5, 6])
+        #expect(withSkip.count(of: .valid) == 2)
+        #expect(withSkip.rows[0].candidate?.date.iso8601 == "2026-03-01")
+        #expect(withSkip.rows[0].candidate?.kind == .expense)
+        #expect(withSkip.rows[0].candidate?.amount.canonicalValue == "12.5")
+        #expect(withSkip.rows[0].candidate?.categoryLabel == "Uncategorised")
+        #expect(withSkip.rows[1].candidate?.kind == .income)
+        #expect(withSkip.canCommit)
+    }
+
+    @Test("Skipping is applied before the header record, so the table's own header is the one read")
+    func readsHeaderAfterTheSkippedPreamble() throws {
+        let source = """
+        Statement Enquiry:
+        Statement Number:,1
+        date,description,amount
+        2026-12-01,Coffee beans,-12.50
+        """
+        var statement = CSVColumnMapping()
+        statement.hasHeaderRow = true
+        statement.skipLeadingRecords = 2
+        statement.defaultCurrencyCode = "ZAR"
+        statement.defaultCategoryLabel = "Uncategorised"
+        statement.columnByField = [.date: 0, .description: 1, .amount: 2]
+        let preview = try CSVImportPreviewBuilder.build(
+            records: try records(source),
+            mapping: statement,
+            resolveCategoryID: { label in label == "Uncategorised" ? UUID() : nil }
+        )
+        #expect(preview.rows.count == 1)
+        #expect(preview.rows[0].sourceRecordNumber == 4)
+        #expect(preview.rows[0].status == .valid)
+        #expect(preview.canCommit)
+    }
+
+    @Test("A statement with no category column imports once a default category is chosen")
+    func defaultCategorySettlesRowsWithNoCategoryCell() throws {
+        let source = """
+        date,description,amount
+        2026-12-01,Coffee beans,-12.50
+        2026-12-02,Salary,1500.00
+        """
+        var statement = CSVColumnMapping()
+        statement.hasHeaderRow = true
+        statement.defaultCurrencyCode = "ZAR"
+        statement.columnByField = [.date: 0, .description: 1, .amount: 2]
+
+        let withoutDefault = try CSVImportPreviewBuilder.build(records: try records(source), mapping: statement)
+        #expect(withoutDefault.count(of: .needsReview) == 1)
+        #expect(withoutDefault.count(of: .valid) == 1)
+        #expect(!withoutDefault.canCommit)
+
+        statement.defaultCategoryLabel = "Uncategorised"
+        let withDefault = try CSVImportPreviewBuilder.build(
+            records: try records(source),
+            mapping: statement,
+            resolveCategoryID: { label in label == "Uncategorised" ? UUID() : nil }
+        )
+        #expect(withDefault.count(of: .valid) == 2)
+        #expect(withDefault.rows[0].candidate?.categoryLabel == "Uncategorised")
+        #expect(withDefault.canCommit)
+    }
 }

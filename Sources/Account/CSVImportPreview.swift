@@ -146,7 +146,13 @@ enum CSVImportPreviewBuilder {
         }
         try mapping.validate(columnCount: columnCount)
 
-        let dataRecords = mapping.hasHeaderRow ? Array(records.dropFirst()) : records
+        // Records the person has declared to be preamble are left out first, so a header record
+        // is read from the table itself. Skipping is explicit: nothing here looks for where the
+        // table starts, because a guessed start is a row silently dropped.
+        let skipped = mapping.skipLeadingRecords > 0
+            ? Array(records.dropFirst(mapping.skipLeadingRecords))
+            : records
+        let dataRecords = mapping.hasHeaderRow ? Array(skipped.dropFirst()) : skipped
         var rows: [CSVImportPreviewRow] = []
         rows.reserveCapacity(dataRecords.count)
 
@@ -391,6 +397,16 @@ enum CSVImportPreviewBuilder {
             switch resolvedKind {
             case .expense, .refund:
                 if let label = trimmed(.category) {
+                    categoryLabel = label
+                    categoryID = resolveCategoryID(label)
+                    if categoryID == nil {
+                        issues.append(.unresolvedCategory(label: label))
+                    }
+                } else if let fallback = mapping.defaultCategoryLabel,
+                          !fallback.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    // A statement with no category column still needs a category for expenses. The
+                    // default is chosen once in the mapping, shown on every row, and never guessed.
+                    let label = fallback.trimmingCharacters(in: .whitespacesAndNewlines)
                     categoryLabel = label
                     categoryID = resolveCategoryID(label)
                     if categoryID == nil {

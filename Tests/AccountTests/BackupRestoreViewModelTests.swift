@@ -192,15 +192,14 @@ struct BackupRestoreViewModelTests {
         #expect(BackupSectionCopy.iCloudUnavailable.contains("Files app"))
     }
 
-    @Test func theScreenDoesNotClaimAnAutomaticBackupRunsWhenNoneDoes() {
+    @Test func theScreenDescribesTheBuildNotTheDevice() {
         // The entitlement is missing, so iCloud is not a device problem and the copy must not say it is.
         #expect(BackupSectionCopy.iCloudUnavailable.contains("this build"))
         #expect(BackupSectionCopy.iCloudUnavailable.contains("Files app"))
-        // Nothing schedules the automatic runner, so the screen says so rather than leaving a switch
-        // over nothing.
-        #expect(BackupSectionCopy.automaticNotActive.contains("not active yet"))
-        #expect(BackupSectionCopy.automaticNotActive.contains("Files app"))
-        #expect(BackupSectionCopy.automaticNotActive.contains("off"))
+        // The switch now has something behind it, and the copy says what an automatic backup costs:
+        // a passphrase, once a day, only after something changed.
+        #expect(BackupSectionCopy.automaticBackupFooter.contains("passphrase"))
+        #expect(BackupSectionCopy.automaticBackupFooter.contains("one automatic backup a day"))
     }
 
     @Test func deletionWarningIsPlainAndInspectable() {

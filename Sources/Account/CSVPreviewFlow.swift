@@ -580,9 +580,9 @@ struct CSVPreviewFlow: View {
                 )
             }
             guard let source = sourceIdentity else { throw CSVPreviewReviewError.missingSource }
-            reviewedPlan = CSVPreviewWriteSet(accountID: account.id, accountName: account.name, rows: rows,
+            reviewedPlan = CSVPreviewWriteSet(accountID: account.id, accountName: account.name,
                 source: source, parserVersion: CSVImportProvenance.parserVersion, adapterIdentifier: nil,
-                rowCount: records.count,
+                rowCount: records.count, rows: rows,
                 excludedRecordNumbers: preview.rows.filter { $0.status == .excluded }.map(\.sourceRecordNumber),
                 // Carried so the writer can refuse on its own terms rather than trusting this screen.
                 unresolvedRecordNumbers: preview.rows

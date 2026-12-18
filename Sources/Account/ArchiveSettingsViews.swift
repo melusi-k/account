@@ -14,6 +14,11 @@ struct BackupRestoreView: View {
     @AppStorage(AutomaticBackupPreferences.enabledKey) private var automaticBackupEnabled = false
 
     @State private var iCloudAvailable = false
+    @State private var showingPassphraseSheet = false
+    @State private var pendingPassphrase = ""
+    @State private var pendingConfirm = ""
+    @State private var passphraseError: String?
+    private let passphraseVault: AutomaticBackupPassphraseVault = KeychainAutomaticBackupPassphraseVault()
     @State private var backupState = BackupState()
     @State private var showingImporter = false
     @State private var restoreFile: PickedArchiveFile?
@@ -22,19 +27,34 @@ struct BackupRestoreView: View {
     var body: some View {
         Form {
             Section {
-                // The automatic path is a stored preference and a tested policy with nothing that runs
-                // it yet, so the switch is shown off and disabled rather than left green over nothing.
-                Toggle("Automatic backup", isOn: $automaticBackupEnabled)
-                    .disabled(true)
-                Text(BackupSectionCopy.automaticNotActive)
-                    .foregroundStyle(.secondary)
+                // Turning this on asks for a passphrase there and then and keeps it in the Keychain, so
+                // the daily run never works with a secret the person did not type at the moment they
+                // opted in. The switch means what it says: the coordinator runs on launch and on
+                // returning to the foreground.
+                Toggle("Automatic backup", isOn: Binding(
+                    get: { automaticBackupEnabled },
+                    set: { wantsOn in
+                        if wantsOn {
+                            passphraseError = nil
+                            pendingPassphrase = ""
+                            pendingConfirm = ""
+                            showingPassphraseSheet = true
+                        } else {
+                            AutomaticBackupCoordinator.disable(vault: passphraseVault, defaults: .standard)
+                        }
+                    }
+                ))
+                if automaticBackupEnabled, let lastSuccess = backupState.lastSuccessAt {
+                    Text("Last automatic backup: \(lastSuccess.formatted(date: .abbreviated, time: .shortened))")
+                        .foregroundStyle(.secondary)
+                }
                 // The deletion guidance (Decision 33, AC-004) sits in its own row, not the
                 // section footer: a footer's second Text is not reliably exposed to the
                 // accessibility tree, and the guidance must stay inspectable.
                 Text(BackupSectionCopy.deletionWarning)
                     .foregroundStyle(.secondary)
             } footer: {
-                Text("A backup file you save with the Files app is the working path on this build.")
+                Text(BackupSectionCopy.automaticBackupFooter)
             }
 
             Section {
@@ -73,6 +93,40 @@ struct BackupRestoreView: View {
         .sheet(item: $restoreFile) { file in
             NavigationStack {
                 RestoreBackupView(data: file.data)
+            }
+        }
+        .sheet(isPresented: $showingPassphraseSheet) {
+            NavigationStack {
+                Form {
+                    Section {
+                        SecureField("Passphrase", text: $pendingPassphrase)
+                        SecureField("Repeat passphrase", text: $pendingConfirm)
+                    } footer: {
+                        Text("Automatic backups always use a passphrase. It is kept in this device's Keychain so the daily backup can run without asking, and it is removed if you turn automatic backup off.")
+                    }
+                    if let passphraseError {
+                        Text(passphraseError).foregroundStyle(.red)
+                    }
+                    Section {
+                        Button("Turn on automatic backup") {
+                            do {
+                                try AutomaticBackupCoordinator.enable(passphrase: pendingPassphrase,
+                                                                      confirm: pendingConfirm,
+                                                                      vault: passphraseVault,
+                                                                      defaults: .standard)
+                                showingPassphraseSheet = false
+                            } catch {
+                                passphraseError = "The two passphrases must match and neither can be empty."
+                            }
+                        }
+                    }
+                }
+                .navigationTitle("Automatic backup")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { showingPassphraseSheet = false }
+                    }
+                }
             }
         }
         .alert("Backup and restore", isPresented: .constant(errorMessage != nil)) {

@@ -1,7 +1,7 @@
 # Commitment Intelligence — Stage 0 domain and technical contract
 
-Status: Stage 0 contract, 18 December 2026  
-Parent: [#271](https://github.com/melusi-k/account/issues/271)  
+Status: Stage 0 contract, 18 December 2026
+Parent: [#271](https://github.com/melusi-k/account/issues/271)
 Related: [statement import #210](https://github.com/melusi-k/account/issues/210), [transaction register #82](https://github.com/melusi-k/account/issues/82), [reconciliation #83](https://github.com/melusi-k/account/issues/83), [financial accounts #94](https://github.com/melusi-k/account/issues/94), [Category Intelligence #257](https://github.com/melusi-k/account/issues/257).
 
 This document closes the Stage 0 design questions for Commitment Intelligence. It is a contract for subsequent implementation, not evidence that the records, services, screens or tests described here already exist.
@@ -240,6 +240,13 @@ The following names are required test targets, not claims that these tests alrea
 - Category Intelligence suites, proving category learning remains separate from commitment confirmation.
 
 ## 10. Stage boundaries and exit gates
+
+### Stage 0 acceptance criteria
+
+- **AC-0.1 — Domain contract:** Commitment, occurrence, transaction, allocation and suggestion responsibilities are distinct, and fixed, variable and once-off measurement semantics are explicit.
+- **AC-0.2 — Compatibility:** The contract reuses the existing recurrence/occurrence ledger and canonical transaction path, preserves legacy commitment links without double counting, and protects completed accounting history.
+- **AC-0.3 — Safety and persistence:** Allocation, discovery, privacy, migration, archive/restore, atomicity and failure boundaries are specified without changing production data or schema in Stage 0.
+- **AC-0.4 — Delivery evidence:** Stages 1–5 have named test targets, regression suites and explicit exit evidence; planned tests are not represented as already passing.
 
 | Stage | Scope | Exit evidence |
 | --- | --- | --- |

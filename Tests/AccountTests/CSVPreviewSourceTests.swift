@@ -21,7 +21,7 @@ struct CSVPreviewSourceTests {
     func readsWithoutCopyingOrChangingOriginal() async throws {
         let data = Data("date,description,amount\r\n2026-12-17,\"Coffee\nand tea\",-12.50\r\n2026-12-18,Pay,25\r\n".utf8)
         try await withFixture(data) { url in
-            let records = try await CSVPreviewSource.read(url)
+            let records = try await CSVPreviewSource.read(url).records
             #expect(records.map(\.sourceRecordNumber) == [1, 2, 3])
             #expect(records[1].fields == ["2026-12-17", "Coffee\nand tea", "-12.50"])
         }
@@ -38,7 +38,7 @@ struct CSVPreviewSourceTests {
         16Dec2026,Salary,1500.00,2700.00
         """.utf8)
         try await withFixture(data) { url in
-            let records = try await CSVPreviewSource.read(url)
+            let records = try await CSVPreviewSource.read(url).records
             #expect(records.map(\.sourceRecordNumber) == [1, 2, 3, 4, 5, 6])
             var statement = CSVColumnMapping()
             statement.hasHeaderRow = false
@@ -80,7 +80,7 @@ struct CSVPreviewSourceTests {
         try await withFixture(data) { url in
             var limits = CSVParserLimits.standard
             limits.maximumFileBytes = data.count
-            let records = try await CSVPreviewSource.read(url, limits: limits)
+            let records = try await CSVPreviewSource.read(url, limits: limits).records
             #expect(records.count == 2)
         }
     }

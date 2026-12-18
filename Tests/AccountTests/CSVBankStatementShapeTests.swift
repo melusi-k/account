@@ -91,14 +91,20 @@ struct CSVBankStatementShapeTests {
 
         let before = try preview(parsed, mapping: mapping)
         #expect(before.rows.count == 88)
-        let expenses = before.rows.filter { $0.candidate?.kind == .expense }
-        let incomes = before.rows.filter { $0.candidate?.kind == .income }
+        // A row with an open issue carries no candidate, so the two groups are told apart by the issue
+        // it reports: an expense asks for a category, money in needs none and is ready.
+        let expenses = before.rows.filter { row in
+            row.issues.contains { issue in
+                if case .missingCategory(kind: .expense) = issue { return true }
+                return false
+            }
+        }
+        let incomes = before.rows.filter { $0.status == .valid }
         #expect(expenses.count == 71)
         #expect(incomes.count == 17)
-        // The expenses are waiting on a category and nothing else; the money in needs no category.
         #expect(expenses.allSatisfy { $0.status == .needsReview })
         #expect(expenses.allSatisfy { $0.issues == [.missingCategory(kind: .expense)] })
-        #expect(incomes.allSatisfy { $0.status == .valid })
+        #expect(incomes.allSatisfy { $0.candidate?.kind == .income })
         #expect(before.canCommit == false)
 
         // One action covers exactly those rows.

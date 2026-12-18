@@ -13,7 +13,7 @@ The review was performed against the repository default branch on 18 December 20
 | Area | Existing implementation | Consequence for this feature |
 | --- | --- | --- |
 | Commitments | `CommitmentRecord` in `Sources/Account/AccountModels.swift`; `CommitmentManagement`; `CommitmentSchedule` bridge | Reuse the current commitment identity, recurrence anchor, activation date, effective end date and dated pause history. Do not create a parallel commitment store or a second recurrence engine. |
-| Occurrence eligibility | `MonthlyAccountStore.eligibleSet` delegates to `MonthlyAccountEngine.eligibleOccurrences` | This remains the authoritative source of scheduled dates, including activation, end and pause rules. |
+| Occurrence eligibility and capture | `MonthlyAccountStore.eligibleSet` delegates to `MonthlyAccountEngine.eligibleOccurrences`; `CommitmentOccurrenceLedger` derives per-date paid/partial/skipped state; `CommitmentManagement.recordOccurrencePayment` records ordinary linked expenses | Reuse this schedule and ledger. The current ledger assigns commitment-linked payments oldest-first from aggregate period payments; it is not a durable, user-selected transaction-to-occurrence allocation. |
 | Monthly answers/history | `WorkingAccountEntryRecord`, `CompletedAccountSnapshotRecord`, `CompletedAccountEntrySnapshotRecord`, amendment/version chain | Payment reconciliation must remain separate from kept / partly kept / not kept answers. Completed snapshots are immutable; historical changes use the existing amendment/version flow. |
 | Actual movements | `TransactionRecord` in `Sources/Account/IncomeModels.swift` | This remains the single source of truth for actual money movements. Amounts are positive canonical decimal strings with explicit currency and kind; the date determines the stored accounting period. |
 | Transaction writes | `TransactionManagement.validate`, `create`, amendment operations and `recordTransfer` | Reuse the validated transaction boundary. Do not write around it or mutate a source transaction to represent an allocation. |
@@ -27,11 +27,11 @@ The review was performed against the repository default branch on 18 December 20
 ### Important existing limitations
 
 1. `linkedCommitmentID` is not a transaction-allocation table. It supports commitment-level payment reconciliation only.
-2. Existing reconciliation groups linked expenses by accounting period and commitment. It sums multiple payments and nets refunds, but does not represent an occurrence-level relationship.
+2. Existing reconciliation groups linked expenses by accounting period and commitment. `CommitmentOccurrenceLedger` then derives which scheduled occurrence those payments settle, oldest-first, including partial settlement. This is occurrence-aware derived allocation, but it is not persisted as a transaction-to-occurrence link and the user cannot explicitly choose a different occurrence.
 3. Existing reconciliation explicitly reports a payment in a different currency as unreconciled; it does not convert it. The new feature must not quietly introduce a different currency rule.
 4. Existing transfer records are linked debit/credit pairs and are excluded from income/expense and commitment payments.
 5. Existing monthly accounting answers are user-entered and are not inferred from payment state. This separation is mandatory.
-6. The current commitment amount is a single optional amount on the commitment record. There is no explicit fixed-versus-variable measurement mode or persisted target/actual occurrence model.
+6. The current commitment amount is a single optional amount on the commitment record. There is no explicit fixed-versus-variable measurement mode or persisted target/actual occurrence model. The current occurrence ledger is derived from linked payments; it does not persist per-occurrence allocations.
 7. Existing transaction creation and import paths do not yet share a commitment-discovery event boundary or persistent suggestion inbox.
 
 ## 2. Domain language and ownership
@@ -81,17 +81,18 @@ The measurement mode must be explicit and persisted. It must not be guessed from
 - Generate eligible dates through the existing `CommitmentManagement.scheduleValue` and `MonthlyAccountEngine` logic. Do not reimplement recurrence, activation, end-date or pause calculations.
 - The accounting period is derived from the scheduled due date using the user's existing accounting calendar. It is not derived from the payment date.
 - The occurrence stores the schedule/measurement facts needed to reproduce what was expected at the time, including the due date, period boundaries, mode, optional target/fixed amount and currency. Changes to a commitment must not rewrite completed historical expectations.
+- The existing `CommitmentOccurrenceLedger` already derives scheduled occurrence states from the canonical schedule and commitment-linked payments, including FIFO settlement, partial payment and skipped dates. Extend this as the legacy/default derived view; explicit allocation records become the authoritative occurrence assignment where present.
 - Occurrence state is derived from eligibility, target/expected amount, allocations and refunds. Do not persist a mutable status that can drift from those facts.
 - A recurring commitment can have multiple occurrences in one accounting period. The monthly-account answer remains one answer per commitment per period; occurrence reconciliation is a separate, more detailed view.
 
 ### 3.3 Allocation rules
 
-Stage 1 allocation semantics:
+Stage 1 explicit allocation semantics (complementing the existing derived FIFO ledger):
 
 1. One occurrence can receive zero, one or many allocations.
 2. One transaction can be allocated to at most one occurrence in the first release. A transaction may be partially allocated; the remaining amount stays visibly unallocated. Splitting one transaction across several occurrences is deferred until a separately tested design justifies it.
 3. Allocated amount is positive, decimal-safe and in the transaction's original currency. It cannot exceed the source transaction's remaining unallocated amount.
-4. The sum of allocations for a transaction can never exceed its original amount. Repeated requests must be idempotent or refused; duplicate allocation IDs and duplicate source/occurrence links must not double count.
+4. The sum of allocations for a transaction can never exceed its original amount. Repeated requests must be idempotent or refused; duplicate allocation IDs and duplicate source/occurrence links must not double count. The existing FIFO ledger remains the fallback for legacy commitment-linked transactions with no explicit allocation; when an explicit allocation exists for a transaction, the reconciliation reader must suppress that transaction's legacy FIFO contribution.
 5. Allocations are only for eligible expense transactions. Income and transfers cannot fulfil an expense commitment. A refund is not a new allocation; it offsets the expense it references and reduces the net amount that expense contributes to its allocation.
 6. A transaction and occurrence must use the same currency for a counted allocation in the initial release. A different-currency transaction remains visible as unresolved/unallocated with a reason. Reconciliation #83 explicitly does not convert a manually recorded payment; this feature must not invent a rate or silently diverge from that rule. Any future conversion must use the already-approved conversion service and store its rate/timestamp/evidence.
 7. A payment may settle an occurrence even if its transaction date differs from the due date, but the allocation must identify the occurrence explicitly and show both dates. A late payment does not silently move the occurrence to the payment's accounting period.
@@ -118,12 +119,15 @@ No amount/target means unavailable, not zero. Multiple occurrence totals may be 
 
 Existing `TransactionRecord.linkedCommitmentID` data is live production history. It must not be discarded, overwritten or counted twice.
 
-The implementation must choose and test one of these safe compatibility approaches before shipping the new reconciliation reader:
+Stage 0 selects the **legacy-link adapter**; no automatic backfill is required for the first release:
 
-- deterministically backfill legacy links to occurrence allocations only where the commitment schedule and historical period make the target occurrence unambiguous, preserving a migration audit; or
-- retain a legacy-link adapter in reconciliation for records not yet represented by allocations, with strict mutual exclusion so a transaction is never read through both paths.
+- Existing `linkedCommitmentID` transactions continue to feed the existing `CommitmentOccurrenceLedger` FIFO derivation.
+- New explicit allocations reference the source transaction and occurrence without changing `TransactionRecord`.
+- If a transaction has one or more explicit allocations, those allocations are authoritative for that transaction and its legacy FIFO contribution is suppressed. A transaction must never appear in both paths.
+- Existing transactions without explicit allocations retain their current behaviour and history. The migration does not invent a historical occurrence assignment.
+- If an existing linked transaction is later explicitly reassigned, that action creates the allocation/audit record and removes it from the legacy fallback by the same atomic write boundary.
 
-Ambiguous legacy links must remain visible for user review. No bulk guess based only on transaction date or first observed transaction. A schema migration must preserve all existing V10 rows, links, completed snapshots, amendments and archive restore compatibility.
+This adapter is preferred over bulk backfill because the existing payment link names only a commitment; the current ledger's FIFO rule is derived, not a stored user choice. A migration cannot claim that a historical transaction was explicitly assigned to a particular occurrence. Ambiguous links remain on the legacy path until the user chooses to reassign them. A schema migration must preserve all existing V10 rows, links, completed snapshots, amendments and archive restore compatibility.
 
 ## 5. Discovery and suggestion lifecycle
 

@@ -187,12 +187,18 @@ struct AccountsView: View {
 
 // MARK: - Form
 
-private struct AccountForm: View {
+/// The one form for adding or editing an account. It is shared with the CSV import, which offers it
+/// when there is no account to import into, so a first-time person never has to leave the flow.
+struct AccountForm: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
     let existing: FinancialAccountRecord?
     let defaultCurrencyCode: String
+    /// Prefilled for a new account only, and only as an editable starting value.
+    var suggestedName: String? = nil
+    /// Reports the account that was saved, so a caller can select it.
+    var onSaved: ((UUID) -> Void)? = nil
     let onError: (String) -> Void
 
     @State private var name = ""
@@ -252,14 +258,21 @@ private struct AccountForm: View {
         guard !loaded else { return }
         loaded = true
         currencyCode = existing?.currencyCode ?? defaultCurrencyCode
+        name = Self.initialName(existing: existing?.name, suggested: suggestedName)
         guard let existing else { return }
-        name = existing.name
         kind = existing.kind ?? .bank
         openingBalanceText = existing.openingBalanceCanonical ?? ""
         if let iso = existing.openingBalanceDateISO, let date = try? CivilDate(iso8601: iso) {
             hasOpeningDate = true
             openingDate = IncomeDates.date(from: date)
         }
+    }
+
+    /// What the name field starts as: the account's own name when editing, otherwise the suggestion
+    /// the caller offered, otherwise empty. It is only a starting value in a field a person edits.
+    static func initialName(existing: String?, suggested: String?) -> String {
+        if let existing { return existing }
+        return suggested ?? ""
     }
 
     private func save() {
@@ -274,8 +287,9 @@ private struct AccountForm: View {
                     date: civilDate,
                     in: modelContext
                 )
+                onSaved?(existing.id)
             } else {
-                try FinancialAccountManagement.create(
+                let created = try FinancialAccountManagement.create(
                     name: name,
                     kind: kind,
                     currencyCode: currencyCode,
@@ -283,6 +297,7 @@ private struct AccountForm: View {
                     openingBalanceDate: civilDate,
                     in: modelContext
                 )
+                onSaved?(created.id)
             }
             dismiss()
         } catch {

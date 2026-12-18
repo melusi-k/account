@@ -29,6 +29,12 @@ struct CSVPreviewFlow: View {
     @State private var excludedRows: Set<Int> = []
     @State private var editingRow: CSVPreviewRowSelection?
     @State private var reviewedPlan: CSVPreviewWriteSet?
+    @State private var inferenceQuestions: [CSVImportField] = []
+    @State private var inferenceNotes: [CSVImportField: String] = [:]
+    @State private var inferenceFindings: [CSVColumnFinding] = []
+    @State private var showingAccountForm = false
+    @State private var suggestedAccountName: String?
+    @AppStorage("primaryCurrencyCode") private var primaryCurrencyCode = ""
     #if DEBUG
     @State private var fixtureContainer: ModelContainer?
     #endif
@@ -60,6 +66,8 @@ struct CSVPreviewFlow: View {
     private static let fixtureDuplicateID = UUID(uuidString: "10000000-0000-4000-8000-000000000003")!
     private var csvCaptureFixture: Bool { ProcessInfo.processInfo.arguments.contains("-csvCaptureFixture") || fixtureCommitEnabled }
     private var fixtureCommitEnabled: Bool { ProcessInfo.processInfo.arguments.contains("-csvFixtureCommit") }
+    /// The capture lane that shows the auto-mapped open state, rather than driving the controls.
+    private var autoMapFixture: Bool { ProcessInfo.processInfo.arguments.contains("-csvCaptureAutoMap") }
     #endif
 
     var body: some View {
@@ -72,11 +80,42 @@ struct CSVPreviewFlow: View {
                     Button("Load sample CSV", action: readCaptureFixture)
                         .accessibilityIdentifier("csv.capture.load-fixture")
                 }
+                if autoMapFixture {
+                    Button("Load statement sample", action: readStatementCaptureFixture)
+                        .accessibilityIdentifier("csv.capture.load-statement")
+                }
                 #endif
                 if reading != nil { ProgressView("Reading CSV") }
                 if let error { Text(error).foregroundStyle(.secondary).accessibilityIdentifier("csv.error") }
             } footer: {
                 Text("Your file stays where it is. Its contents are read on this device and cleared when you close the preview. Nothing is imported here.")
+            }
+            if !inferenceFindings.isEmpty {
+                Section("Found in your file") {
+                    if mapping.skipLeadingRecords > 0 {
+                        Text("Records 1 to \(mapping.skipLeadingRecords) are a preamble, not part of the table.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(inferenceFindings) { finding in
+                        LabeledContent(finding.title, value: finding.detail)
+                    }
+                }
+            }
+            if !inferenceQuestions.isEmpty {
+                Section("Needs your answer") {
+                    ForEach(inferenceQuestions, id: \.rawValue) { field in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(field.label)
+                            if let note = inferenceNotes[field] {
+                                Text(note).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    Text("The columns and formats below are where you answer these, and you can change anything the importer read correctly as well.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
             if !records.isEmpty {
                 mappingSection
@@ -106,10 +145,18 @@ struct CSVPreviewFlow: View {
                         NavigationLink {
                             rowDetails(row)
                         } label: {
-                            VStack(alignment: .leading) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(row.headline).lineLimit(2)
+                                Text(row.subtitle)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
                                 Text("Record \(row.sourceRecordNumber) · \(row.status.label)")
-                                if let description = row.candidate?.descriptionText {
-                                    Text(description).lineLimit(2).foregroundStyle(.secondary)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                if let issue = row.primaryIssue {
+                                    Text(issue.explanation)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
                                 }
                             }
                         }
@@ -158,8 +205,20 @@ struct CSVPreviewFlow: View {
                 #endif
             }
         }
+        .sheet(isPresented: $showingAccountForm, onDismiss: selectAccountAfterForm) {
+            AccountForm(existing: nil,
+                        defaultCurrencyCode: primaryCurrencyCode.isEmpty ? "ZAR" : primaryCurrencyCode,
+                        suggestedName: suggestedAccountName,
+                        onSaved: { id in accountID = id },
+                        onError: { message in error = message })
+        }
         .onChange(of: mapping) { _, _ in resetDecisions() }
-        .onChange(of: accountID) { _, _ in useAccountCurrency = false; resetDecisions() }
+        .onChange(of: accountID) { _, newValue in
+            // A file with no currency column is read in the account's currency, which is the one
+            // fact the chosen account settles. The toggle stays there to turn it off.
+            useAccountCurrency = newValue != nil && mapping.columnByField[.currency] == nil
+            resetDecisions()
+        }
         .onChange(of: useAccountCurrency) { _, _ in resetDecisions() }
     }
 
@@ -172,9 +231,16 @@ struct CSVPreviewFlow: View {
                 }
             }
             .accessibilityIdentifier("csv.account")
-            if accountChoices.isEmpty { Text("Add a financial account in Settings > Accounts to check for possible duplicates.") }
+            if accountChoices.isEmpty {
+                Text("Add a financial account to import into. Duplicate checking and the account's currency both come from it.")
+                Button("Add account") { showingAccountForm = true }
+                    .accessibilityIdentifier("csv.add-account")
+            }
             if let selectedAccount {
                 Toggle("Use \(selectedAccount.currencyCode) when a row has no currency", isOn: $useAccountCurrency)
+                Text("This account holds \(selectedAccount.currencyCode), fixed when the account was created. A row in another currency is refused rather than converted.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
             if records.first?.fields == CSVTransactionExport.header {
                 if useVersionedExport {
@@ -255,6 +321,15 @@ struct CSVPreviewFlow: View {
 
     private func rowDetails(_ row: CSVImportPreviewRow) -> some View {
         List {
+            Section {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(row.headline).font(.headline)
+                    Text(row.subtitle).font(.subheadline).foregroundStyle(.secondary)
+                    Text("Record \(row.sourceRecordNumber) · \(row.status.label)")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
             Section("Row decision") {
                 Button("Edit values for this import") { editingRow = CSVPreviewRowSelection(row: row) }
                 if row.status == .possibleDuplicate {
@@ -283,12 +358,18 @@ struct CSVPreviewFlow: View {
                     LabeledContent("Date", value: candidate.date.iso8601)
                     LabeledContent("Amount", value: "\(candidate.amount.currencyCode) \(candidate.amount.canonicalValue)")
                     LabeledContent("Type", value: candidate.kind.rawValue.capitalized)
-                    LabeledContent("Description", value: candidate.descriptionText)
                 }
                 if !row.duplicateIDs.isEmpty {
                     Text("\(row.duplicateIDs.count) existing movements on the selected account match the row. A match does not prove it is a duplicate.")
                 }
-                ForEach(row.issues.indices, id: \.self) { index in Text(row.issues[index].explanation) }
+                if let issue = row.primaryIssue {
+                    Text(issue.explanation)
+                }
+                if row.additionalIssueCount > 0 {
+                    Text("\(row.additionalIssueCount) further problem\(row.additionalIssueCount == 1 ? "" : "s") follow from this one.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
             Section("Original cells") {
                 ForEach(row.rawFields.indices, id: \.self) { index in
@@ -296,7 +377,8 @@ struct CSVPreviewFlow: View {
                 }
             }
         }
-        .navigationTitle("Record \(row.sourceRecordNumber)")
+        .navigationTitle(row.headline)
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func editableValues(for row: CSVImportPreviewRow) -> [CSVImportField: String] {
@@ -375,10 +457,48 @@ struct CSVPreviewFlow: View {
         if mapping.amountConvention != .unsignedAmountWithKind { mapping.defaultKind = nil }
     }
 
+    /// Maps the file itself before asking anything. Header names first, then the values in each
+    /// column, then the one account when there is only one. Whatever is left over is shown as a
+    /// question, and every control below stays available to change the answer.
+    private func applyInference() {
+        #if DEBUG
+        // The manual capture lane drives the controls on purpose, so it keeps them unchanged. The
+        // auto-map lane asks for the inference, which is what a person meets.
+        if csvCaptureFixture && !autoMapFixture { return }
+        #endif
+        guard !records.isEmpty else {
+            inferenceQuestions = []
+            inferenceNotes = [:]
+            inferenceFindings = []
+            return
+        }
+        let inference = CSVColumnInference.infer(records)
+        mapping = inference.mapping
+        inferenceQuestions = inference.questions
+        inferenceNotes = inference.notes
+        inferenceFindings = inference.findings
+        // A name the statement states about itself, offered as a starting value in the account form
+        // and never used as anything else. The account number is never read.
+        suggestedAccountName = CSVStatementPreamble.accountDescription(in: records)
+        if accountID == nil {
+            accountID = CSVImportSetup.initialAccountID(choices: accountChoices.map(\.id))
+        }
+    }
+
+    /// After the account form closes, keep a selection that still exists and otherwise take the only
+    /// account there is. A person who had no account before the form has exactly one after it.
+    private func selectAccountAfterForm() {
+        accountID = CSVImportSetup.accountAfterChoosing(choices: accountChoices.map(\.id), current: accountID)
+    }
+
     private func clearDraft() {
         reading?.cancel()
         reading = nil
         resetDecisions()
+        inferenceQuestions = []
+        inferenceNotes = [:]
+        inferenceFindings = []
+        suggestedAccountName = nil
         records = []
         columnCount = 0
         mapping = CSVColumnMapping()
@@ -389,6 +509,41 @@ struct CSVPreviewFlow: View {
     }
 
     #if DEBUG
+    #if DEBUG
+    /// A synthetic statement of the shape a bank export has: a preamble, no header row, month-name
+    /// dates, and an amount column with a running balance beside it. No real statement is involved.
+    private func readStatementCaptureFixture() {
+        clearDraft()
+        reading = Task {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".csv")
+            defer { try? FileManager.default.removeItem(at: url) }
+            do {
+                let fixture = """
+                Statement Enquiry:
+                Account Number :,0000000000
+                Account Description :,Everyday
+                Statement Number:,1
+                01Mar2026,Coffee beans,-12.50,1200.00
+                02Mar2026,Salary,1500.00,2700.00
+                03Mar2026,Tea,-25.00,2675.00
+                """
+                try Data(fixture.utf8).write(to: url)
+                let result = try await CSVPreviewSource.read(url)
+                try Task.checkCancellation()
+                fixtureContainer = try Self.makeFixtureContainer()
+                records = result
+                columnCount = result.map { $0.fields.count }.max() ?? 0
+                applyInference()
+            } catch is CancellationError { return }
+            catch {
+                guard !Task.isCancelled else { return }
+                self.error = CSVPreviewSource.message(for: error)
+            }
+            reading = nil
+        }
+    }
+    #endif
+
     private func discardDraftAfterFixtureCommit() {
         // Keep the outcome sheet open for Files export, but drop file and review working data.
         clearPreview()
@@ -416,6 +571,7 @@ struct CSVPreviewFlow: View {
                 records = result
                 columnCount = result.map { $0.fields.count }.max() ?? 0
                 if result.isEmpty { error = "This file has no CSV records. Choose another file." }
+                applyInference()
             } catch is CancellationError { return }
             catch {
                 guard !Task.isCancelled else { return }
@@ -685,6 +841,32 @@ struct CSVPreviewDuplicateKey: Hashable, Sendable {
             key: CSVPreviewDuplicateKey(kind: record.kindRawValue, dateISO: record.dateISO, amount: amount),
             id: record.id
         )
+    }
+}
+
+private extension CSVImportPreviewRow {
+    /// What the row is, before which record it is: the description a person recognises, with the
+    /// source record number kept as secondary information rather than the headline.
+    var headline: String {
+        if let description = candidate?.descriptionText, !description.isEmpty { return description }
+        return "Record \(sourceRecordNumber)"
+    }
+
+    /// The date, amount and kind on one line, so a row can be recognised without opening it.
+    var subtitle: String {
+        guard let candidate else { return status.label }
+        return "\(candidate.date.iso8601) · \(candidate.amount.currencyCode) \(candidate.amount.canonicalValue) · \(candidate.kind.rawValue.capitalized)"
+    }
+
+    /// The one issue that explains the row. A row read from a header line fails its date, its amount
+    /// and its currency for the same reason, so the screen reports the first real fault and says how
+    /// many follow from it instead of piling consequences on as separate errors.
+    var primaryIssue: CSVImportIssue? {
+        issues.first(where: { !$0.isReviewable }) ?? issues.first
+    }
+
+    var additionalIssueCount: Int {
+        max(0, issues.count - 1)
     }
 }
 

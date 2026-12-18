@@ -1313,50 +1313,6 @@ enum AccountSchemaV6: VersionedSchema {
         }
     }
 
-        // MARK: ImportBatchRecord (from Sources/Account/CSVAtomicImportWriter.swift)
-    /// FIN-17: one import, as the store records it. The file's hash is derived data, not a copy of the
-    /// file: it is what lets a second import of the same statement be recognised as the same statement
-    /// rather than as a set of coincidentally matching movements.
-    @Model
-    final class ImportBatchRecord {
-        @Attribute(.unique) var id: UUID
-        /// SHA-256 of the bytes that were read, lower-case hex.
-        var fileSHA256: String
-        var fileByteCount: Int
-        /// The parser that read the file, so a later reader can tell which rules produced these rows.
-        var parserVersion: String
-        /// The bank adapter that shaped the rows, when one did. Nil for the generic CSV reader.
-        var adapterIdentifier: String?
-        /// Records the file held, header and skipped preamble included.
-        var rowCount: Int
-        /// Rows this batch added to the store.
-        var importedRowCount: Int
-        var accountID: UUID
-        var importedAt: Date
-
-        init(
-            id: UUID = UUID(),
-            fileSHA256: String,
-            fileByteCount: Int,
-            parserVersion: String,
-            adapterIdentifier: String? = nil,
-            rowCount: Int,
-            importedRowCount: Int,
-            accountID: UUID,
-            importedAt: Date = .now
-        ) {
-            self.id = id
-            self.fileSHA256 = fileSHA256
-            self.fileByteCount = fileByteCount
-            self.parserVersion = parserVersion
-            self.adapterIdentifier = adapterIdentifier
-            self.rowCount = rowCount
-            self.importedRowCount = importedRowCount
-            self.accountID = accountID
-            self.importedAt = importedAt
-        }
-    }
-
         // MARK: TransactionAmendmentRecord (from Sources/Account/TransactionAmendments.swift)
     @Model
     final class TransactionAmendmentRecord {
@@ -1734,6 +1690,50 @@ enum AccountSchemaV10: VersionedSchema {
             RolloverEventRecord.self,
             RolloverRuleRecord.self
         ]
+    }
+}
+
+    // MARK: ImportBatchRecord (from Sources/Account/CSVAtomicImportWriter.swift)
+/// FIN-17: one import, as the store records it. The file's hash is derived data, not a copy of the
+/// file: it is what lets a second import of the same statement be recognised as the same statement
+/// rather than as a set of coincidentally matching movements.
+@Model
+final class ImportBatchRecord {
+    @Attribute(.unique) var id: UUID
+    /// SHA-256 of the bytes that were read, lower-case hex.
+    var fileSHA256: String
+    var fileByteCount: Int
+    /// The parser that read the file, so a later reader can tell which rules produced these rows.
+    var parserVersion: String
+    /// The bank adapter that shaped the rows, when one did. Nil for the generic CSV reader.
+    var adapterIdentifier: String?
+    /// Records the file held, header and skipped preamble included.
+    var rowCount: Int
+    /// Rows this batch added to the store.
+    var importedRowCount: Int
+    var accountID: UUID
+    var importedAt: Date
+
+    init(
+        id: UUID = UUID(),
+        fileSHA256: String,
+        fileByteCount: Int,
+        parserVersion: String,
+        adapterIdentifier: String? = nil,
+        rowCount: Int,
+        importedRowCount: Int,
+        accountID: UUID,
+        importedAt: Date = .now
+    ) {
+        self.id = id
+        self.fileSHA256 = fileSHA256
+        self.fileByteCount = fileByteCount
+        self.parserVersion = parserVersion
+        self.adapterIdentifier = adapterIdentifier
+        self.rowCount = rowCount
+        self.importedRowCount = importedRowCount
+        self.accountID = accountID
+        self.importedAt = importedAt
     }
 }
 

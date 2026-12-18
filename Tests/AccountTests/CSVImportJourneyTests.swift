@@ -73,11 +73,10 @@ struct CSVImportJourneyTests {
                                    sourceValuesJSON: CSVImportProvenance.json(rawFields: row.rawFields, corrections: [:]))
         }
         return CSVPreviewWriteSet(accountID: fixture.account.id, accountName: fixture.account.name,
-                                  rows: rows,
                                   source: CSVImportSourceIdentity(sha256: String(repeating: "0", count: 64),
                                                                   byteCount: fixtureCSV.count),
                                   parserVersion: CSVImportProvenance.parserVersion, adapterIdentifier: nil,
-                                  rowCount: 4, excludedRecordNumbers: [3],
+                                  rowCount: 4, rows: rows, excludedRecordNumbers: [3],
                                   unresolvedRecordNumbers: [], keptDuplicateRecordNumbers: [2])
     }
 

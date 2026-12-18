@@ -96,7 +96,7 @@ struct SchemaClimbAndRestoreTests {
         let container = try ModelContainer(for: schema, migrationPlan: AccountMigrationPlan.self,
                                            configurations: [ModelConfiguration(url: freshURL)])
         let context = ModelContext(container)
-        let outcome = try ArchiveBackup.restore(archive, secret: nil, mode: .replace, into: context,
+        let outcome = try ArchiveBackupService.restore(archive, secret: nil, mode: .replace, into: context,
                                                 defaults: defaults, safetyBackup: {})
         guard case .replaced(let summary) = outcome else {
             Issue.record("A replace restore reported \(outcome)")

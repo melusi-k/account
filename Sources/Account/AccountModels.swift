@@ -1677,27 +1677,105 @@ enum AccountSchemaV10: VersionedSchema {
     }
 }
 
+    // MARK: ImportBatchRecord (from Sources/Account/CSVAtomicImportWriter.swift)
+/// FIN-17: one import, as the store records it. The file's hash is derived data, not a copy of the
+/// file: it is what lets a second import of the same statement be recognised as the same statement
+/// rather than as a set of coincidentally matching movements.
+@Model
+final class ImportBatchRecord {
+    @Attribute(.unique) var id: UUID
+    /// SHA-256 of the bytes that were read, lower-case hex.
+    var fileSHA256: String
+    var fileByteCount: Int
+    /// The parser that read the file, so a later reader can tell which rules produced these rows.
+    var parserVersion: String
+    /// The bank adapter that shaped the rows, when one did. Nil for the generic CSV reader.
+    var adapterIdentifier: String?
+    /// Records the file held, header and skipped preamble included.
+    var rowCount: Int
+    /// Rows this batch added to the store.
+    var importedRowCount: Int
+    var accountID: UUID
+    var importedAt: Date
+
+    init(
+        id: UUID = UUID(),
+        fileSHA256: String,
+        fileByteCount: Int,
+        parserVersion: String,
+        adapterIdentifier: String? = nil,
+        rowCount: Int,
+        importedRowCount: Int,
+        accountID: UUID,
+        importedAt: Date = .now
+    ) {
+        self.id = id
+        self.fileSHA256 = fileSHA256
+        self.fileByteCount = fileByteCount
+        self.parserVersion = parserVersion
+        self.adapterIdentifier = adapterIdentifier
+        self.rowCount = rowCount
+        self.importedRowCount = importedRowCount
+        self.accountID = accountID
+        self.importedAt = importedAt
+    }
+}
+
+/// Version 11 adds FIN-17's import batch record and the three provenance fields a movement carries
+/// when it came from a file. Every one of those fields is defaulted, so the stage is lightweight and
+/// a movement written before this version reads back exactly as it was.
+enum AccountSchemaV11: VersionedSchema {
+    static let versionIdentifier = Schema.Version(11, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        [
+            CategoryRecord.self,
+            CommitmentRecord.self,
+            CommitmentPauseIntervalRecord.self,
+            WorkingAccountRecord.self,
+            WorkingAccountEntryRecord.self,
+            CompletedAccountSnapshotRecord.self,
+            CompletedAccountEntrySnapshotRecord.self,
+            AmendmentEventRecord.self,
+            FinancialCategoryRecord.self,
+            IncomeSourceRecord.self,
+            ExpectedIncomeEventRecord.self,
+            TransactionRecord.self,
+            BudgetRecord.self,
+            BudgetAllocationRecord.self,
+            TransactionAmendmentRecord.self,
+            FinancialAccountRecord.self,
+            ReviewExplanationRecord.self,
+            CompletedReviewRecord.self,
+            SavingsGoalRecord.self,
+            RolloverEventRecord.self,
+            RolloverRuleRecord.self,
+            ImportBatchRecord.self
+        ]
+    }
+}
+
 /// The schema every container opens, and the only name call sites use. A later Stage 6 record set
 /// moves this alias forward instead of renaming call sites again.
 ///
-/// This stays at the newest version, which is ten: the frozen copies exist so an older store can
+/// This stays at the newest version, which is eleven: the frozen copies exist so an older store can
 /// climb to the version the app builds today, never so the app can open at an older one. Rolling it
 /// back would leave a store written by today's build unable to open at all.
-typealias AccountCurrentSchema = AccountSchemaV10
+typealias AccountCurrentSchema = AccountSchemaV11
 
 enum AccountMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
         [
             AccountSchemaV1.self, AccountSchemaV2.self, AccountSchemaV3.self,
             AccountSchemaV4.self, AccountSchemaV5.self, AccountSchemaV6.self, AccountSchemaV7.self,
-            AccountSchemaV8.self, AccountSchemaV9.self, AccountSchemaV10.self
+            AccountSchemaV8.self, AccountSchemaV9.self, AccountSchemaV10.self, AccountSchemaV11.self
         ]
     }
 
     static var stages: [MigrationStage] {
         [
             migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7,
-            migrateV7toV8, migrateV8toV9, migrateV9toV10
+            migrateV7toV8, migrateV8toV9, migrateV9toV10, migrateV10toV11
         ]
     }
 
@@ -1757,6 +1835,13 @@ enum AccountMigrationPlan: SchemaMigrationPlan {
     static let migrateV9toV10 = MigrationStage.lightweight(
         fromVersion: AccountSchemaV9.self,
         toVersion: AccountSchemaV10.self
+    )
+
+    /// Lightweight because V11 adds one record type and three defaulted fields on a movement: no
+    /// existing value changes shape, and nothing has to be read or rewritten to climb.
+    static let migrateV10toV11 = MigrationStage.lightweight(
+        fromVersion: AccountSchemaV10.self,
+        toVersion: AccountSchemaV11.self
     )
 
     /// Lightweight because V2 only adds a record type. A store written at 1.0.0 opens at 2.0.0 with

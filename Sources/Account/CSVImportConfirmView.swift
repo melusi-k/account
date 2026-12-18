@@ -119,7 +119,7 @@ struct CSVImportConfirmView: View {
                 clearSource()
                 self.error = "The save could not be verified. This write set will not be offered for a retry."
             } catch CSVAtomicImportError.staleReview(let number) {
-                self.error = "Record \(number) no longer matches the review. Return to the preview before trying again."
+                self.error = "Record \(number) no longer matches the review. Return to the rows before trying again."
             } catch CSVAtomicImportError.unresolvedRows(let numbers) {
                 self.error = "Record\(numbers.count == 1 ? "" : "s") \(numbers.map(String.init).joined(separator: ", ")) still need resolving. Nothing was written."
             } catch CSVAtomicImportError.duplicateNotResolved(let number) {
@@ -129,7 +129,7 @@ struct CSVImportConfirmView: View {
             } catch CSVAtomicImportError.reasonRequired {
                 self.error = "Add your reason for writing to a completed period. Nothing was written."
             } catch {
-                self.error = "The import did not complete. Return to the preview and check the write set."
+                self.error = "The import did not complete. Return to the rows and check the write set."
             }
         }
     }

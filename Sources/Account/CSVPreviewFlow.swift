@@ -94,7 +94,7 @@ struct CSVPreviewFlow: View {
                 if reading != nil { ProgressView("Reading CSV") }
                 if let error { Text(error).foregroundStyle(.secondary).accessibilityIdentifier("csv.error") }
             } footer: {
-                Text("Your file stays where it is. Its contents are read on this device and cleared when you close the preview. Nothing is imported here.")
+                Text("Your file stays where it is. Its contents are read on this device and cleared when you close this screen. You review every row before anything is added.")
             }
             if !inferenceFindings.isEmpty {
                 Section("Found in your file") {
@@ -126,14 +126,14 @@ struct CSVPreviewFlow: View {
             if !records.isEmpty {
                 mappingSection
                 Section {
-                    Button("Preview rows", action: buildPreview)
+                    Button("Check every row", action: buildPreview)
                         .accessibilityIdentifier("csv.preview")
                         .disabled(reading != nil || reviewing != nil || selectedAccount == nil)
                     if reviewing != nil { ProgressView("Checking rows") }
                 }
             }
             if let preview {
-                Section("Preview") {
+                Section("Rows") {
                     ForEach(CSVImportRowStatus.allCases, id: \.rawValue) { status in
                         LabeledContent(status.label, value: "\(preview.count(of: status))")
                     }
@@ -182,10 +182,10 @@ struct CSVPreviewFlow: View {
                 }
             }
         }
-        .navigationTitle("Preview a CSV")
+        .navigationTitle("Import from a CSV")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Close") { clearDraft(); dismiss() }
+                Button("Cancel") { clearDraft(); dismiss() }
             }
         }
         .sheet(isPresented: $showingPicker) {
@@ -293,7 +293,7 @@ struct CSVPreviewFlow: View {
             .disabled(useVersionedExport || records.count < 2)
             .accessibilityIdentifier("csv.skip")
             if mapping.skipLeadingRecords > 0 {
-                Text("Records 1 to \(mapping.skipLeadingRecords) are left out of the preview.")
+                Text("Records 1 to \(mapping.skipLeadingRecords) are left out of the rows.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -592,7 +592,7 @@ struct CSVPreviewFlow: View {
                     .filter { !$0.duplicateIDs.isEmpty }
                     .map(\.sourceRecordNumber))
         } catch {
-            self.error = "The write set could not be checked against the current account. Preview the CSV again."
+            self.error = "The write set could not be checked against the current account. Check the rows again."
         }
     }
 
@@ -993,7 +993,7 @@ enum CSVPreviewSource {
         if let error = error as? CSVParserError {
             switch error {
             case .fileTooLarge, .tooManyRecords, .tooManyColumns, .fieldTooLarge:
-                return "This file is too large or complex for the preview. Choose a smaller CSV."
+                return "This file is too large or complex for the import. Choose a smaller CSV."
             case .invalidUTF8: return "This is not UTF-8 text. Export it as a UTF-8 CSV and try again."
             case .unexpectedQuote(let row, let column), .unexpectedCharacterAfterQuote(let row, let column),
                  .unterminatedQuotedField(let row, let column), .bareCarriageReturn(let row, let column):
@@ -1010,7 +1010,7 @@ enum CSVPreviewSource {
             }
         }
         // Never surface system descriptions: they can include a filename or path.
-        return "The CSV preview could not be opened. Check that the file is available, then try again."
+        return "The CSV could not be opened. Check that the file is available, then try again."
     }
 }
 

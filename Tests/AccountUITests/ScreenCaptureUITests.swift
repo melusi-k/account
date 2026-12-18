@@ -39,12 +39,12 @@ final class ScreenCaptureUITests: XCTestCase {
         let add = app.navigationBars["Transactions"].buttons["Add"].firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 20), "Transactions Add menu did not appear.")
         add.tap()
-        let openPreview = app.buttons["Preview a CSV"].firstMatch
-        XCTAssertTrue(openPreview.waitForExistence(timeout: 20), "The Add menu omitted Preview a CSV.")
+        let openPreview = app.buttons["Import from a CSV"].firstMatch
+        XCTAssertTrue(openPreview.waitForExistence(timeout: 20), "The Add menu omitted Import from a CSV.")
         openPreview.tap()
         let choose = app.buttons["csv.choose"].firstMatch
         XCTAssertTrue(choose.waitForExistence(timeout: 20), "Choose CSV is missing.")
-        XCTAssertTrue(app.navigationBars["Preview a CSV"].exists, "Wrong picker entry screen.")
+        XCTAssertTrue(app.navigationBars["Import from a CSV"].exists, "Wrong picker entry screen.")
         shot(app, "01-csv-choose-file")
 
         let fixture = app.buttons["csv.capture.load-fixture"].firstMatch
@@ -80,7 +80,7 @@ final class ScreenCaptureUITests: XCTestCase {
         XCTAssertTrue((dateMapping.label + " " + (dateMapping.value as? String ?? "")).localizedCaseInsensitiveContains("column 1"), "The first column was not selected for Date.")
 
         let preview = app.buttons["csv.preview"].firstMatch
-        XCTAssertTrue(scrollUntilVisible(preview, in: app), "Preview rows cannot be reached.")
+        XCTAssertTrue(scrollUntilVisible(preview, in: app), "Check every row cannot be reached.")
         preview.tap()
         let duplicate = app.staticTexts["Record 2 · Possible duplicate"].firstMatch
         let invalid = app.staticTexts["Record 3 · Invalid"].firstMatch
@@ -157,8 +157,8 @@ final class ScreenCaptureUITests: XCTestCase {
         let add = app.navigationBars["Transactions"].buttons["Add"].firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 20), "Transactions Add menu did not appear.")
         add.tap()
-        let openPreview = app.buttons["Preview a CSV"].firstMatch
-        XCTAssertTrue(openPreview.waitForExistence(timeout: 20), "The Add menu omitted Preview a CSV.")
+        let openPreview = app.buttons["Import from a CSV"].firstMatch
+        XCTAssertTrue(openPreview.waitForExistence(timeout: 20), "The Add menu omitted Import from a CSV.")
         openPreview.tap()
 
         let statement = app.buttons["csv.capture.load-statement"].firstMatch
@@ -176,9 +176,9 @@ final class ScreenCaptureUITests: XCTestCase {
         if scrollUntilVisible(skip, in: app) { shot(app, "02-csv-auto-mapped-skip-and-formats") }
 
         let preview = app.buttons["csv.preview"].firstMatch
-        XCTAssertTrue(scrollUntilVisible(preview, in: app), "Preview rows was not reachable.")
+        XCTAssertTrue(scrollUntilVisible(preview, in: app), "Check every row was not reachable.")
         preview.tap()
-        XCTAssertTrue(app.staticTexts["Preview"].waitForExistence(timeout: 30), "The preview did not appear.")
+        XCTAssertTrue(app.staticTexts["Rows"].waitForExistence(timeout: 30), "The rows did not appear.")
         shot(app, "03-csv-auto-mapped-preview")
 
         let firstRow = app.descendants(matching: .any).matching(identifier: "csv.row.5").firstMatch
@@ -229,8 +229,8 @@ final class ScreenCaptureUITests: XCTestCase {
         let add = app.navigationBars["Transactions"].buttons["Add"].firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 20), "Transactions Add menu did not appear.")
         add.tap()
-        let openPreview = app.buttons["Preview a CSV"].firstMatch
-        XCTAssertTrue(openPreview.waitForExistence(timeout: 20), "The Add menu omitted Preview a CSV.")
+        let openPreview = app.buttons["Import from a CSV"].firstMatch
+        XCTAssertTrue(openPreview.waitForExistence(timeout: 20), "The Add menu omitted Import from a CSV.")
         openPreview.tap()
 
         let statement = app.buttons["csv.capture.load-statement"].firstMatch
@@ -250,9 +250,9 @@ final class ScreenCaptureUITests: XCTestCase {
         XCTAssertTrue(accountPicker.waitForExistence(timeout: 30), "The account was not selected after adding it.")
 
         let preview = app.buttons["csv.preview"].firstMatch
-        XCTAssertTrue(scrollUntilVisible(preview, in: app), "Preview rows was not reachable.")
+        XCTAssertTrue(scrollUntilVisible(preview, in: app), "Check every row was not reachable.")
         preview.tap()
-        XCTAssertTrue(app.staticTexts["Preview"].waitForExistence(timeout: 30), "The preview did not appear.")
+        XCTAssertTrue(app.staticTexts["Rows"].waitForExistence(timeout: 30), "The rows did not appear.")
 
         // One category for every expense row that has none, then review exactly what will be added.
         let bulk = app.buttons["csv.bulk-category"].firstMatch

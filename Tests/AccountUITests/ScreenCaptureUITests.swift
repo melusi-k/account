@@ -118,20 +118,20 @@ final class ScreenCaptureUITests: XCTestCase {
         if !reviewVisible || !review.isEnabled { shot(app, "04d-csv-after-exclude-diagnostic") }
         XCTAssertTrue(reviewVisible && review.isEnabled, "The exact write set was not available after resolving both flagged rows.")
         review.tap()
-        let begin = app.buttons["csv.fixture.confirm-start"].firstMatch
+        let begin = app.buttons["csv.import.confirm-start"].firstMatch
         XCTAssertTrue(begin.waitForExistence(timeout: 10))
         let reviewBar = app.navigationBars["Review write set"]
         XCTAssertTrue(reviewBar.exists)
         XCTAssertFalse(app.navigationBars["Import receipt"].exists)
         shot(app, "04-csv-exact-write-set")
         begin.tap()
-        let confirm = app.buttons["csv.fixture.confirm"].firstMatch
+        let confirm = app.buttons["csv.import.confirm"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 10))
         shot(app, "05-csv-final-confirmation")
         confirm.tap()
 
         XCTAssertTrue(app.navigationBars["Import receipt"].waitForExistence(timeout: 20))
-        let export = app.buttons["csv.fixture.export"].firstMatch
+        let export = app.buttons["csv.import.export"].firstMatch
         XCTAssertTrue(export.isHittable)
         shot(app, "06-csv-receipt-and-export")
         export.tap()
@@ -195,13 +195,85 @@ final class ScreenCaptureUITests: XCTestCase {
             let fix = app.buttons["csv.row.5.category"].firstMatch
             if fix.waitForExistence(timeout: 10) {
                 fix.tap()
-                let option = app.buttons["Groceries"].firstMatch
+                let option = app.descendants(matching: .any)
+                    .matching(NSPredicate(format: "label == %@", "Groceries")).firstMatch
                 if option.waitForExistence(timeout: 10) { option.tap() }
                 XCTAssertTrue(app.staticTexts["Ready to review"].waitForExistence(timeout: 15),
                               "The repaired row did not report itself ready.")
                 shot(app, "05-csv-row-repaired-in-place")
             }
         }
+    }
+
+    /// A completed import into the app's own store, not the synthetic one: the account is created in
+    /// the flow, the statement sample is read, every expense row is given a category at once, and the
+    /// receipt is what the person sees afterwards. This exercises the production writer.
+    @MainActor
+    func testCaptureCSVRealAccountImport() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-hasCompletedFirstLaunchSetup", "YES", "-automaticBackupEnabled", "NO",
+                               "-uiTestStoreName", "csv-real-\(UUID().uuidString)", "-csvCaptureFixture",
+                               "-csvCaptureAutoMap", "-csvRealStoreSample"]
+        app.launch()
+        let settings = app.tabBars.buttons["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 30), "Settings tab did not appear.")
+        settings.tap()
+        let register = app.buttons["Transactions"].firstMatch
+        XCTAssertTrue(scrollUntilVisible(register, in: app), "Transactions link did not appear in Settings.")
+        register.tap()
+        let add = app.navigationBars["Transactions"].buttons["Add"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 20), "Transactions Add menu did not appear.")
+        add.tap()
+        let openPreview = app.buttons["Preview a CSV"].firstMatch
+        XCTAssertTrue(openPreview.waitForExistence(timeout: 20), "The Add menu omitted Preview a CSV.")
+        openPreview.tap()
+
+        let statement = app.buttons["csv.capture.load-statement"].firstMatch
+        XCTAssertTrue(statement.waitForExistence(timeout: 20), "The statement sample is missing from this build.")
+        statement.tap()
+
+        // A fresh store has no account, so the flow offers to add the account the entries will land in.
+        let addAccount = app.buttons["csv.add-account"].firstMatch
+        XCTAssertTrue(scrollUntilVisible(addAccount, in: app), "The flow did not offer to add an account.")
+        addAccount.tap()
+        let nameField = app.textFields["Name"].firstMatch
+        XCTAssertTrue(nameField.waitForExistence(timeout: 20), "The account form did not appear.")
+        let save = app.buttons["Save"].firstMatch
+        XCTAssertTrue(save.exists, "The account form has no Save.")
+        save.tap()
+        let accountPicker = app.buttons["csv.account"].firstMatch
+        XCTAssertTrue(accountPicker.waitForExistence(timeout: 30), "The account was not selected after adding it.")
+
+        let preview = app.buttons["csv.preview"].firstMatch
+        XCTAssertTrue(scrollUntilVisible(preview, in: app), "Preview rows was not reachable.")
+        preview.tap()
+        XCTAssertTrue(app.staticTexts["Preview"].waitForExistence(timeout: 30), "The preview did not appear.")
+
+        // One category for every expense row that has none, then review exactly what will be added.
+        let bulk = app.buttons["csv.bulk-category"].firstMatch
+        if scrollUntilVisible(bulk, in: app) {
+            bulk.tap()
+            let groceries = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "label == %@", "Groceries")).firstMatch
+            if groceries.waitForExistence(timeout: 10) { groceries.tap() }
+        }
+        let review = app.buttons["csv.review-write-set"].firstMatch
+        XCTAssertTrue(discoverPreviewControl(review, in: app) && review.isEnabled,
+                      "The write set was not available after resolving the rows.")
+        shot(app, "08-csv-real-write-set")
+        review.tap()
+        let begin = app.buttons["csv.import.confirm-start"].firstMatch
+        XCTAssertTrue(begin.waitForExistence(timeout: 20), "The confirm step did not appear.")
+        begin.tap()
+        let confirm = app.buttons["csv.import.confirm"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 20), "The confirmation was not offered.")
+        confirm.tap()
+        XCTAssertTrue(app.navigationBars["Import receipt"].waitForExistence(timeout: 30),
+                      "The import did not reach a receipt.")
+        XCTAssertTrue(app.buttons["csv.import.export"].firstMatch.isHittable,
+                      "The receipt does not offer the export of the entries it added.")
+        shot(app, "09-csv-real-account-receipt")
     }
 
     /// Look in both directions after a navigation pop and a data refresh.

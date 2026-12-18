@@ -173,7 +173,8 @@ struct CSVImportWriterTests {
         #expect(exported == receipt.rows)
         let data = try CSVTransactionExport.encode(exported)
         let decoded = try CSVTransactionExport.prepareForReimport(CSVRecordParser.parse(data))
-        #expect(decoded.records.count == receipt.transactionIDs.count)
+        // The export writes a header record and then one record for each entry.
+        #expect(decoded.records.count == receipt.transactionIDs.count + 1)
         // Nothing was mutated: the movement that was already there is untouched.
         let observer = ModelContext(fixture.container)
         let untouched = try #require(try TransactionManagement.transaction(id: fixture.existing.id, in: observer))

@@ -82,6 +82,10 @@ A transfer is a linked debit/credit pair in this domain. A single CSV row must n
 
 The commit API must accept a fully reviewed immutable batch plus the user's explicit confirmation. It must not accept raw file bytes or perform parsing while mutating the store. Batch atomicity and isolation are separately gated by #212; do not claim the import write path is safe until that evidence passes.
 
+### How a source row is labelled
+
+A row is named by what it is, not by where it sat in the file. The description the row carries is the label, the date and amount sit beneath it, and the source record number is secondary information. A row still in review has no parsed candidate, so the label and the second line come from the cells the mapping points at, exactly as the file wrote them. The record number is the label only when the file supplied no description at all.
+
 ### Existing-domain constraints to preserve
 
 - `TransactionManagement.validate` is the per-row domain preflight and must remain the source of transaction rules.

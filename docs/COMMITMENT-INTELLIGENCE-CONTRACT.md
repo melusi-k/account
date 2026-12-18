@@ -246,7 +246,7 @@ The following names are required test targets, not claims that these tests alrea
 - **AC-0.1 — Domain contract:** Commitment, occurrence, transaction, allocation and suggestion responsibilities are distinct, and fixed, variable and once-off measurement semantics are explicit.
 - **AC-0.2 — Compatibility:** The contract reuses the existing recurrence/occurrence ledger and canonical transaction path, preserves legacy commitment links without double counting, and protects completed accounting history.
 - **AC-0.3 — Safety and persistence:** Allocation, discovery, privacy, migration, archive/restore, atomicity and failure boundaries are specified without changing production data or schema in Stage 0.
-- **AC-0.4 — Delivery evidence:** Stages 1–5 have named test targets, regression suites and explicit exit evidence; planned tests are not represented as already passing.
+- **AC-0.4 — Delivery evidence:** Stages 1–5 have named test targets, regression suites and explicit exit evidence; planned tests are not represented as already passing. The Stage 0 PR description must reference parent issue #271 and identify AC-0.1 through AC-0.4 so repository review automation can verify traceability.
 
 | Stage | Scope | Exit evidence |
 | --- | --- | --- |

@@ -66,6 +66,15 @@ struct ContentView: View {
                 // foreground, so a build installed over existing data showed the widget's "open
                 // account" placeholder until the user happened to answer an entry.
                 snapshotRefresher.onActive()
+                // FIN-17: the automatic backup had a policy and no trigger. This is the trigger: the one
+                // moment every session passes through, whatever wrote to the store. The runner writes
+                // nothing when the content matches the last successful backup, so this cannot duplicate.
+                _ = AutomaticBackupCoordinator.runIfDue(
+                    defaults: .standard,
+                    vault: KeychainAutomaticBackupPassphraseVault(),
+                    context: modelContext,
+                    store: BackupStoreLocations.localStore()
+                )
             }
             if phase == .active, appLock.isLocked {
                 Task { await appLock.unlock() }

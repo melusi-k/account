@@ -86,6 +86,16 @@ The commit API must accept a fully reviewed immutable batch plus the user's expl
 
 A row is named by what it is, not by where it sat in the file. The description the row carries is the label, the date and amount sit beneath it, and the source record number is secondary information. A row still in review has no parsed candidate, so the label and the second line come from the cells the mapping points at, exactly as the file wrote them. The record number is the label only when the file supplied no description at all.
 
+### Repairing a row in place
+
+A flagged row is repaired where it is read, not only in the full editor. The row offers the control for the fault it actually reports: a category for an expense or refund with none, the amount cell when the file's amount did not read under the declared convention, the date cell when its date did not read under the declared format. Any other fault opens the full editor.
+
+- One fault at a time. The control offered is the one the row reports, and the row shows its new status as soon as the repair is applied.
+- Nothing is guessed and nothing is overwritten silently. The category control appears only where the file gave no category, and the amount and date controls start empty: the cell the file wrote is shown beside them and is replaced only by a value the person types.
+- A repair is a per-row override for this import only. It never edits the file, never touches another row, and `Restore original mapped values` puts the row back.
+- A bulk category covers exactly the rows whose category cell was empty, states the count, and leaves each of those rows individually correctable afterwards.
+- Repairing rows changes the write set only. Nothing is written until the write set is confirmed, which is still gated on #212.
+
 ### Existing-domain constraints to preserve
 
 - `TransactionManagement.validate` is the per-row domain preflight and must remain the source of transaction rules.

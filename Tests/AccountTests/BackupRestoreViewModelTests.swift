@@ -192,6 +192,17 @@ struct BackupRestoreViewModelTests {
         #expect(BackupSectionCopy.iCloudUnavailable.contains("Files app"))
     }
 
+    @Test func theScreenDoesNotClaimAnAutomaticBackupRunsWhenNoneDoes() {
+        // The entitlement is missing, so iCloud is not a device problem and the copy must not say it is.
+        #expect(BackupSectionCopy.iCloudUnavailable.contains("this build"))
+        #expect(BackupSectionCopy.iCloudUnavailable.contains("Files app"))
+        // Nothing schedules the automatic runner, so the screen says so rather than leaving a switch
+        // over nothing.
+        #expect(BackupSectionCopy.automaticNotActive.contains("not active yet"))
+        #expect(BackupSectionCopy.automaticNotActive.contains("Files app"))
+        #expect(BackupSectionCopy.automaticNotActive.contains("off"))
+    }
+
     @Test func deletionWarningIsPlainAndInspectable() {
         // AC-004: the backup/deletion guidance is inspectable after onboarding.
         #expect(BackupSectionCopy.deletionWarning.contains("Deleting the app removes its data"))

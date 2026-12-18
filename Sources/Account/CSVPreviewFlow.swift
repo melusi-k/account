@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import SwiftData
 import SwiftUI
@@ -17,6 +18,7 @@ struct CSVPreviewFlow: View {
     @State private var reading: Task<Void, Never>?
     @State private var reviewing: Task<Void, Never>?
     @State private var records: [CSVParsedRecord] = []
+    @State private var sourceIdentity: CSVImportSourceIdentity?
     @State private var columnCount = 0
     @State private var useVersionedExport = false
     @State private var mapping = CSVColumnMapping()
@@ -570,10 +572,17 @@ struct CSVPreviewFlow: View {
                     id: row.sourceRecordNumber,
                     candidate: candidate,
                     existingDuplicateIDs: row.duplicateIDs,
-                    completedPeriod: isCompleted ? period : nil
+                    completedPeriod: isCompleted ? period : nil,
+                    sourceValuesJSON: CSVImportProvenance.json(
+                        rawFields: row.rawFields,
+                        corrections: overrides[row.sourceRecordNumber] ?? [:]
+                    )
                 )
             }
-            reviewedPlan = CSVPreviewWriteSet(accountID: account.id, accountName: account.name, rows: rows,
+            guard let source = sourceIdentity else { throw CSVPreviewReviewError.missingSource }
+            reviewedPlan = CSVPreviewWriteSet(accountID: account.id, accountName: account.name,
+                source: source, parserVersion: CSVImportProvenance.parserVersion, adapterIdentifier: nil,
+                rowCount: records.count, rows: rows,
                 excludedRecordNumbers: preview.rows.filter { $0.status == .excluded }.map(\.sourceRecordNumber),
                 // Carried so the writer can refuse on its own terms rather than trusting this screen.
                 unresolvedRecordNumbers: preview.rows
@@ -667,6 +676,7 @@ struct CSVPreviewFlow: View {
         // Keep the outcome sheet open for Files export, but drop file and review working data.
         clearPreview()
         records = []
+        sourceIdentity = nil
         columnCount = 0
         overrides = [:]
         includedDuplicates = []
@@ -702,8 +712,9 @@ struct CSVPreviewFlow: View {
                 } else {
                     fixtureContainer = try Self.makeFixtureContainer()
                 }
-                records = result
-                columnCount = result.map { $0.fields.count }.max() ?? 0
+                records = result.records
+                sourceIdentity = result.identity
+                columnCount = result.records.map { $0.fields.count }.max() ?? 0
                 applyInference()
             } catch is CancellationError { return }
             catch {
@@ -730,9 +741,10 @@ struct CSVPreviewFlow: View {
             do {
                 let result = try await CSVPreviewSource.read(url)
                 try Task.checkCancellation()
-                records = result
-                columnCount = result.map { $0.fields.count }.max() ?? 0
-                if result.isEmpty { error = "This file has no CSV records. Choose another file." }
+                records = result.records
+                sourceIdentity = result.identity
+                columnCount = result.records.map { $0.fields.count }.max() ?? 0
+                if result.records.isEmpty { error = "This file has no CSV records. Choose another file." }
                 applyInference()
             } catch is CancellationError { return }
             catch {
@@ -771,8 +783,9 @@ struct CSVPreviewFlow: View {
                 let result = try await CSVPreviewSource.read(url)
                 try Task.checkCancellation()
                 fixtureContainer = try Self.makeFixtureContainer()
-                records = result
-                columnCount = result.map { $0.fields.count }.max() ?? 0
+                records = result.records
+                sourceIdentity = result.identity
+                columnCount = result.records.map { $0.fields.count }.max() ?? 0
             } catch is CancellationError { return }
             catch {
                 guard !Task.isCancelled else { return }
@@ -908,17 +921,30 @@ private struct CSVOpenPicker: UIViewControllerRepresentable {
 /// Reads the original in place under a temporary security scope, never creating a copy,
 /// retaining the URL/bookmark or writing any content to disk. Parser ceilings are defensive,
 /// not published or measured supported limits.
+/// FIN-17: which file a preview came from, as derived data: its SHA-256 and its size. The file itself is
+/// read, hashed and released; nothing here keeps a copy of it.
+struct CSVImportSourceIdentity: Sendable, Equatable {
+    let sha256: String
+    let byteCount: Int
+}
+
+/// What a read hands back: the records, and the identity of the bytes they came from.
+struct CSVPreviewRead: Sendable {
+    let records: [CSVParsedRecord]
+    let identity: CSVImportSourceIdentity
+}
+
 enum CSVPreviewSource {
     // NSFileCoordinator owns its escaping accessor. Capture this copyable reference instead of
     // trying to move a noncopyable Mutex into the closure and then read it again afterwards.
     private final class CoordinatedReadResult: Sendable {
-        private let value = Mutex<Result<[CSVParsedRecord], Error>?>(nil)
+        private let value = Mutex<Result<CSVPreviewRead, Error>?>(nil)
 
-        func store(_ result: Result<[CSVParsedRecord], Error>) { value.withLock { $0 = result } }
-        func read() -> Result<[CSVParsedRecord], Error>? { value.withLock { $0 } }
+        func store(_ result: Result<CSVPreviewRead, Error>) { value.withLock { $0 = result } }
+        func read() -> Result<CSVPreviewRead, Error>? { value.withLock { $0 } }
     }
 
-    static func read(_ url: URL, limits: CSVParserLimits = .standard) async throws -> [CSVParsedRecord] {
+    static func read(_ url: URL, limits: CSVParserLimits = .standard) async throws -> CSVPreviewRead {
         let worker = Task.detached(priority: .userInitiated) {
             let accessed = url.startAccessingSecurityScopedResource()
             defer { if accessed { url.stopAccessingSecurityScopedResource() } }
@@ -937,7 +963,7 @@ enum CSVPreviewSource {
         } onCancel: { worker.cancel() }
     }
 
-    private static func readCoordinatedFile(_ url: URL, limits: CSVParserLimits) throws -> [CSVParsedRecord] {
+    private static func readCoordinatedFile(_ url: URL, limits: CSVParserLimits) throws -> CSVPreviewRead {
         try Task.checkCancellation()
         guard limits.maximumFileBytes >= 0 else { throw CSVParserError.invalidLimits }
         let attributes = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
@@ -957,7 +983,10 @@ enum CSVPreviewSource {
             data.append(chunk)
         }
         try Task.checkCancellation()
-        return try CSVRecordParser.parse(data, limits: limits)
+        let records = try CSVRecordParser.parse(data, limits: limits)
+        let identity = CSVImportSourceIdentity(sha256: SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined(),
+                                               byteCount: data.count)
+        return CSVPreviewRead(records: records, identity: identity)
     }
 
     static func message(for error: Error) -> String {

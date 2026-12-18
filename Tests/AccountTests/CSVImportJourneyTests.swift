@@ -45,7 +45,8 @@ struct CSVImportJourneyTests {
         let source = fixture.directory.appendingPathComponent("statement.csv")
         let fixtureCSV = Data("date,description,amount,currency,category,note\n2026-12-17,Pay,50,ZAR,,\n2026-12-18,Invalid row,broken,ZAR,,\n2026-12-19,Café,-12.5,ZAR,Groceries,A note\n".utf8)
         try fixtureCSV.write(to: source)
-        let parsed = try await CSVPreviewSource.read(source)
+        let read = try await CSVPreviewSource.read(source)
+        let parsed = read.records
         let header = try #require(parsed.first)
         let mapping = CSVColumnMapping.suggested(headers: header.fields)
         let categoryID = fixture.category.id
@@ -68,10 +69,14 @@ struct CSVImportJourneyTests {
         #expect(try fixture.context.fetchCount(FetchDescriptor<TransactionRecord>()) == 1)
         let rows = try resolved.writeSet.map { row in
             CSVPreviewWriteSet.Row(id: row.sourceRecordNumber, candidate: try #require(row.candidate),
-                                   existingDuplicateIDs: row.duplicateIDs, completedPeriod: nil)
+                                   existingDuplicateIDs: row.duplicateIDs, completedPeriod: nil,
+                                   sourceValuesJSON: CSVImportProvenance.json(rawFields: row.rawFields, corrections: [:]))
         }
         return CSVPreviewWriteSet(accountID: fixture.account.id, accountName: fixture.account.name,
-                                  rows: rows, excludedRecordNumbers: [3],
+                                  source: CSVImportSourceIdentity(sha256: String(repeating: "0", count: 64),
+                                                                  byteCount: fixtureCSV.count),
+                                  parserVersion: CSVImportProvenance.parserVersion, adapterIdentifier: nil,
+                                  rowCount: 4, rows: rows, excludedRecordNumbers: [3],
                                   unresolvedRecordNumbers: [], keptDuplicateRecordNumbers: [2])
     }
 

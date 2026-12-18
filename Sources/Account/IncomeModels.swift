@@ -138,6 +138,15 @@ final class TransactionRecord {
     /// signed sum (FIN-02 sections 5.7 and 7). Defaulted, so it rides the V6 stage.
     var transferDirectionRawValue: String?
     var note: String?
+    /// FIN-17: the import batch this movement came from, when it came from one. Defaulted, so the store
+    /// climbs to schema V11 without a custom stage and every earlier movement reads back unchanged.
+    var importBatchID: UUID?
+    /// FIN-17: the record number of the source row in the file the batch names. With the batch's file
+    /// hash this is the movement's source identity, which is what a re-import is matched on.
+    var sourceRecordNumber: Int?
+    /// FIN-17: what the file said for this row, and what the person corrected on it, as canonical JSON.
+    /// Derived from the row as read; the file itself is never kept.
+    var sourceValuesJSON: String?
     var createdAt: Date
     var updatedAt: Date
 
@@ -159,6 +168,9 @@ final class TransactionRecord {
         transferDirectionRawValue: String? = nil,
         descriptionText: String = "",
         note: String? = nil,
+        importBatchID: UUID? = nil,
+        sourceRecordNumber: Int? = nil,
+        sourceValuesJSON: String? = nil,
         createdAt: Date = .now,
         updatedAt: Date = .now
     ) {
@@ -179,6 +191,9 @@ final class TransactionRecord {
         self.transferDirectionRawValue = transferDirectionRawValue
         self.descriptionText = descriptionText
         self.note = note
+        self.importBatchID = importBatchID
+        self.sourceRecordNumber = sourceRecordNumber
+        self.sourceValuesJSON = sourceValuesJSON
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }

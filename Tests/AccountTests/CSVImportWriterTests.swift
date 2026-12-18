@@ -73,9 +73,12 @@ struct CSVImportWriterTests {
                       unresolved: [Int] = [], accountID: UUID? = nil) throws -> CSVPreviewWriteSet {
         let rows = try preview.writeSet.map { row in
             CSVPreviewWriteSet.Row(id: row.sourceRecordNumber, candidate: try #require(row.candidate),
-                                   existingDuplicateIDs: row.duplicateIDs, completedPeriod: nil)
+                                   existingDuplicateIDs: row.duplicateIDs, completedPeriod: nil,
+                                   sourceValuesJSON: CSVImportProvenance.json(rawFields: row.rawFields, corrections: [:]))
         }
         return CSVPreviewWriteSet(accountID: accountID ?? fixture.account.id, accountName: fixture.account.name,
+            source: CSVImportSourceIdentity(sha256: String(repeating: "0", count: 64), byteCount: 0),
+            parserVersion: CSVImportProvenance.parserVersion, adapterIdentifier: nil, rowCount: preview.rows.count,
             rows: rows,
             excludedRecordNumbers: preview.rows.filter { $0.status == .excluded }.map(\.sourceRecordNumber),
             unresolvedRecordNumbers: unresolved, keptDuplicateRecordNumbers: kept)
@@ -180,5 +183,55 @@ struct CSVImportWriterTests {
         let untouched = try #require(try TransactionManagement.transaction(id: fixture.existing.id, in: observer))
         #expect(untouched.descriptionText == "Already recorded")
         #expect(untouched.amountCanonical == "50")
+    }
+
+    @Test("An import records its batch, and every entry keeps its source row and the values read for it")
+    func recordsBatchAndProvenance() throws {
+        let fixture = try fixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let resolved = try reviewed(fixture)
+        let plan = try plan(resolved, fixture: fixture, kept: [2])
+        let receipt = try CSVAtomicImportWriter.write(plan, confirmedPlanID: plan.id, accountingDay: 1,
+                                                      amendmentReason: nil, container: fixture.container)
+        let observer = ModelContext(fixture.container)
+        let batches = try observer.fetch(FetchDescriptor<ImportBatchRecord>())
+        #expect(batches.count == 1)
+        let batch = try #require(batches.first)
+        #expect(batch.id == receipt.batchID)
+        #expect(batch.accountID == fixture.account.id)
+        #expect(batch.rowCount == plan.rowCount)
+        #expect(batch.importedRowCount == plan.rows.count)
+        #expect(batch.parserVersion == CSVImportProvenance.parserVersion)
+        #expect(batch.adapterIdentifier == nil)
+        #expect(batch.fileSHA256.count == 64)
+        let added = try observer.fetch(FetchDescriptor<TransactionRecord>()).filter { $0.importBatchID == batch.id }
+        #expect(added.count == plan.rows.count)
+        #expect(Set(added.compactMap(\.sourceRecordNumber)) == Set(plan.rows.map(\.id)))
+        #expect(added.allSatisfy { ($0.sourceValuesJSON ?? "").contains("rawFields") })
+        #expect(fixture.existing.importBatchID == nil)
+        #expect(fixture.existing.sourceRecordNumber == nil)
+    }
+
+    @Test("An import that fails midway records no batch either")
+    func failedImportRecordsNoBatch() throws {
+        let fixture = try fixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let resolved = try reviewed(fixture)
+        let plan = try plan(resolved, fixture: fixture, kept: [2])
+        #expect(throws: CSVAtomicImportError.injectedFailure) {
+            try CSVAtomicImportWriter.writeFailingFixture(plan, confirmedPlanID: plan.id, accountingDay: 1,
+                                                          amendmentReason: nil, container: fixture.container, failAfter: 1)
+        }
+        let observer = ModelContext(fixture.container)
+        #expect(try observer.fetchCount(FetchDescriptor<ImportBatchRecord>()) == 0)
+    }
+
+    @Test("The source values kept for a row carry the corrections made on it, not only the file's cells")
+    func sourceValuesCarryCorrections() throws {
+        let json = CSVImportProvenance.json(rawFields: ["2026-12-19", "Cafe", "-12.5", "ZAR", ""],
+                                            corrections: [.category: "Groceries"])
+        #expect(json.contains("rawFields"))
+        #expect(json.contains("Groceries"))
+        #expect(CSVImportProvenance.json(rawFields: ["a"], corrections: [:]).contains("corrections") == false)
     }
 }

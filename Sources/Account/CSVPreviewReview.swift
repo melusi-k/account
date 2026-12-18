@@ -11,11 +11,21 @@ struct CSVPreviewWriteSet: Identifiable, Sendable {
         let candidate: CSVImportCandidate
         let existingDuplicateIDs: [UUID]
         let completedPeriod: AccountingPeriod?
+        /// FIN-17: what the file said for this row and what the person corrected on it, as canonical
+        /// JSON. Carried with the row so the movement keeps its own account of where it came from.
+        let sourceValuesJSON: String
     }
 
     let id = UUID()
     let accountID: UUID
     let accountName: String
+    /// FIN-17: the file this plan was built from, by hash and size. The file itself is never kept.
+    let source: CSVImportSourceIdentity
+    let parserVersion: String
+    /// The bank adapter that shaped the rows, when one did.
+    let adapterIdentifier: String?
+    /// Records the file held, so a batch can say how many of them it imported.
+    let rowCount: Int
     let rows: [Row]
     let excludedRecordNumbers: [Int]
     /// Rows the preview still reported as unresolved when this plan was built. The writer refuses a plan
@@ -29,6 +39,9 @@ struct CSVPreviewWriteSet: Identifiable, Sendable {
 
 enum CSVPreviewReviewError: Error {
     case missingCandidate
+    /// The draft no longer knows which file it was read from, so a write set built now could not say
+    /// where its entries came from.
+    case missingSource
 }
 
 struct CSVPreviewRowEditor: View {

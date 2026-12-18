@@ -77,7 +77,7 @@ The measurement mode must be explicit and persisted. It must not be guessed from
 ### 3.2 Occurrence identity and generation
 
 - An occurrence represents one scheduled date, not one transaction and not one monthly-account answer.
-- Its stable natural identity is the commitment ID plus scheduled due date. Persistence must enforce uniqueness for that key.
+- Its stable natural identity is the commitment ID plus scheduled due date. The occurrence remains derived from the existing schedule engine; do not persist a duplicate occurrence row unless a later requirement proves that a durable row is necessary. Allocation records store the commitment ID and scheduled due date as the occurrence reference.
 - Generate eligible dates through the existing `CommitmentManagement.scheduleValue` and `MonthlyAccountEngine` logic. Do not reimplement recurrence, activation, end-date or pause calculations.
 - The accounting period is derived from the scheduled due date using the user's existing accounting calendar. It is not derived from the payment date.
 - The occurrence stores the schedule/measurement facts needed to reproduce what was expected at the time, including the due date, period boundaries, mode, optional target/fixed amount and currency. Changes to a commitment must not rewrite completed historical expectations.
@@ -184,15 +184,14 @@ Confirmation is granular: the user can create a commitment, match an existing co
 
 Exact SwiftData class names are implementation details, but the minimum durable concepts are:
 
-- occurrence record: stable occurrence key, commitment ID, due date, accounting-period boundaries, snapshot of measurement mode/expected or target amount/currency, schema/data version and timestamps;
-- allocation record: stable ID, transaction ID, occurrence ID, allocated canonical amount/currency, provenance/source, created/updated timestamps and audit linkage;
+- allocation record: stable ID, transaction ID, commitment ID plus scheduled due date (the deterministic occurrence reference), allocated canonical amount/currency, provenance/source, created/updated timestamps and audit linkage;
 - suggestion record: stable deduplication identity, candidate/proposal data, evidence references, confidence/rationale, lifecycle status, dismissal/reconsideration state and timestamps.
 
 Do not add import-specific or allocation fields to the frozen `TransactionRecord` schema. Prefer separate records referencing its UUID.
 
 ### 7.2 Schema and archive
 
-- Current schema is V10. Adding these record types requires a new schema version (expected V11 if no intervening version lands first), freezing V10 correctly, adding an additive migration stage and updating schema expectations/hash tests.
+- Current schema is V10. Adding allocation/suggestion records and the explicit commitment measurement/target fields requires a new schema version (expected V11 if no intervening version lands first), freezing V10 correctly, adding an additive migration stage and updating schema expectations/hash tests.
 - Do not edit any frozen schema copy. Follow `docs/SCHEMA-VERSION-POLICY.md`.
 - Add every durable record to the archive format, validation, merge/replace semantics and restore path. Preserve referential integrity, legacy links, occurrence history, allocation audit and suggestion status.
 - Prove V10-to-new-version migration with existing transaction/commitment/snapshot data, and prove archive export → restore/merge/replace round trips. A successful in-memory migration alone is not sufficient evidence of file-backed restore.
@@ -222,7 +221,7 @@ The following names are required test targets, not claims that these tests alrea
 
 | Contract | Required test targets |
 | --- | --- |
-| Occurrence generation uses the canonical schedule | `CommitmentOccurrenceGenerationTests.generatesStableOccurrencesFromConfirmedSchedule`; `...respectsActivationDateAndFirstDueAnchor`; `...respectsEffectiveEndDateAndDatedPauseHistory`; `...usesExistingAccountingCalendarForOccurrencePeriod`; `...doesNotDuplicateOccurrenceForSameCommitmentAndDueDate` |
+| Occurrence generation uses the canonical schedule | `CommitmentOccurrenceGenerationTests.generatesStableOccurrencesFromConfirmedSchedule`; `...respectsActivationDateAndFirstDueAnchor`; `...respectsEffectiveEndDateAndDatedPauseHistory`; `...usesExistingAccountingCalendarForOccurrencePeriod`; `...usesCommitmentAndDueDateAsStableOccurrenceIdentity` |
 | Fixed, variable and once-off semantics | `CommitmentMeasurementTests.fixedOccurrenceRequiresExpectedAmount`; `...variableOccurrenceAllowsMissingTarget`; `...variableActualIsDerivedFromAllocations`; `...targetVarianceDoesNotRequireExactMatch`; `...onceOffRetainsSingleDueOccurrenceSemantics` |
 | Many transactions to one occurrence | `CommitmentAllocationTests.aggregatesMultipleTransactionsIntoOneOccurrence`; `...supportsPartialAllocationAndVisibleUnallocatedRemainder`; `...preventsOverAllocationAndDuplicateLinks`; `...doesNotChangeSourceTransaction`; `...refusesSecondOccurrenceForSameTransactionInInitialRelease` |
 | Transaction eligibility and money integrity | `...refusesIncomeAndTransferAllocations`; `...refundReducesTheReferencedExpenseAllocation`; `...foreignCurrencyRemainsUnresolvedWithoutInventedRate`; `...usesDecimalSafeArithmetic` |
@@ -263,6 +262,6 @@ The following names are required test targets, not claims that these tests alrea
 
 ## 12. Stage 0 conclusion
 
-The product decisions needed to begin Stage 1 are now explicit. The architecture has a clear reuse path for commitments, recurrence eligibility, transactions, amendments and archive infrastructure. The main implementation risks are not conceptual unknowns: they are the V10 additive migration/archive work, safe compatibility with existing commitment-level links, atomic allocation writes, and a shared post-commit discovery boundary.
+The product decisions needed to begin Stage 1 are now explicit. The architecture has a clear reuse path for commitments, recurrence eligibility, the existing derived FIFO occurrence ledger, transactions, amendments and archive infrastructure. A separate persisted occurrence table is not justified at this stage: occurrence identity is deterministic from commitment ID plus scheduled due date, and the durable allocation records can reference that key. The main implementation risks are the V10 additive migration/archive work, safe coexistence with legacy FIFO links, atomic allocation writes, and a shared post-commit discovery boundary.
 
 Stage 0 is complete as a domain/technical contract. No production source, SwiftData schema, transaction data or UI was changed by this stage. The named tests above are implementation requirements and must not be represented as passing until they exist and run. Stage 1 is the next authorised implementation stage under #271.

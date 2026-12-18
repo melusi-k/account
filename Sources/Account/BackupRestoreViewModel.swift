@@ -14,10 +14,6 @@ enum BackupSectionCopy {
     /// Files app is the working path and iCloud is shown only when it is actually available.
     static let iCloudUnavailable =
         "iCloud backup is not available in this build yet. You can still save and open backup files with the Files app."
-    /// The truth about the automatic path until it is wired. A switch that reports itself as on and
-    /// never runs is worse than one that is off, so the screen says plainly that nothing runs on its own.
-    static let automaticNotActive =
-        "Automatic backup is not active yet: nothing runs on its own, and the switch stays off until it does. Create a backup and save it with the Files app."
     static let automaticBackupFooter =
         "When on, account makes at most one automatic backup a day, only after something changed, and keeps daily backups for a week plus weekly ones for a month. An automatic backup always uses a passphrase."
     /// The deletion guidance (Decision 33, AC-004): stated during onboarding and inspectable

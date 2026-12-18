@@ -663,6 +663,16 @@ struct CSVPreviewFlow: View {
         #endif
     }
 
+    private func discardDraftAfterImport() {
+        // Keep the outcome sheet open for Files export, but drop file and review working data.
+        clearPreview()
+        records = []
+        columnCount = 0
+        overrides = [:]
+        includedDuplicates = []
+        excludedRows = []
+    }
+
     #if DEBUG
     #if DEBUG
     /// A synthetic statement of the shape a bank export has: a preamble, no header row, month-name
@@ -705,15 +715,6 @@ struct CSVPreviewFlow: View {
     }
     #endif
 
-    private func discardDraftAfterImport() {
-        // Keep the outcome sheet open for Files export, but drop file and review working data.
-        clearPreview()
-        records = []
-        columnCount = 0
-        overrides = [:]
-        includedDuplicates = []
-        excludedRows = []
-    }
     #endif
 
     private func clearPreview() {

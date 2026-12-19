@@ -18,21 +18,25 @@ struct SchemaClimbAndRestoreTests {
     }
 
     /// Writes a version 10 store with one account and two movements, and returns the store URL.
+    ///
+    /// The records are version 10's own frozen types, not the live classes: a version 10 container
+    /// holds the frozen record set, which is what makes a store it writes recognisable to the plan.
+    /// Writing the live classes into it would be writing a store no shipped build ever wrote.
     private func writeVersionTenStore(at storeURL: URL) throws -> (accountID: UUID, movementIDs: [UUID]) {
         let container = try ModelContainer(
             for: Schema(versionedSchema: AccountSchemaV10.self),
             configurations: ModelConfiguration(url: storeURL)
         )
         let context = ModelContext(container)
-        let account = FinancialAccountRecord(name: "Everyday",
+        let account = AccountSchemaV6.FinancialAccountRecord(name: "Everyday",
                                              kindRawValue: FinancialAccountKind.bank.rawValue,
                                              currencyCode: "ZAR")
-        let income = TransactionRecord(kindRawValue: TransactionKind.income.rawValue,
+        let income = AccountSchemaV6.TransactionRecord(kindRawValue: TransactionKind.income.rawValue,
                                        amountCanonical: "12400", currencyCode: "ZAR",
                                        dateISO: "2026-12-17", periodStartISO: "2026-12-01",
                                        periodEndISO: "2026-12-31", accountID: account.id,
                                        descriptionText: "Salary")
-        let expense = TransactionRecord(kindRawValue: TransactionKind.expense.rawValue,
+        let expense = AccountSchemaV6.TransactionRecord(kindRawValue: TransactionKind.expense.rawValue,
                                         amountCanonical: "285.50", currencyCode: "ZAR",
                                         dateISO: "2026-12-19", periodStartISO: "2026-12-01",
                                         periodEndISO: "2026-12-31", accountID: account.id,
@@ -75,19 +79,24 @@ struct SchemaClimbAndRestoreTests {
         #expect(accounts.first?.id == written.accountID)
     }
 
-    @Test("A backup taken on a version 10 store restores into the version 11 store")
+    @Test("A backup of a store that climbed from version 10 restores into a fresh version 11 store")
     func backupFromVersionTenRestoresIntoEleven() throws {
         let directory = try directory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let storeURL = directory.appendingPathComponent("account.store")
         _ = try writeVersionTenStore(at: storeURL)
 
-        // The backup an older build would have made, exported from that store as it stands.
-        let oldSchema = Schema(versionedSchema: AccountSchemaV10.self)
-        let oldContainer = try ModelContainer(for: oldSchema, configurations: ModelConfiguration(url: storeURL))
-        let oldContext = ModelContext(oldContainer)
+        // The store a version 10 build wrote, opened the way the app opens it today, and the backup
+        // exported from that. The export cannot come from a version 10 container any more: version 10
+        // holds its own frozen record set, so the archive exporter, which reads the live types, cannot
+        // read it. That is what freezing version 10 costs, and it is why the archive is taken here,
+        // from the climbed store, which carries exactly the records the version 10 store held.
+        let climbed = try ModelContainer(for: Schema(versionedSchema: AccountCurrentSchema.self),
+                                         migrationPlan: AccountMigrationPlan.self,
+                                         configurations: [ModelConfiguration(url: storeURL)])
+        let climbedContext = ModelContext(climbed)
         let defaults = try #require(UserDefaults(suiteName: "climb-\(UUID().uuidString)"))
-        let payload = try ArchiveExporter.export(from: oldContext, defaults: defaults, appVersion: "0.2.1112")
+        let payload = try ArchiveExporter.export(from: climbedContext, defaults: defaults, appVersion: "0.2.1123")
         let archive = try ArchiveCodec.encode(payload)
 
         // A fresh store at today's version, restored from that file.

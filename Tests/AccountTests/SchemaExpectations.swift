@@ -39,6 +39,28 @@ enum SchemaExpectations {
     static var schemaCount: Int { recordSets.count }
     static var stageCount: Int { recordSets.count - 1 }
 
+    /// Every version a shipped build carried must list frozen copies, never the live model types.
+    ///
+    /// This is not style. A shipped store records the model set of the version that wrote it, and
+    /// SwiftData recognises that store by matching that set against the plan. A version that points at
+    /// a live class changes shape the moment the class gains a field, so the plan stops recognising the
+    /// stores it wrote: that is exactly how v0.2.1139 failed to open a store written by v0.2.1123, with
+    /// "Cannot use staged migration with an unknown model version", after V11 added three defaulted
+    /// fields to `TransactionRecord` while V10 still pointed at it. A frozen copy is a nested type
+    /// inside the schema enum; a live class reflects as the bare type name.
+    static func expectEveryShippedSchemaIsFrozen() {
+        let shipped = recordSets.dropLast()
+        for schema in shipped {
+            for model in schema.models {
+                let name = String(reflecting: model)
+                #expect(
+                    name.contains("AccountSchemaV"),
+                    "\(schema.versionIdentifier) lists the live model \(name). A version a shipped build carried must list its own frozen copy, or a field added to the live model changes that version's model set and a store written by the shipped build can no longer be opened."
+                )
+            }
+        }
+    }
+
     /// What every stage's tests assert about the plan: the current version is the newest one listed,
     /// the plan carries exactly those versions in order, and it has one stage per step between them.
     static func expectTheCurrentSchema() {
@@ -52,5 +74,6 @@ enum SchemaExpectations {
         let identifiers = recordSets.map { $0.versionIdentifier }
         #expect(Set(identifiers).count == identifiers.count)
         #expect(zip(identifiers, identifiers.dropFirst()).allSatisfy { $0 < $1 })
+        expectEveryShippedSchemaIsFrozen()
     }
 }

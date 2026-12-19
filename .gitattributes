@@ -1,0 +1,3 @@
+# The Discovery fixture is a bank export: CRLF line endings are part of the shape it proves, so a
+# carriage return at the end of a line is the terminator, not trailing whitespace.
+Tests/Fixtures/discovery-bank/statement.csv whitespace=cr-at-eol

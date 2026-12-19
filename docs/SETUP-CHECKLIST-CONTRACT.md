@@ -1,9 +1,9 @@
 # First-week setup checklist — product and technical contract
 
-**Issue:** [#284](https://github.com/melusi-k/account/issues/284)  
-**Parent:** [#283 Commitment clarity](https://github.com/melusi-k/account/issues/283)  
-**Stage:** 0 — product and technical contract  
-**Status:** Complete; implementation is not authorised by this document  
+**Issue:** [#284](https://github.com/melusi-k/account/issues/284)
+**Parent:** [#283 Commitment clarity](https://github.com/melusi-k/account/issues/283)
+**Stage:** 0 — product and technical contract
+**Status:** Complete; implementation is not authorised by this document
 **Decision baseline:** 19 December 2026
 
 ## 1. Product intent

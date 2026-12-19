@@ -70,18 +70,22 @@ struct CSVImportWriterTests {
     }
 
     private func plan(_ preview: CSVImportPreview, fixture: Fixture, kept: [Int] = [],
-                      unresolved: [Int] = [], accountID: UUID? = nil) throws -> CSVPreviewWriteSet {
+                      unresolved: [Int] = [], accountID: UUID? = nil,
+                      newAccount: CSVPreviewWriteSet.NewAccount? = nil) throws -> CSVPreviewWriteSet {
         let rows = try preview.writeSet.map { row in
             CSVPreviewWriteSet.Row(id: row.sourceRecordNumber, candidate: try #require(row.candidate),
                                    existingDuplicateIDs: row.duplicateIDs, completedPeriod: nil,
                                    sourceValuesJSON: CSVImportProvenance.json(rawFields: row.rawFields, corrections: [:]))
         }
-        return CSVPreviewWriteSet(accountID: accountID ?? fixture.account.id, accountName: fixture.account.name,
+        let set = CSVPreviewWriteSet(accountID: accountID ?? fixture.account.id, accountName: fixture.account.name,
             source: CSVImportSourceIdentity(sha256: String(repeating: "0", count: 64), byteCount: 0),
             parserVersion: CSVImportProvenance.parserVersion, adapterIdentifier: nil, rowCount: preview.rows.count,
             rows: rows,
             excludedRecordNumbers: preview.rows.filter { $0.status == .excluded }.map(\.sourceRecordNumber),
             unresolvedRecordNumbers: unresolved, keptDuplicateRecordNumbers: kept)
+        var withAccount = set
+        withAccount.newAccount = newAccount
+        return withAccount
     }
 
     private func reviewed(_ fixture: Fixture) throws -> CSVImportPreview {
@@ -160,6 +164,55 @@ struct CSVImportWriterTests {
         let observer = ModelContext(fixture.container)
         #expect(try observer.fetchCount(FetchDescriptor<TransactionRecord>()) == 1)
         #expect(try observer.fetchCount(FetchDescriptor<TransactionAmendmentRecord>()) == 0)
+    }
+
+    @Test("An import that creates its account leaves no account and no movements when it fails midway")
+    func failedImportLeavesNoAccount() throws {
+        let fixture = try fixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let resolved = try reviewed(fixture)
+        let newAccountID = UUID()
+        let draft = CSVPreviewWriteSet.NewAccount(name: "New bank account", kind: .bank, currencyCode: "ZAR")
+        let plan = try plan(resolved, fixture: fixture, kept: [2], accountID: newAccountID, newAccount: draft)
+        #expect(throws: CSVAtomicImportError.injectedFailure) {
+            try CSVAtomicImportWriter.writeFailingFixture(plan, confirmedPlanID: plan.id, accountingDay: 1,
+                                                          amendmentReason: nil, container: fixture.container, failAfter: 1)
+        }
+        let observer = ModelContext(fixture.container)
+        // The account exists only if the import commits: it is inserted into the import's own context
+        // and saved by the same transaction, so a failure leaves neither the account nor the movements
+        // the import would have added, and nothing for the person to clean up afterwards.
+        let accounts = try observer.fetch(FetchDescriptor<FinancialAccountRecord>())
+        #expect(accounts.count == 1)
+        #expect(accounts.allSatisfy { $0.id != newAccountID })
+        #expect(accounts.first?.name == "Everyday")
+        #expect(try observer.fetchCount(FetchDescriptor<TransactionRecord>()) == 1)
+        #expect(try observer.fetchCount(FetchDescriptor<ImportBatchRecord>()) == 0)
+    }
+
+    @Test("An import that creates its account writes the account, the batch and the entries together")
+    func createsAccountWithTheImport() throws {
+        let fixture = try fixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let resolved = try reviewed(fixture)
+        let newAccountID = UUID()
+        let draft = CSVPreviewWriteSet.NewAccount(name: "New bank account", kind: .bank, currencyCode: "ZAR")
+        let plan = try plan(resolved, fixture: fixture, kept: [2], accountID: newAccountID, newAccount: draft)
+        let receipt = try CSVAtomicImportWriter.write(plan, confirmedPlanID: plan.id, accountingDay: 1,
+                                                      amendmentReason: nil, container: fixture.container)
+        #expect(receipt.accountID == newAccountID)
+        #expect(receipt.accountName == "New bank account")
+        let observer = ModelContext(fixture.container)
+        let created = try #require(try observer.fetch(FetchDescriptor<FinancialAccountRecord>(
+            predicate: #Predicate { $0.id == newAccountID })).first)
+        #expect(created.name == "New bank account")
+        #expect(created.kindRawValue == FinancialAccountKind.bank.rawValue)
+        #expect(created.currencyCode == "ZAR")
+        let batch = try #require(try observer.fetch(FetchDescriptor<ImportBatchRecord>()).first)
+        #expect(batch.accountID == newAccountID)
+        let added = try observer.fetch(FetchDescriptor<TransactionRecord>()).filter { $0.importBatchID == batch.id }
+        #expect(added.count == plan.rows.count)
+        #expect(added.allSatisfy { $0.accountID == newAccountID })
     }
 
     @Test("The added entries carry the import's identity and export back out unchanged")

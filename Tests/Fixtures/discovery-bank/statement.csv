@@ -1,0 +1,7 @@
+"Value Date","Value Time","Type","Description","Beneficiary or CardHolder","Amount"
+2026-12-01,09:14:22,"Card purchase","Card purchase, Cape Town, ZA, 4471","Sample Merchant",-128.50
+2026-12-02,18:02:41,"Card purchase","Card purchase, Cape Town, ZA, 9032","Sample Grocer",-64.20
+2026-12-03,07:45:10,"Card purchase","Card purchase, Johannesburg, ZA, 1188","Sample Fuel",-512.00
+2026-12-05,11:20:03,"Card purchase","Card purchase, Cape Town, ZA, 5560","Sample Cafe",-38.75
+2026-12-05,16:31:55,"Transfer","Salary credit, sample employer","Sample Employer",14500.00
+2026-12-08,20:12:37,"Card purchase","Card purchase, Cape Town, ZA, 7741","Sample Books",-215.99

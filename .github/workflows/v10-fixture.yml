@@ -1,0 +1,192 @@
+name: v10 store fixture
+
+# Writes a store with the definitions the published v0.2.1123 build shipped, and commits it as the
+# fixture `ShippedV10StoreOpensTests` opens. The store has to come from that tag's own code: a fixture
+# written by the branch it is meant to test would agree with a wrong schema by construction.
+#
+# Why this fixture exists: v0.2.1123 shipped schema V10, and v0.2.1139 refused to open its store with
+# "Cannot use staged migration with an unknown model version". V10 listed the live model classes, so
+# when V11 added three defaulted fields to `TransactionRecord`, V10's model set changed with it and the
+# plan stopped recognising the stores it had written. Freezing V10 fixes the plan; this fixture is the
+# proof that it fixes the stores, against bytes written by the build that shipped them.
+#
+# Triggered by a push to the branch below, because a workflow_dispatch trigger only runs when the
+# workflow is already on the default branch. The job skips itself when the fixture is already
+# committed, so later pushes to the branch cost nothing.
+
+on:
+  push:
+    branches:
+      - store-v10-schema
+
+permissions:
+  contents: write
+
+concurrency:
+  group: v10-store-fixture
+  cancel-in-progress: true
+
+jobs:
+  write-v10-store:
+    name: write-v10-store
+    # Branch-scoped twice over: the trigger names this one branch, and the job itself refuses any
+    # other ref. This workflow pushes with contents: write, so it must never be able to run on main.
+    if: github.ref == 'refs/heads/store-v10-schema'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out the branch
+        uses: actions/checkout@v4
+        with:
+          path: current
+
+      - name: Check whether the fixture is already committed
+        id: check
+        run: |
+          if [ -f current/Tests/Fixtures/v10-store/default.store ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+            echo "The fixture is already committed; nothing to write."
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out the published tag
+        if: steps.check.outputs.present == 'false'
+        uses: actions/checkout@v4
+        with:
+          ref: v0.2.1123
+          path: v10
+
+      - name: Generate the tag's project
+        if: steps.check.outputs.present == 'false'
+        run: |
+          cd v10
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Write the store with the tag's own definitions
+        if: steps.check.outputs.present == 'false'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/v10-store"
+          cd v10
+          cat > Tests/AccountTests/WriteV10StoreTests.swift <<'SWIFT'
+          import Foundation
+          import SwiftData
+          import Testing
+          @testable import Account
+
+          /// Writes the fixture store with the definitions this build ships, which is v0.2.1123's
+          /// version 10 schema. Nothing here knows anything about a later version, and nothing here
+          /// names a versioned schema type: it opens the way the app opens, at the current schema.
+          @MainActor
+          struct WriteV10StoreTests {
+              @Test func writesTheShippedVersionTenStore() throws {
+                  let container = try ModelContainer(
+                      for: Schema(versionedSchema: AccountCurrentSchema.self)
+                  )
+                  let context = container.mainContext
+                  let writtenAt = Date(timeIntervalSinceReferenceDate: 810_000_000)
+                  let rows: [(String, String, String)] = [
+                      ("00000000-0000-4000-8000-0000000000B1", "412.50", "2026-02-10"),
+                      ("00000000-0000-4000-8000-0000000000B2", "88.00", "2026-02-12"),
+                      ("00000000-0000-4000-8000-0000000000B3", "1200.00", "2026-02-20")
+                  ]
+                  for (id, amount, date) in rows {
+                      context.insert(TransactionRecord(
+                          id: UUID(uuidString: id)!,
+                          kindRawValue: "expense",
+                          amountCanonical: amount,
+                          currencyCode: "ZAR",
+                          dateISO: date,
+                          periodStartISO: "2026-02-01",
+                          periodEndISO: "2026-02-28",
+                          note: "written by v0.2.1123",
+                          createdAt: writtenAt,
+                          updatedAt: writtenAt
+                      ))
+                  }
+                  // A rollover rule, so the record type V10 introduced is in the store it wrote and the
+                  // climb has to carry it rather than only the movements.
+                  context.insert(RolloverRuleRecord(
+                      categoryID: UUID(uuidString: "00000000-0000-4000-8000-0000000000B9")!,
+                      rule: .carry,
+                      updatedAt: writtenAt
+                  ))
+                  try context.save()
+
+                  let written = try context.fetch(FetchDescriptor<TransactionRecord>())
+                  #expect(written.count == rows.count, "the writer's own rows must be readable before it exits")
+                  let rules = try context.fetch(FetchDescriptor<RolloverRuleRecord>())
+                  #expect(rules.count == 1, "the rule V10 introduced must be readable before the writer exits")
+              }
+          }
+          SWIFT
+          xcodegen generate
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); devices=[d for group in data["devices"].values() for d in group if d.get("isAvailable") and d.get("name","").startswith("iPhone")]; print(devices[0]["udid"] if devices else "")')"
+          APP_BUNDLE_ID="com.melusi.account"
+          xcodebuild test \
+            -project account.xcodeproj \
+            -scheme Account \
+            -destination "platform=iOS Simulator,id=$DEVICE_ID" \
+            -only-testing:AccountTests/WriteV10StoreTests \
+            CODE_SIGNING_ALLOWED=NO
+
+          containers="$HOME/Library/Developer/CoreSimulator/Devices/$DEVICE_ID/data/Containers/Data/Application"
+          find "$containers" -maxdepth 2 -name .com.apple.mobile_container_manager.metadata.plist > "$RUNNER_TEMP/containers.txt"
+          count=0
+          container=""
+          while IFS= read -r metadata; do
+            identifier="$(plutil -extract MCMMetadataIdentifier raw "$metadata" 2>/dev/null || true)"
+            if [ "$identifier" = "$APP_BUNDLE_ID" ]; then
+              count=$((count + 1))
+              container="$(dirname "$metadata")"
+            fi
+          done < "$RUNNER_TEMP/containers.txt"
+          if [ "$count" -ne 1 ]; then
+            echo "Expected exactly one data container for $APP_BUNDLE_ID, found $count." >&2
+            exit 1
+          fi
+          store="$container/Library/Application Support/default.store"
+          if [ ! -f "$store" ]; then
+            echo "No store at $store" >&2
+            exit 1
+          fi
+          echo "store: $store"
+          cp "$store" "$RUNNER_TEMP/v10-store/default.store"
+          for sidecar in "$store-wal" "$store-shm"; do
+            if [ -f "$sidecar" ]; then
+              cp "$sidecar" "$RUNNER_TEMP/v10-store/$(basename "$sidecar")"
+            fi
+          done
+          rows="$(sqlite3 "$RUNNER_TEMP/v10-store/default.store" 'select count(*) from ZTRANSACTIONRECORD;')"
+          echo "TransactionRecord rows: $rows"
+          if [ "${rows:-0}" -lt 3 ]; then
+            echo "The store holds $rows transaction rows, so the writer test's three rows are not in it." >&2
+            exit 1
+          fi
+          rules="$(sqlite3 "$RUNNER_TEMP/v10-store/default.store" 'select count(*) from ZROLLOVERRULERECORD;')"
+          echo "RolloverRuleRecord rows: $rules"
+          if [ "${rules:-0}" -lt 1 ]; then
+            echo "The store holds $rules rollover rule rows, so V10's own record type is missing from it." >&2
+            exit 1
+          fi
+          ls -l "$RUNNER_TEMP/v10-store/"
+
+      - name: Commit the fixture
+        if: steps.check.outputs.present == 'false'
+        run: |
+          set -euo pipefail
+          cd current
+          mkdir -p Tests/Fixtures/v10-store
+          cp "$RUNNER_TEMP/v10-store/"* Tests/Fixtures/v10-store/ 2>/dev/null || true
+          ls -l Tests/Fixtures/v10-store/
+          if [ ! -f Tests/Fixtures/v10-store/default.store ]; then
+            echo "The writer test produced no store; nothing to commit." >&2
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add Tests/Fixtures/v10-store
+          git commit -m "fixture: store written by the v0.2.1123 build's own definitions"
+          git push

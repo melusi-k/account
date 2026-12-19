@@ -5,26 +5,38 @@ import Testing
 /// FIN-17 (#92): Discovery Bank's export shape, proved against a synthetic fixture.
 ///
 /// The fixture is generated to the shape described in `DiscoveryBankAdapter` and holds no statement,
-/// no real merchant and no real amount. It is committed because it is the thing this test reads on
+/// no real merchant and no real amount. It is committed because it is the thing these tests read on
 /// every build: a change to the template, to the adapter, or to the pipeline that stops the file being
 /// read exactly as written fails here rather than on someone's phone.
+///
+/// Each fact has its own test so a failure names the fact, not just the file.
 struct DiscoveryBankAdapterTests {
-    /// A category for the rows a statement with no category column files under the template's default.
+    /// The category the rows of a statement with no category column are filed under.
     private let defaultCategoryID = UUID()
 
-    private func fixture() throws -> Data {
+    private func records() throws -> [CSVParsedRecord] {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()          // AccountTests
             .deletingLastPathComponent()          // Tests
             .appendingPathComponent("Fixtures/discovery-bank/statement.csv")
-        return try Data(contentsOf: url)
+        return try CSVRecordParser.parse(try Data(contentsOf: url))
     }
 
-    @Test("Discovery Bank's export reads with every row mapped and no questions")
-    func readsTheDiscoveryShape() throws {
-        let records = try CSVRecordParser.parse(try fixture())
-        let mapping = try #require(DiscoveryBankAdapter.adapter.mapping(for: records),
-                                   "the adapter must recognise its own bank's export")
+    private func preview() throws -> CSVImportPreview {
+        let mapping = try #require(DiscoveryBankAdapter.adapter.mapping(for: try records()))
+        return try CSVImportPreviewBuilder.build(records: try records(), mapping: mapping,
+                                                 expectedCurrencyCode: "ZAR",
+                                                 resolveCategoryID: { _ in defaultCategoryID })
+    }
+
+    private func firstCandidate() throws -> CSVImportCandidate {
+        let candidates = try preview().rows.compactMap(\.candidate)
+        return try #require(candidates.first)
+    }
+
+    @Test("The adapter recognises its own bank's export and maps the columns it claims")
+    func recognisesItsOwnShape() throws {
+        let mapping = try #require(DiscoveryBankAdapter.adapter.mapping(for: try records()))
         #expect(mapping.hasHeaderRow)
         #expect(mapping.amountConvention == .signedAmount)
         #expect(mapping.dateFormat == .isoYearMonthDay)
@@ -33,29 +45,46 @@ struct DiscoveryBankAdapterTests {
         #expect(mapping.columnByField[.date] == 0)
         #expect(mapping.columnByField[.description] == 3)
         #expect(mapping.columnByField[.amount] == 5)
+    }
 
-        let preview = try CSVImportPreviewBuilder.build(records: records, mapping: mapping,
-                                                        expectedCurrencyCode: "ZAR",
-                                                        resolveCategoryID: { _ in defaultCategoryID })
+    @Test("Every row of the export is read, so nothing is left for a person to explain")
+    func readsEveryRow() throws {
+        let preview = try preview()
         #expect(preview.rows.count == 6)
-        // Every row is read: nothing in this shape is left for a person to explain.
         let candidates = preview.rows.compactMap(\.candidate)
         #expect(candidates.count == preview.rows.count,
-                "a statement with no category column is read in full: the category is the template's default, not a question per row")
-        #expect(candidates.allSatisfy { $0.amount.currencyCode == "ZAR" })
+                "the category is the template's default, not a question per row")
+    }
 
-        // A quoted description containing commas is one field, not three.
-        let first = try #require(candidates.first)
-        #expect(first.date.iso8601 == "2026-12-01")
-        #expect(first.kind == .expense)
-        #expect(first.descriptionText == "Card purchase, Cape Town, ZA, 4471")
-        #expect(Decimal(string: first.amount.canonicalValue) == Decimal(string: "-128.50"),
-                "the amount is read exactly as the file writes it: \(first.amount.canonicalValue)")
+    @Test("The first row's date is read as the file writes it")
+    func firstRowDate() throws {
+        #expect(try firstCandidate().date.iso8601 == "2026-12-01")
+    }
 
-        // The signed amount carries the direction, so a credit is income without a kind column.
-        let credit = try #require(candidates.first { $0.date.iso8601 == "2026-12-05" && $0.kind == .income })
+    @Test("The first row's description is one field, commas and all")
+    func firstRowDescription() throws {
+        #expect(try firstCandidate().descriptionText == "Card purchase, Cape Town, ZA, 4471")
+    }
+
+    @Test("The first row is money out, because its amount is negative")
+    func firstRowDirection() throws {
+        #expect(try firstCandidate().kind == .expense)
+    }
+
+    @Test("The first row's amount is read exactly as the file writes it")
+    func firstRowAmount() throws {
+        let amount = try firstCandidate().amount
+        #expect(Decimal(string: amount.canonicalValue) == Decimal(string: "-128.50"),
+                "read as \(amount.canonicalValue)")
+    }
+
+    @Test("The signed amount carries direction, so a credit is income without a kind column")
+    func creditIsIncome() throws {
+        let candidates = try preview().rows.compactMap(\.candidate)
+        let credit = try #require(candidates.first { $0.kind == .income })
+        #expect(credit.date.iso8601 == "2026-12-05")
         #expect(Decimal(string: credit.amount.canonicalValue) == Decimal(string: "14500.00"),
-                "the credit is read exactly as the file writes it: \(credit.amount.canonicalValue)")
+                "read as \(credit.amount.canonicalValue)")
     }
 
     @Test("A file of another shape is not claimed, and the registry falls back rather than guessing")

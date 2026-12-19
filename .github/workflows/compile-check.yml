@@ -32,8 +32,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Set up pinned XcodeGen
+        uses: ./.github/actions/setup-xcodegen
 
       - name: Generate Xcode project
         run: xcodegen generate

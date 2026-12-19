@@ -148,13 +148,19 @@ jobs:
         if: always()
         run: |
           mkdir -p shots
-          # One bundle per appearance pass now. Attachments are named by their own identifier, so
-          # exporting both into the same directory keeps every image.
+          # One bundle per appearance pass now. Each is exported into a directory of its own and the
+          # PNGs are copied across: exporting two bundles into one directory makes the second export
+          # collide with the manifest the first one wrote.
           for bundle in "$RUNNER_TEMP"/Capture-*.xcresult; do
             [ -e "$bundle" ] || continue
-            echo "--- exporting $(basename "$bundle")"
-            xcrun xcresulttool export attachments --path "$bundle" --output-path shots
+            name="$(basename "$bundle" .xcresult)"
+            out="$RUNNER_TEMP/export-$name"
+            rm -rf "$out"; mkdir -p "$out"
+            echo "--- exporting $name"
+            xcrun xcresulttool export attachments --path "$bundle" --output-path "$out"
+            find "$out" -name '*.png' -type f -exec cp {} shots/ \;
           done
+          echo "--- $(( $(find shots -name '*.png' | wc -l) )) images"
           echo "--- exported files"
           ls -la shots
           if [ -f shots/manifest.json ]; then cat shots/manifest.json; fi

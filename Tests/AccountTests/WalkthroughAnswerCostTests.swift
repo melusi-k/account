@@ -4,12 +4,13 @@ import Testing
 @testable import Account
 
 /// #197: what an answer costs the main thread. The walkthrough drops characters typed while the app
-/// is busy, and the answer path is the work that runs around it. This measures the three steps that
-/// path takes, on a store with a realistic number of commitments, so the fix is aimed at the step
-/// that actually costs the time rather than at a guess.
+/// is busy, and the answer path is the work that runs around it.
 ///
-/// The ceilings are deliberately generous: this is a guard against a step going from milliseconds to
-/// seconds, not a benchmark. The measured numbers are printed so a CI log carries the evidence.
+/// Each step the answer path takes is measured on its own, as its own test, so a slow step is named
+/// by the suite's failure rather than hidden inside one combined number: the write, the full re-read
+/// of the entries, the pending-changes read and the snapshot publish. The ceilings are deliberately
+/// generous — this guards against a step going from milliseconds to seconds, it is not a benchmark —
+/// and every measured value is printed to the log as well.
 @MainActor
 struct WalkthroughAnswerCostTests {
     private func makeContainer() throws -> ModelContainer {
@@ -26,7 +27,6 @@ struct WalkthroughAnswerCostTests {
         try CivilDate(iso8601: iso8601)
     }
 
-    /// Milliseconds in a measured duration, for the printed evidence.
     private func milliseconds(_ duration: Duration) -> Double {
         let parts = duration.components
         return Double(parts.seconds) * 1000 + Double(parts.attoseconds) / 1_000_000_000_000_000
@@ -35,10 +35,9 @@ struct WalkthroughAnswerCostTests {
     /// A store with the number of commitments a real month can carry: forty recurring commitments
     /// due on the first and forty once-off commitments spread across the month.
     @discardableResult
-    private func seed(_ context: ModelContext, recurring: Int = 40, onceOff: Int = 40) throws -> [CommitmentRecord] {
+    private func seed(_ context: ModelContext, recurring: Int = 40, onceOff: Int = 40) throws -> Int {
         try CommitmentManagement.seedStarterCategoriesIfNeeded(in: context)
         let category = try #require(context.fetch(FetchDescriptor<CategoryRecord>()).first)
-        var created: [CommitmentRecord] = []
         for index in 0..<recurring {
             var draft = CommitmentDraft()
             draft.name = "Recurring \(index)"
@@ -50,7 +49,7 @@ struct WalkthroughAnswerCostTests {
             draft.amountText = "1000.00"
             draft.currencyCode = "ZAR"
             let validated = try #require(CommitmentDraftValidation.validated(draft))
-            created.append(try CommitmentManagement.createCommitment(validated, accountingDay: 1, in: context))
+            _ = try CommitmentManagement.createCommitment(validated, accountingDay: 1, in: context)
         }
         for index in 0..<onceOff {
             var draft = CommitmentDraft()
@@ -59,47 +58,62 @@ struct WalkthroughAnswerCostTests {
             draft.kind = .onceOff
             draft.onceOffDueDate = try date("2027-01-\(String(format: "%02d", (index % 27) + 1))")
             let validated = try #require(CommitmentDraftValidation.validated(draft))
-            created.append(try CommitmentManagement.createCommitment(validated, accountingDay: 1, in: context))
+            _ = try CommitmentManagement.createCommitment(validated, accountingDay: 1, in: context)
         }
         try context.save()
-        return created
+        return recurring + onceOff
     }
 
-    /// The cost of answering one entry, split into the three steps the answer path takes: the write,
-    /// the full re-read of the entries, and the snapshot publish that follows both.
-    @Test func anAnswerIsCheapEnoughNotToBlockTyping() throws {
+    /// A started account with every entry unanswered, ready for one answer to be measured.
+    private func startedAccount() throws -> (ModelContext, UUID) {
         let container = try makeContainer()
         let context = container.mainContext
-        try seed(context)
+        let seeded = try seed(context)
+        #expect(seeded == 80)
         let period = try AccountingCalendarEngine.period(containing: date("2027-01-15"), accountingDay: 1)
         let account = try #require(try MonthlyAccountStore.begin(period: period, in: context))
-        let entries = try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context)
-        #expect(entries.count == 80)
+        return (context, account.id)
+    }
+
+    @Test func theAnswerWriteIsCheap() throws {
+        let (context, accountID) = try startedAccount()
+        let entries = try MonthlyAccountStore.walkthroughEntries(for: accountID, sort: .alphabetical, in: context)
         let first = try #require(entries.first)
-
         let clock = ContinuousClock()
-
-        var started = clock.now
+        let started = clock.now
         try MonthlyAccountStore.recordAnswer(entryID: first.id, answer: .kept, note: nil, in: context)
         let write = milliseconds(clock.now - started)
+        print("MEASURE #197 write \(write)ms")
+        #expect(write < 500, "the answer write took \(write)ms")
+    }
 
-        started = clock.now
-        _ = try MonthlyAccountStore.walkthroughEntries(for: account.id, sort: .alphabetical, in: context)
+    @Test func theEntriesRereadIsCheap() throws {
+        let (context, accountID) = try startedAccount()
+        let clock = ContinuousClock()
+        let started = clock.now
+        let entries = try MonthlyAccountStore.walkthroughEntries(for: accountID, sort: .alphabetical, in: context)
         let reread = milliseconds(clock.now - started)
+        print("MEASURE #197 reread \(reread)ms for \(entries.count) entries")
+        #expect(reread < 500, "the entries re-read took \(reread)ms")
+    }
 
-        started = clock.now
+    @Test func thePendingChangesReadIsCheap() throws {
+        let (context, accountID) = try startedAccount()
+        let clock = ContinuousClock()
+        let started = clock.now
+        _ = try? AccountHistoryStore.pendingChanges(workingAccountID: accountID, in: context)
+        let pending = milliseconds(clock.now - started)
+        print("MEASURE #197 pending \(pending)ms")
+        #expect(pending < 500, "the pending-changes read took \(pending)ms")
+    }
+
+    @Test func theSnapshotPublishIsCheap() throws {
+        let (context, _) = try startedAccount()
+        let clock = ContinuousClock()
+        let started = clock.now
         SharedSnapshotPublisher.publish(in: context, accountingDay: 1)
         let publish = milliseconds(clock.now - started)
-
-        started = clock.now
-        _ = try? AccountHistoryStore.pendingChanges(workingAccountID: account.id, in: context)
-        let pending = milliseconds(clock.now - started)
-
-        print("MEASURE #197 answer: write \(write)ms, entries re-read \(reread)ms, snapshot publish \(publish)ms, pending changes \(pending)ms, total \(write + reread + publish + pending)ms")
-
-        // Generous ceilings: each step should be milliseconds, and none of them may become a stall.
-        #expect(write < 500, "the answer write took \(write)ms")
-        #expect(reread < 500, "the entries re-read took \(reread)ms")
+        print("MEASURE #197 publish \(publish)ms")
         #expect(publish < 500, "the snapshot publish took \(publish)ms")
     }
 }

@@ -49,8 +49,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Set up pinned XcodeGen
+        uses: ./.github/actions/setup-xcodegen
 
       - name: Record runner toolchain
         run: |
@@ -206,8 +206,8 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Set up pinned XcodeGen
+        uses: ./.github/actions/setup-xcodegen
 
       - name: Record runner toolchain
         run: |
@@ -355,8 +355,8 @@ jobs:
       - name: Generate iOS app icon
         run: bash scripts/generate-app-icon.sh
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Set up pinned XcodeGen
+        uses: ./.github/actions/setup-xcodegen
 
       - name: Record runner toolchain
         run: |

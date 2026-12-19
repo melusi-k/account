@@ -57,11 +57,14 @@ jobs:
           ref: v0.2.1123
           path: v10
 
+      - name: Set up pinned XcodeGen
+        if: steps.check.outputs.present == 'false'
+        uses: ./current/.github/actions/setup-xcodegen
+
       - name: Generate the tag's project
         if: steps.check.outputs.present == 'false'
         run: |
           cd v10
-          brew install xcodegen
           xcodegen generate
 
       - name: Write the store with the tag's own definitions

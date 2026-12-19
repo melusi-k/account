@@ -71,10 +71,13 @@ struct DiscoveryBankAdapterTests {
         #expect(try firstCandidate().kind == .expense)
     }
 
-    @Test("The first row's amount is read exactly as the file writes it")
+    @Test("The first row's amount is read exactly as the file writes it, as a magnitude")
     func firstRowAmount() throws {
+        // A movement keeps a magnitude and a kind, never a signed amount: the sign in the file says
+        // which way the money went, and that is what `firstRowDirection` proves. The magnitude here
+        // must still be the file's figure to the cent.
         let amount = try firstCandidate().amount
-        #expect(Decimal(string: amount.canonicalValue) == Decimal(string: "-128.50"),
+        #expect(Decimal(string: amount.canonicalValue) == Decimal(string: "128.50"),
                 "read as \(amount.canonicalValue)")
     }
 

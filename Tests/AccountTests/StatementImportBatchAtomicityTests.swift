@@ -273,7 +273,9 @@ struct StatementImportBatchAtomicityTests {
     /// The production models plus the provenance probe. In memory, so no migration stage is needed:
     /// the probe is not part of any shipped schema and never will be.
     private func makeProbeContainer() throws -> ModelContainer {
-        var models: [any PersistentModel.Type] = AccountSchemaV10.models
+        // The current schema, not a shipped version: V10 is frozen (#281) and its models are copies,
+        // so a container built from them cannot hold the live records this proof writes.
+        var models: [any PersistentModel.Type] = AccountCurrentSchema.models
         models.append(ImportBatchProvenanceProbe.self)
         let container = try ModelContainer(
             for: Schema(models),

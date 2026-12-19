@@ -21,6 +21,12 @@ struct StoreDiagnosticsPathTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let storeURL = directory.appendingPathComponent("default.store")
         try Data("store".utf8).write(to: storeURL)
+        // A store that has been written to has its write-ahead log and shared memory beside it, and
+        // the screen reports all three. Writing them here is what makes "nothing present is reported
+        // absent" a statement about the real screen rather than about one file.
+        for url in StoreDiagnostics.sidecarURLs(for: storeURL).dropFirst() {
+            try Data("sidecar".utf8).write(to: url)
+        }
 
         let facts = StoreDiagnostics.facts(for: storeURL)
         #expect(facts.exists, "a store that is on disk must never be reported absent")

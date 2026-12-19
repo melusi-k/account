@@ -25,9 +25,20 @@ enum StoreDiagnostics {
     static func sidecarURLs(for storeURL: URL) -> [URL] {
         [
             storeURL,
-            URL(filePath: storeURL.path() + "-wal"),
-            URL(filePath: storeURL.path() + "-shm")
+            URL(filePath: fileSystemPath(storeURL) + "-wal"),
+            URL(filePath: fileSystemPath(storeURL) + "-shm")
         ]
+    }
+
+    /// A URL's path as the filesystem spells it.
+    ///
+    /// `URL.path()` keeps percent encoding, so a path with a space in it, as `Application Support`
+    /// always has, comes back as `Application%20Support`. Every existence check and every attribute
+    /// read against that string fails, which is why the recovery screen reported the store and both
+    /// sidecars as "absent" on a phone whose store was there all along. Nothing was missing; the
+    /// diagnostic was looking at a path that does not exist.
+    private static func fileSystemPath(_ url: URL) -> String {
+        url.path(percentEncoded: false)
     }
 
     // MARK: - Facts
@@ -48,10 +59,10 @@ enum StoreDiagnostics {
     }
 
     static func facts(for url: URL, fileManager: FileManager = .default) -> FileFacts {
-        var facts = FileFacts(path: url.path(), exists: false, byteCount: nil, modified: nil)
-        guard fileManager.fileExists(atPath: url.path()) else { return facts }
+        var facts = FileFacts(path: fileSystemPath(url), exists: false, byteCount: nil, modified: nil)
+        guard fileManager.fileExists(atPath: fileSystemPath(url)) else { return facts }
         facts.exists = true
-        if let attributes = try? fileManager.attributesOfItem(atPath: url.path()) {
+        if let attributes = try? fileManager.attributesOfItem(atPath: fileSystemPath(url)) {
             facts.byteCount = (attributes[.size] as? NSNumber)?.int64Value
             if let date = attributes[.modificationDate] as? Date {
                 facts.modified = Self.timestampFormatter.string(from: date)
@@ -77,9 +88,9 @@ enum StoreDiagnostics {
     /// `NSStoreModelVersionIdentifiers` (the versions the writer claimed). A store whose hashes
     /// match no version in the plan is the failure this exists to name.
     static func recordedMetadata(at storeURL: URL) -> [String: Any]? {
-        guard FileManager.default.fileExists(atPath: storeURL.path()) else { return nil }
+        guard FileManager.default.fileExists(atPath: fileSystemPath(storeURL)) else { return nil }
         if let metadata = readMetadata(
-            path: storeURL.path(),
+            path: fileSystemPath(storeURL),
             flags: SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX
         ) {
             return metadata
@@ -90,8 +101,8 @@ enum StoreDiagnostics {
         // perfectly well. Reading it as immutable asks for no sidecars and no write access at all,
         // which is what a store file nobody is writing needs. A live store takes the branch above
         // and keeps its old behaviour.
-        let escaped = storeURL.path().addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
-            ?? storeURL.path()
+        let escaped = fileSystemPath(storeURL).addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
+            ?? fileSystemPath(storeURL)
         return readMetadata(
             path: "file:\(escaped)?immutable=1",
             flags: SQLITE_OPEN_READONLY | SQLITE_OPEN_URI | SQLITE_OPEN_NOMUTEX
@@ -243,7 +254,7 @@ enum StoreDiagnostics {
             entries.append(ZipArchive.Entry(name: url.lastPathComponent, data: data))
         }
         guard !entries.isEmpty else {
-            throw StoreDiagnosticsError.storeMissing(path: storeURL.path())
+            throw StoreDiagnosticsError.storeMissing(path: fileSystemPath(storeURL))
         }
         let metadata = storeLines(storeURL: storeURL).joined(separator: "\n") + "\n"
         entries.append(ZipArchive.Entry(name: "diagnostics.txt", data: Data(metadata.utf8)))

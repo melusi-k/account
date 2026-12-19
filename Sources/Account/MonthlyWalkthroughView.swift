@@ -515,24 +515,35 @@ struct MonthlyWalkthroughView: View {
     }
 
     private func select(_ answer: AccountAnswer, for entry: WalkthroughEntry) {
+        // #197: the whole answer, and each step inside it, are measured when the diagnostic flag is
+        // on and cost nothing when it is off. This is what a device run reads to say which step
+        // blocks the main thread while a note is being typed.
+        let total = WalkthroughSignposts.begin("answer-total")
+        defer { total.end() }
         let noteHadFocus = noteFieldFocused
         do {
-            try MonthlyAccountStore.recordAnswer(
-                entryID: entry.id,
-                answer: answer,
-                note: noteDraft.text,
-                in: modelContext
-            )
+            try WalkthroughSignposts.measure("answer-write") {
+                try MonthlyAccountStore.recordAnswer(
+                    entryID: entry.id,
+                    answer: answer,
+                    note: noteDraft.text,
+                    in: modelContext
+                )
+            }
             let index = currentIndex
-            entries = try MonthlyAccountStore.walkthroughEntries(
-                for: accountID,
-                sort: sortPreference,
-                groupingEnabled: groupingEnabled,
-                in: modelContext
-            )
+            entries = try WalkthroughSignposts.measure("answer-reread") {
+                try MonthlyAccountStore.walkthroughEntries(
+                    for: accountID,
+                    sort: sortPreference,
+                    groupingEnabled: groupingEnabled,
+                    in: modelContext
+                )
+            }
             currentIndex = min(index, entries.count)
             noteDraft.adoptReload(entries, at: currentIndex)
-            pendingChanges = (try? AccountHistoryStore.pendingChanges(workingAccountID: accountID, in: modelContext)) ?? []
+            pendingChanges = WalkthroughSignposts.measure("answer-pending") {
+                (try? AccountHistoryStore.pendingChanges(workingAccountID: accountID, in: modelContext)) ?? []
+            }
             restoreNoteFocus(noteHadFocus)
             if currentIndex < entries.count,
                MonthlyAccountEngine.requiresOnceOffDecision(entries[currentIndex]) {

@@ -14,6 +14,9 @@ enum SharedSnapshotPublisher {
         now: Date = .now,
         sendToWatch: (@MainActor (SharedAccountSnapshot) -> Void)? = nil
     ) {
+        // #197: measured when the diagnostic flag is on, a no-op otherwise.
+        let interval = WalkthroughSignposts.begin("snapshot-publish")
+        defer { interval.end() }
         // The period is the one containing `now`, not the wall clock, so a snapshot can be written
         // for a known date and the widget's period label matches the store it read.
         guard let overview = try? MonthlyAccountStore.currentPeriodOverview(

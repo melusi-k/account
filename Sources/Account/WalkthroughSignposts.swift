@@ -26,19 +26,32 @@ enum WalkthroughSignposts {
     struct Interval {
         private let name: StaticString
         private let state: OSSignpostIntervalState?
+        private let started: ContinuousClock.Instant?
+        private let enabled: Bool
 
         init(_ name: StaticString, enabled: Bool) {
             self.name = name
+            self.enabled = enabled
             guard enabled else {
                 state = nil
+                started = nil
                 return
             }
             state = WalkthroughSignposts.signposter.beginInterval(name)
+            started = ContinuousClock.now
         }
 
+        /// Ends the interval and, when the diagnostic flag is on, also records the timing in the
+        /// file the Diagnostics screen can hand out. A person with only a phone cannot read the
+        /// system log, so the same measurement has to exist somewhere they can reach.
         func end() {
-            guard let state else { return }
+            guard let state, let started else { return }
             WalkthroughSignposts.signposter.endInterval(name, state)
+            let elapsed = ContinuousClock.now - started
+            let parts = elapsed.components
+            let milliseconds = Double(parts.seconds) * 1000
+                + Double(parts.attoseconds) / 1_000_000_000_000_000
+            WalkthroughTimingsLog.record(String(describing: name), milliseconds: milliseconds, enabled: enabled)
         }
     }
 

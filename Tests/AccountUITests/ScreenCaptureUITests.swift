@@ -1,4 +1,5 @@
 import CoreGraphics
+import UIKit
 import XCTest
 
 /// Screenshots of the app as a person meets it, for the owner to look at without a device.
@@ -319,7 +320,11 @@ final class ScreenCaptureUITests: XCTestCase {
             // capture has been reporting at line 91.
             "-uiTestStoreName", "capture-\(dark ? "dark" : "light")-\(UUID().uuidString)"
         ]
-        if dark { arguments += ["-AppleInterfaceStyle", "Dark"] }
+        // The appearance is not passed here. `-AppleInterfaceStyle Dark` stopped being honoured by
+        // this simulator and Xcode combination, and the dark pass went on publishing light images
+        // under dark names for a while. The capture workflow sets the simulator's own appearance
+        // before each pass, and `shot` below fails any image whose pixels do not match its name, so a
+        // dark run that is not dark is a red run rather than a quiet lie.
         app.launchArguments = arguments
         app.launch()
 
@@ -571,9 +576,54 @@ final class ScreenCaptureUITests: XCTestCase {
 
     @MainActor
     private func shot(_ app: XCUIApplication, _ name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+        let screenshot = app.screenshot()
+        assertAppearance(of: screenshot, named: name)
+        let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    /// Check that an image looks like the appearance its name claims.
+    ///
+    /// The name is the only thing a reader of the published set has to go on, so it has to be true:
+    /// an image named `-dark` that is light is worse than a missing image, because it is read as
+    /// evidence that the dark appearance was checked. The whole image is drawn into one pixel, which
+    /// averages it; a light screen lands far above the threshold and a dark one far below.
+    private func assertAppearance(of screenshot: XCUIScreenshot, named name: String) {
+        let isDark = name.hasSuffix("-dark")
+        let isLight = name.hasSuffix("-light")
+        guard isDark || isLight else { return }
+        guard let image = screenshot.image.cgImage else {
+            XCTFail("The screenshot \(name) carried no image, so its appearance could not be checked.")
+            return
+        }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        guard let context = CGContext(
+            data: &pixel,
+            width: 1,
+            height: 1,
+            bitsPerComponent: 8,
+            bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            XCTFail("Could not read the appearance of \(name).")
+            return
+        }
+        context.interpolationQuality = .medium
+        context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        let luminance = 0.2126 * Double(pixel[0]) + 0.7152 * Double(pixel[1]) + 0.0722 * Double(pixel[2])
+        if isDark {
+            XCTAssertLessThan(
+                luminance, 90,
+                "\(name) is named dark but averages \(Int(luminance)) brightness, so the dark appearance was not in effect."
+            )
+        } else {
+            XCTAssertGreaterThan(
+                luminance, 150,
+                "\(name) is named light but averages \(Int(luminance)) brightness, so a dark appearance was in effect."
+            )
+        }
     }
 }

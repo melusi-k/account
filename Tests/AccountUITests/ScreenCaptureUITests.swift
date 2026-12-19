@@ -430,6 +430,19 @@ final class ScreenCaptureUITests: XCTestCase {
             }
         }
 
+        // FIN-10 (#85): the monthly review, reached from the Account tab it reviews.
+        let accountTabForReview = app.tabBars.buttons["Account"]
+        if accountTabForReview.waitForExistence(timeout: 15) { accountTabForReview.tap() }
+        let reviewLink = app.buttons["Monthly review"].firstMatch
+        if reviewLink.waitForExistence(timeout: 15) {
+            reviewLink.tap()
+            if app.navigationBars["Monthly review"].waitForExistence(timeout: 20) {
+                shot(app, "06b-monthly-review-\(suffix)")
+            }
+            let back = app.navigationBars.buttons.element(boundBy: 0)
+            if back.exists { back.tap() }
+        }
+
         let settingsTab = app.tabBars.buttons["Settings"]
         if settingsTab.waitForExistence(timeout: 15) {
             // A keyboard still up over the tab bar makes this tap land on the keyboard. Settle it

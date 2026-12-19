@@ -29,6 +29,9 @@ struct AccountHomeView: View {
                 }
             }
             Section {
+                NavigationLink("Monthly review") {
+                    MonthlyReviewView()
+                }
                 NavigationLink("Coming up") {
                     ComingUpView()
                 }

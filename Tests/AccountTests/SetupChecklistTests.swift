@@ -41,7 +41,7 @@ struct SetupChecklistTests {
             disposition: disposition,
             firstUseAt: firstUse,
             timeZoneIdentifier: zone,
-            lastObservedAt: lastObserved,
+            lastObservedAt: lastObserved ?? firstUse,
             dismissedAt: dismissedAt,
             autoClosedAt: autoClosedAt,
             expiredAt: expiredAt

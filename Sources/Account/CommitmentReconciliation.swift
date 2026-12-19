@@ -73,12 +73,35 @@ enum CommitmentPayments {
         let rows = try context.fetch(FetchDescriptor<TransactionRecord>(
             predicate: #Predicate { $0.periodStartISO == start }
         ))
+        return try groupLinkedExpenses(rows, in: context)
+    }
+
+    /// A once-off commitment has only one occurrence. The register date stays the day the
+    /// payment was logged, but the commitment link settles that one occurrence across periods.
+    static func linkedPaymentsThrough(
+        _ date: CivilDate,
+        in context: ModelContext
+    ) throws -> [UUID: [CommitmentPayment]] {
+        let last = date.iso8601
+        let expenseKind = TransactionKind.expense.rawValue
+        let rows = try context.fetch(FetchDescriptor<TransactionRecord>(
+            predicate: #Predicate { $0.kindRawValue == expenseKind && $0.dateISO <= last }
+        ))
+        return try groupLinkedExpenses(rows, refundThrough: last, in: context)
+    }
+
+    private static func groupLinkedExpenses(
+        _ rows: [TransactionRecord],
+        refundThrough: String? = nil,
+        in context: ModelContext
+    ) throws -> [UUID: [CommitmentPayment]] {
         let refundKind = TransactionKind.refund.rawValue
         let refunds = try context.fetch(FetchDescriptor<TransactionRecord>(
             predicate: #Predicate { $0.kindRawValue == refundKind }
         ))
         var refundedByPayment: [UUID: Decimal] = [:]
         for refund in refunds {
+            if let refundThrough, refund.dateISO > refundThrough { continue }
             guard let target = refund.linkedTransactionID, let amount = refund.amount else { continue }
             refundedByPayment[target, default: 0] += amount.decimalValue
         }

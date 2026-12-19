@@ -45,7 +45,7 @@ struct CommitmentOccurrenceState: Equatable, Sendable, Identifiable {
 /// shows it rather than silently doing nothing.
 enum CommitmentOccurrenceCaptureError: Error, Equatable {
     case commitmentNotFound
-    case notARecurringCommitment
+    case commitmentEnded
     case occurrenceNotScheduled
     case occurrenceIsSkipped
     case occurrenceAlreadyPaid
@@ -119,6 +119,22 @@ enum CommitmentOccurrenceLedger {
             ))
         }
         return states
+    }
+
+    /// The single due occurrence, settled by the same linked expenses and refunds the register uses.
+    /// Its due date is never moved when a late payment is logged.
+    static func onceOffState(
+        for commitment: CommitmentRecord,
+        payments: [CommitmentPayment],
+        through today: CivilDate
+    ) -> CommitmentOccurrenceState? {
+        guard commitment.kindRawValue == CommitmentKind.onceOff.rawValue,
+              !commitment.isEnded,
+              let dueISO = commitment.dueDateISO,
+              let due = try? CivilDate(iso8601: dueISO), due <= today else { return nil }
+        let amount = commitmentAmount(of: commitment)
+        let settled = amount.map { CommitmentPayments.settledTotal(of: payments, currencyCode: $0.currencyCode) } ?? 0
+        return CommitmentOccurrenceState(date: due, isSkipped: false, amount: amount, settled: settled)
     }
 
     /// The commitment's own amount, nil when it carries none or the stored text does not parse.

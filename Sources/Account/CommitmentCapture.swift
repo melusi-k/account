@@ -25,7 +25,7 @@ struct CommitmentCaptureOffer: Equatable, Identifiable, Sendable {
 
     var id: String { "\(commitmentID.uuidString).\(date.iso8601)" }
 
-    /// Paid records the occurrence's own amount, so it needs an amount to record.
+    /// Paid records the occurrence's outstanding amount, so it needs an amount to compare against.
     var canRecordPayment: Bool { amount != nil }
 
     /// A part payment is an amount the person enters in the commitment's currency.
@@ -78,18 +78,30 @@ enum CommitmentCapture {
     ) throws -> [UUID: CommitmentCaptureOffer] {
         let period = try AccountingCalendarEngine.period(containing: today, accountingDay: accountingDay)
         let payments = try CommitmentPayments.linkedPayments(in: period, in: context)
+        let hasDueOnceOff = commitments.contains {
+            CommitmentOccurrenceLedger.onceOffState(for: $0, payments: [], through: today) != nil
+        }
+        let lifetimePayments = hasDueOnceOff ? try CommitmentPayments.linkedPaymentsThrough(today, in: context) : [:]
         var offers: [UUID: CommitmentCaptureOffer] = [:]
-        for record in commitments {
-            guard record.kindRawValue == CommitmentKind.recurring.rawValue, !record.isEnded else { continue }
-            let pauses = try CommitmentManagement.storedPauseValues(for: record.id, in: context)
-            let states = try CommitmentOccurrenceLedger.states(
-                for: record,
-                pauses: pauses,
-                payments: payments[record.id] ?? [],
-                from: period.startDate,
-                count: 31
-            )
-            guard let due = states.first(where: { !$0.isSkipped && !$0.isPaid && $0.date <= today }) else {
+        for record in commitments where !record.isEnded {
+            let due: CommitmentOccurrenceState
+            if record.kindRawValue == CommitmentKind.onceOff.rawValue {
+                guard let single = CommitmentOccurrenceLedger.onceOffState(
+                    for: record, payments: lifetimePayments[record.id] ?? [], through: today
+                ), !single.isPaid else { continue }
+                due = single
+            } else if record.kindRawValue == CommitmentKind.recurring.rawValue {
+                let pauses = try CommitmentManagement.storedPauseValues(for: record.id, in: context)
+                let states = try CommitmentOccurrenceLedger.states(
+                    for: record,
+                    pauses: pauses,
+                    payments: payments[record.id] ?? [],
+                    from: period.startDate,
+                    count: 31
+                )
+                guard let next = states.first(where: { !$0.isSkipped && !$0.isPaid && $0.date <= today }) else { continue }
+                due = next
+            } else {
                 continue
             }
             let offer = offer(for: record, state: due, today: today)
@@ -109,6 +121,13 @@ enum CommitmentCapture {
         count: Int,
         in context: ModelContext
     ) throws -> [CommitmentOccurrenceState] {
+        if record.kindRawValue == CommitmentKind.onceOff.rawValue {
+            guard count > 0,
+                  CommitmentOccurrenceLedger.onceOffState(for: record, payments: [], through: today) != nil else { return [] }
+            let payments = try CommitmentPayments.linkedPaymentsThrough(today, in: context)[record.id] ?? []
+            guard let single = CommitmentOccurrenceLedger.onceOffState(for: record, payments: payments, through: today) else { return [] }
+            return [single]
+        }
         let period = try AccountingCalendarEngine.period(containing: today, accountingDay: accountingDay)
         let pauses = try CommitmentManagement.storedPauseValues(for: record.id, in: context)
         let payments = try CommitmentPayments.linkedPayments(in: period, in: context)[record.id] ?? []
@@ -135,7 +154,7 @@ enum CommitmentCapture {
             currencyCode: state.amount?.currencyCode ?? record.currencyCode,
             outstanding: state.outstanding,
             settled: state.settled,
-            canSkip: state.date >= today
+            canSkip: record.kindRawValue == CommitmentKind.recurring.rawValue && state.date >= today
         )
     }
 
@@ -249,8 +268,8 @@ enum CommitmentCapture {
         switch error {
         case .commitmentNotFound:
             return "This commitment no longer exists."
-        case .notARecurringCommitment:
-            return "Only a recurring commitment's occurrences are captured here."
+        case .commitmentEnded:
+            return "This commitment has ended, so its occurrences are not captured."
         case .occurrenceNotScheduled:
             return "That date is not one of this commitment's occurrences."
         case .occurrenceIsSkipped:

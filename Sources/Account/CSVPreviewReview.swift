@@ -35,6 +35,17 @@ struct CSVPreviewWriteSet: Identifiable, Sendable {
     /// Duplicate rows the person explicitly kept. A row whose movement already exists in the account is
     /// written only when its record number is here, so a duplicate can never be added quietly.
     let keptDuplicateRecordNumbers: [Int]
+    /// The account this import creates, when the person is importing into an account they do not have
+    /// yet. `accountID` is the identity the account will be written with. The account is created inside
+    /// the import's transaction and by nothing else, so a cancel, a rollback or a failure leaves no
+    /// account behind; a plan with no draft must name an account that is already in the store.
+    var newAccount: NewAccount? = nil
+
+    struct NewAccount: Sendable, Equatable {
+        let name: String
+        let kind: FinancialAccountKind
+        let currencyCode: String
+    }
 }
 
 enum CSVPreviewReviewError: Error {

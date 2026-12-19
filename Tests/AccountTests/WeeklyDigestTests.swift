@@ -81,7 +81,7 @@ struct WeeklyDigestTests {
             unallocated: ["ZAR": Decimal(1250)]
         )
         let message = WeeklyDigestEngine.message(for: figures)
-        #expect(message.body == "2 due in the next seven days; 1 behind; ZAR 1250.00 unallocated this period.")
+        #expect(message.body == "2 due in the next seven days; 1 behind; ZAR 1250 unallocated this period.")
         #expect(message.title == "This week in account")
         #expect(message.destination == .commitments)
     }
@@ -90,7 +90,7 @@ struct WeeklyDigestTests {
     @Test func theBodyStatesUnallocatedIncomeAlone() {
         let figures = WeeklyDigestFigures(dueCount: 0, behindCount: 0, unallocated: ["ZAR": Decimal(480)])
         let message = WeeklyDigestEngine.message(for: figures)
-        #expect(message.body == "ZAR 480.00 unallocated this period.")
+        #expect(message.body == "ZAR 480 unallocated this period.")
         #expect(message.destination == .budget)
     }
 

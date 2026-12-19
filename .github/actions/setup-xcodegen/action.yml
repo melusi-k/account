@@ -1,0 +1,50 @@
+name: Set up pinned XcodeGen
+description: Restore a checksum-verified XcodeGen release archive, or download it on a cache miss.
+runs:
+  using: composite
+  steps:
+    - name: Pin the XcodeGen archive
+      id: release
+      shell: bash
+      run: |
+        {
+          echo 'version=2.49.0'
+          echo 'sha256=ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53'
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Cache only the XcodeGen release archive
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+      with:
+        path: ${{ runner.temp }}/account-xcodegen-archive/xcodegen.zip
+        key: account-xcodegen-archive-${{ runner.os }}-${{ steps.release.outputs.version }}-${{ steps.release.outputs.sha256 }}
+
+    - name: Verify and unpack XcodeGen
+      shell: bash
+      env:
+        XCODEGEN_VERSION: ${{ steps.release.outputs.version }}
+        XCODEGEN_SHA256: ${{ steps.release.outputs.sha256 }}
+      run: |
+        set -euo pipefail
+        ARCHIVE="$RUNNER_TEMP/account-xcodegen-archive/xcodegen.zip"
+        INSTALL="$(mktemp -d "$RUNNER_TEMP/account-xcodegen.XXXXXX")"
+        mkdir -p "$(dirname "$ARCHIVE")"
+        verified() {
+          [[ -f "$ARCHIVE" ]] && printf '%s  %s\n' "$XCODEGEN_SHA256" "$ARCHIVE" | shasum -a 256 --check --status
+        }
+        if verified; then
+          echo "Using cached XcodeGen $XCODEGEN_VERSION archive."
+        else
+          echo "Fetching the pinned XcodeGen $XCODEGEN_VERSION archive."
+          curl --fail --show-error --silent --location --retry 3 \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip" \
+            --output "$ARCHIVE.part"
+          mv "$ARCHIVE.part" "$ARCHIVE"
+          if ! verified; then
+            echo "XcodeGen $XCODEGEN_VERSION archive did not match its pinned checksum." >&2
+            exit 1
+          fi
+        fi
+        ditto -x -k "$ARCHIVE" "$INSTALL"
+        test -x "$INSTALL/xcodegen/bin/xcodegen"
+        "$INSTALL/xcodegen/bin/xcodegen" --version
+        echo "$INSTALL/xcodegen/bin" >> "$GITHUB_PATH"

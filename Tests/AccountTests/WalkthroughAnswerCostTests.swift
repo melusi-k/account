@@ -68,11 +68,20 @@ struct WalkthroughAnswerCostTests {
     private func startedAccount() throws -> (ModelContext, UUID) {
         let container = try makeContainer()
         let context = container.mainContext
-        let seeded = try seed(context)
-        #expect(seeded == 80)
+        try seed(context)
         let period = try AccountingCalendarEngine.period(containing: date("2027-01-15"), accountingDay: 1)
         let account = try #require(try MonthlyAccountStore.begin(period: period, in: context))
         return (context, account.id)
+    }
+
+    /// The measurement only means anything on a store that has entries, so this says so on its own:
+    /// if the setup stops producing a realistic account, this test names itself in the failure list
+    /// rather than letting four timing tests fail for a reason that has nothing to do with time.
+    @Test func theAccountHasEntriesToMeasure() throws {
+        let (context, accountID) = try startedAccount()
+        let entries = try MonthlyAccountStore.walkthroughEntries(for: accountID, sort: .alphabetical, in: context)
+        print("MEASURE #197 entries \(entries.count)")
+        #expect(entries.count >= 40, "the seeded account has only \(entries.count) entries")
     }
 
     @Test func theAnswerWriteIsCheap() throws {

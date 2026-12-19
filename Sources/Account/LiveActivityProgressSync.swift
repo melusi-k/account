@@ -34,6 +34,10 @@ struct LiveActivityProgressSync: View {
     /// the controller still believes this session owns the activity, so an activity the user
     /// dismissed, or one already ended on completion, is left alone.
     private func sync() {
+        // #197: the ActivityKit push runs on every store change and is an inter-process call, so it
+        // is one of the two candidates the device run has to separate.
+        let interval = WalkthroughSignposts.begin("live-activity-sync")
+        defer { interval.end() }
         guard let sessionID = LiveActivityController.state(in: .standard).activeSessionID,
               let content = try? MonthlyAccountStore.liveActivityContent(
                 workingAccountID: sessionID,

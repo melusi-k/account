@@ -1,8 +1,8 @@
 # Commitment Clarity — Delivery Plan
 
-**Parent:** [#283](https://github.com/melusi-k/account/issues/283)  
-**Workstreams:** [#284](https://github.com/melusi-k/account/issues/284), [#285](https://github.com/melusi-k/account/issues/285), [#286](https://github.com/melusi-k/account/issues/286), [#287](https://github.com/melusi-k/account/issues/287), [#288](https://github.com/melusi-k/account/issues/288)  
-**Planning status:** Delivery plan drafted; unresolved Stage 0 decisions remain owner gates.  
+**Parent:** [#283](https://github.com/melusi-k/account/issues/283)
+**Workstreams:** [#284](https://github.com/melusi-k/account/issues/284), [#285](https://github.com/melusi-k/account/issues/285), [#286](https://github.com/melusi-k/account/issues/286), [#287](https://github.com/melusi-k/account/issues/287), [#288](https://github.com/melusi-k/account/issues/288)
+**Planning status:** Delivery plan drafted; unresolved Stage 0 decisions remain owner gates.
 **Scope:** Planning only. This document does not authorise implementation, schema changes, production data changes, permission changes, or merging.
 
 ## 1. Product outcome and guardrails

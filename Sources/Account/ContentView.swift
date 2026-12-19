@@ -1,5 +1,7 @@
+import Combine
 import SwiftData
 import SwiftUI
+import UserNotifications
 
 /// Root navigation: the three owner-approved tabs (Decision 101).
 struct ContentView: View {
@@ -7,11 +9,18 @@ struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
     @State private var showingFirstLaunchSetup = false
+    /// #159: the tab a reminder tap selects, and whether the budget was asked for. The reminder
+    /// carries where its figures live, so a tap opens that screen rather than the app's first one.
+    @State private var selectedTab = 0
+    @State private var showingBudget = false
     @State private var appLock: AppLockCoordinator
     @State private var privacyWindow = PrivacyWindowPresenter()
 
     @MainActor
     init() {
+        // #159: the notification delegate has to exist before a tap can be delivered, and this is
+        // the earliest point the app's own root view is built.
+        UNUserNotificationCenter.current().delegate = NotificationRouterDelegate.shared
         AppLockEnvironment.resetForUITestsIfRequested()
         _appLock = State(initialValue: AppLockCoordinator(
             authenticator: AppLockEnvironment.makeAuthenticator()
@@ -19,24 +28,42 @@ struct ContentView: View {
     }
 
     var body: some View {
-        TabView {
+        TabView(selection: $selectedTab) {
             NavigationStack {
                 CommitmentsHomeView()
             }
             .tabItem {
                 Label("Commitments", systemImage: "checklist")
             }
+            .tag(0)
             NavigationStack {
                 AccountHomeView()
             }
             .tabItem {
                 Label("Account", systemImage: "calendar.badge.checkmark")
             }
+            .tag(1)
             NavigationStack {
                 SettingsView()
             }
             .tabItem {
                 Label("Settings", systemImage: "gear")
+            }
+            .tag(2)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .accountNotificationDestination)) { note in
+            guard let raw = note.userInfo?[ReminderNotificationKind.destinationKey] as? String,
+                  let destination = WeeklyDigestDestination(rawValue: raw) else { return }
+            switch destination {
+            case .commitments:
+                selectedTab = 0
+            case .budget:
+                showingBudget = true
+            }
+        }
+        .sheet(isPresented: $showingBudget) {
+            NavigationStack {
+                BudgetView()
             }
         }
         .environment(appLock)

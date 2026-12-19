@@ -9,6 +9,9 @@ import Testing
 /// every build: a change to the template, to the adapter, or to the pipeline that stops the file being
 /// read exactly as written fails here rather than on someone's phone.
 struct DiscoveryBankAdapterTests {
+    /// A category for the rows a statement with no category column files under the template's default.
+    private let defaultCategoryID = UUID()
+
     private func fixture() throws -> Data {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()          // AccountTests
@@ -26,16 +29,19 @@ struct DiscoveryBankAdapterTests {
         #expect(mapping.amountConvention == .signedAmount)
         #expect(mapping.dateFormat == .isoYearMonthDay)
         #expect(mapping.defaultCurrencyCode == "ZAR")
+        #expect(mapping.defaultCategoryLabel == "Uncategorised")
         #expect(mapping.columnByField[.date] == 0)
         #expect(mapping.columnByField[.description] == 3)
         #expect(mapping.columnByField[.amount] == 5)
 
         let preview = try CSVImportPreviewBuilder.build(records: records, mapping: mapping,
-                                                        expectedCurrencyCode: "ZAR")
+                                                        expectedCurrencyCode: "ZAR",
+                                                        resolveCategoryID: { _ in defaultCategoryID })
         #expect(preview.rows.count == 6)
         // Every row is read: nothing in this shape is left for a person to explain.
         let candidates = preview.rows.compactMap(\.candidate)
-        #expect(candidates.count == preview.rows.count)
+        #expect(candidates.count == preview.rows.count,
+                "a statement with no category column is read in full: the category is the template's default, not a question per row")
         #expect(candidates.allSatisfy { $0.amount.currencyCode == "ZAR" })
 
         // A quoted description containing commas is one field, not three.

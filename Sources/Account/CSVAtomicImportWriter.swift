@@ -95,13 +95,25 @@ enum CSVAtomicImportWriter {
         let context = ModelContext(container)
         context.autosaveEnabled = false
         let selectedAccountID = plan.accountID
-        guard let account = try context.fetch(FetchDescriptor<FinancialAccountRecord>(
-            predicate: #Predicate { $0.id == selectedAccountID }
-        )).first else {
-            throw CSVAtomicImportError.accountMissing
-        }
-        guard !account.isArchived, account.name == plan.accountName else {
-            throw CSVAtomicImportError.invalidWriteSet
+        let account: FinancialAccountRecord
+        if let draft = plan.newAccount {
+            // FIN-17: the account is created here, inside the import's own context, and is saved by the
+            // same transaction as the batch and the entries. Nothing else may create it, so a cancel, a
+            // rollback or a failed verification leaves no account behind, and an import can never leave
+            // an empty account for someone to find later.
+            account = FinancialAccountRecord(id: selectedAccountID, name: draft.name,
+                                             kindRawValue: draft.kind.rawValue, currencyCode: draft.currencyCode)
+            context.insert(account)
+        } else {
+            guard let existingAccount = try context.fetch(FetchDescriptor<FinancialAccountRecord>(
+                predicate: #Predicate { $0.id == selectedAccountID }
+            )).first else {
+                throw CSVAtomicImportError.accountMissing
+            }
+            guard !existingAccount.isArchived, existingAccount.name == plan.accountName else {
+                throw CSVAtomicImportError.invalidWriteSet
+            }
+            account = existingAccount
         }
         let reason: String?
         if plan.rows.contains(where: { $0.completedPeriod != nil }) {
@@ -220,6 +232,13 @@ enum CSVAtomicImportWriter {
             let failure = error
             do {
                 let observer = ModelContext(container)
+                // An account this import was creating is part of the same write: if it is visible in a
+                // fresh context, the rollback did not take, and the person must not be told to retry.
+                if plan.newAccount != nil {
+                    let accounts = try observer.fetch(FetchDescriptor<FinancialAccountRecord>(
+                        predicate: #Predicate { $0.id == selectedAccountID }))
+                    if !accounts.isEmpty { throw CSVAtomicImportError.verificationPending }
+                }
                 for row in pending {
                     if try TransactionManagement.transaction(id: row.movement.id, in: observer) != nil {
                         throw CSVAtomicImportError.verificationPending

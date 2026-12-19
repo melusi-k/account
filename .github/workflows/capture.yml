@@ -78,19 +78,37 @@ jobs:
           # still reports success, which is evidence that lies. The named ones assert instead, so a
           # screen they cannot reach is a red run. The nightly dispatch asks for nothing and runs
           # everything.
-          ONLY=()
+          # The comparison screen is captured in both modes; the light tour only when the whole set
+          # was asked for, so a comparison-only dispatch stays one screen.
+          ONLY=(-only-testing:AccountUITests/ComparisonScreenCaptureTests)
+          TOUR=false
           case "${{ inputs.screen }}" in
-            comparison) ONLY=(-only-testing:AccountUITests/ComparisonScreenCaptureTests) ;;
-            *) ONLY=(-only-testing:AccountUITests/ScreenCaptureUITests -only-testing:AccountUITests/ComparisonScreenCaptureTests) ;;
+            comparison) ;;
+            *) TOUR=true; ONLY+=(-only-testing:AccountUITests/ScreenCaptureUITests/testCaptureLightAppearance) ;;
           esac
-          xcodebuild test-without-building \
-            -project account.xcodeproj \
-            -scheme Account \
-            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
-            "${ONLY[@]}" \
-            -resultBundlePath "$RUNNER_TEMP/Capture.xcresult" \
-            "${MONTHLY[@]}" \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/capture.log"
+          DEVICE="${{ steps.simulator.outputs.id }}"
+          # The appearance is set on the simulator, not passed as a launch argument to the app. The
+          # argument stopped being honoured by this simulator and Xcode combination, and the dark
+          # pass went on publishing light images under dark names. Each pass sets the appearance it
+          # needs, and the test itself now fails an image whose pixels do not match its name.
+          run_pass() {
+            local appearance="$1"; shift
+            xcrun simctl ui "$DEVICE" appearance "$appearance"
+            xcodebuild test-without-building \
+              -project account.xcodeproj \
+              -scheme Account \
+              -destination "platform=iOS Simulator,id=$DEVICE" \
+              "$@" \
+              -resultBundlePath "$RUNNER_TEMP/Capture-$appearance.xcresult" \
+              CODE_SIGNING_ALLOWED=NO 2>&1 | tee -a "$RUNNER_TEMP/capture.log"
+          }
+
+          # Light first: the tour's light test, the comparison screen and, on a manual "all" dispatch,
+          # the monthly review. Then the dark test on its own, with the simulator in dark.
+          run_pass light "${ONLY[@]}" "${MONTHLY[@]}"
+          if [[ "$TOUR" == "true" ]]; then
+            run_pass dark -only-testing:AccountUITests/ScreenCaptureUITests/testCaptureDarkAppearance
+          fi
 
       - name: Name the failing test when the capture fails
         if: always()
@@ -119,7 +137,8 @@ jobs:
         with:
           name: capture-result-${{ github.run_number }}
           path: |
-            ${{ runner.temp }}/Capture.xcresult
+            ${{ runner.temp }}/Capture-light.xcresult
+            ${{ runner.temp }}/Capture-dark.xcresult
             ${{ runner.temp }}/capture.log
           if-no-files-found: warn
 
@@ -129,7 +148,19 @@ jobs:
         if: always()
         run: |
           mkdir -p shots
-          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Capture.xcresult" --output-path shots
+          # One bundle per appearance pass now. Each is exported into a directory of its own and the
+          # PNGs are copied across: exporting two bundles into one directory makes the second export
+          # collide with the manifest the first one wrote.
+          for bundle in "$RUNNER_TEMP"/Capture-*.xcresult; do
+            [ -e "$bundle" ] || continue
+            name="$(basename "$bundle" .xcresult)"
+            out="$RUNNER_TEMP/export-$name"
+            rm -rf "$out"; mkdir -p "$out"
+            echo "--- exporting $name"
+            xcrun xcresulttool export attachments --path "$bundle" --output-path "$out"
+            find "$out" -name '*.png' -type f -exec cp {} shots/ \;
+          done
+          echo "--- $(( $(find shots -name '*.png' | wc -l) )) images"
           echo "--- exported files"
           ls -la shots
           if [ -f shots/manifest.json ]; then cat shots/manifest.json; fi

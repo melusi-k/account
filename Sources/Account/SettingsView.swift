@@ -14,6 +14,9 @@ struct SettingsView: View {
     @AppStorage(ReminderPreferences.midMonthNudgeEnabledKey) private var midMonthNudgeEnabled = false
     @AppStorage(ReminderPreferences.dueMorningEnabledKey) private var dueMorningEnabled = false
     @AppStorage(ReminderPreferences.dueMorningTimeKey) private var dueMorningTime = ""
+    @AppStorage(ReminderPreferences.weeklyDigestEnabledKey) private var weeklyDigestEnabled = false
+    @AppStorage(ReminderPreferences.weeklyDigestTimeKey) private var weeklyDigestTime = ""
+    @AppStorage(ReminderPreferences.weeklyDigestWeekdayKey) private var weeklyDigestWeekday = 1
 
     @Environment(AppLockCoordinator.self) private var appLock
     @Environment(\.modelContext) private var modelContext
@@ -64,6 +67,32 @@ struct SettingsView: View {
             }
         )
     }
+
+    /// #159: the weekly digest keeps its own time and weekday. Turning it on with no time stored
+    /// yet stores the morning the picker already shows, so it is never silently unscheduled.
+    private var weeklyDigestTimeBinding: Binding<Date> {
+        Binding(
+            get: { ReminderTimePicker.displayDate(for: weeklyDigestTime, defaultHour: 7) },
+            set: { weeklyDigestTime = ReminderTimePicker.canonicalString(for: $0) }
+        )
+    }
+
+    private var weeklyDigestToggleBinding: Binding<Bool> {
+        Binding(
+            get: { weeklyDigestEnabled },
+            set: { newValue in
+                weeklyDigestEnabled = newValue
+                if newValue, weeklyDigestTime.isEmpty {
+                    weeklyDigestTime = "07:30"
+                }
+            }
+        )
+    }
+
+    /// Monday first, matching the numbering the digest rules use (Monday 1 ... Sunday 7).
+    private static let weekdayNames = [
+        "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"
+    ]
 
     private var appLockBinding: Binding<Bool> {
         Binding(
@@ -159,10 +188,23 @@ struct SettingsView: View {
                         displayedComponents: .hourAndMinute
                     )
                 }
+                Toggle("Weekly summary", isOn: weeklyDigestToggleBinding)
+                if weeklyDigestEnabled {
+                    Picker("Day", selection: $weeklyDigestWeekday) {
+                        ForEach(1...7, id: \.self) { day in
+                            Text(Self.weekdayNames[day - 1]).tag(day)
+                        }
+                    }
+                    DatePicker(
+                        "Weekly summary time",
+                        selection: weeklyDigestTimeBinding,
+                        displayedComponents: .hourAndMinute
+                    )
+                }
             } header: {
                 Text("Reminders")
             } footer: {
-                Text("The month-end reminder arrives on the last day of the accounting month, only for a month that has commitments. The optional mid-month nudge asks once, halfway through the month. The due reminder arrives on the morning an occurrence is due, only when that occurrence is still open: a paused, skipped or already paid one is not reminded. No notification is ever scheduled without your explicit turn-on.")
+                Text("The month-end reminder arrives on the last day of the accounting month, only for a month that has commitments. The optional mid-month nudge asks once, halfway through the month. The due reminder arrives on the morning an occurrence is due, only when that occurrence is still open: a paused, skipped or already paid one is not reminded. The weekly summary says what is due in the next seven days, what is behind and what income is still unallocated, and sends nothing on a week with none of those. No notification is ever scheduled without your explicit turn-on.")
             }
             Section {
                 Toggle("Live Activities", isOn: liveActivityBinding)
@@ -233,12 +275,26 @@ struct SettingsView: View {
         } message: {
             Text("Set a device passcode in iOS Settings first. account uses your device passcode or biometrics and never has a passcode of its own.")
         }
+        .onChange(of: weeklyDigestEnabled) { _, _ in resyncReminders() }
+        .onChange(of: weeklyDigestTime) { _, _ in resyncReminders() }
+        .onChange(of: weeklyDigestWeekday) { _, _ in resyncReminders() }
         .task {
             permissionState = await scheduler.authorizationState()
             liveActivitiesAvailable = ActivityKitLiveActivityDriver().isAvailable
         }
         .sheet(isPresented: $showingLiveActivityInfo) {
             LiveActivityInfoView()
+        }
+    }
+
+    /// #159: turning the digest on, or moving its day or time, rebuilds the pending set at once
+    /// rather than waiting for the next launch.
+    private func resyncReminders() {
+        Task {
+            await ReminderCoordinator.synchronizeReminders(
+                in: modelContext,
+                scheduler: scheduler
+            )
         }
     }
 

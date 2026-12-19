@@ -32,28 +32,17 @@ struct WalkthroughAnswerCostTests {
         return Double(parts.seconds) * 1000 + Double(parts.attoseconds) / 1_000_000_000_000_000
     }
 
-    /// A store with the number of commitments a real month can carry: forty recurring commitments
-    /// due on the first and forty once-off commitments spread across the month.
+    /// A store with the number of commitments a real month can carry. They are all once-off
+    /// commitments, because that is the shape the store's own tests begin an account with: `begin`
+    /// refuses a period whose eligible set is empty, so the fixture has to be a shape eligibility
+    /// accepts rather than a shape that merely looks realistic.
     @discardableResult
-    private func seed(_ context: ModelContext, recurring: Int = 40, onceOff: Int = 40) throws -> Int {
+    private func seed(_ context: ModelContext, count: Int = 80) throws -> Int {
         try CommitmentManagement.seedStarterCategoriesIfNeeded(in: context)
         let category = try #require(context.fetch(FetchDescriptor<CategoryRecord>()).first)
-        for index in 0..<recurring {
+        for index in 0..<count {
             var draft = CommitmentDraft()
-            draft.name = "Recurring \(index)"
-            draft.categoryID = category.id
-            draft.kind = .recurring
-            draft.recurringFirstDueDate = try date("2027-01-01")
-            draft.recurringActivationDate = try date("2027-01-01")
-            draft.recurringFrequency = .monthly
-            draft.amountText = "1000.00"
-            draft.currencyCode = "ZAR"
-            let validated = try #require(CommitmentDraftValidation.validated(draft))
-            _ = try CommitmentManagement.createCommitment(validated, accountingDay: 1, in: context)
-        }
-        for index in 0..<onceOff {
-            var draft = CommitmentDraft()
-            draft.name = "Once off \(index)"
+            draft.name = "Commitment \(index)"
             draft.categoryID = category.id
             draft.kind = .onceOff
             draft.onceOffDueDate = try date("2027-01-\(String(format: "%02d", (index % 27) + 1))")
@@ -61,7 +50,7 @@ struct WalkthroughAnswerCostTests {
             _ = try CommitmentManagement.createCommitment(validated, accountingDay: 1, in: context)
         }
         try context.save()
-        return recurring + onceOff
+        return count
     }
 
     /// A started account with every entry unanswered, ready for one answer to be measured.

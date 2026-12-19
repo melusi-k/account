@@ -37,6 +37,9 @@ struct DueMorningReminderTests {
         func removeDueReminders() async {
             calls.append(.removeDue)
         }
+
+        func scheduleWeeklyDigest(_ message: WeeklyDigestMessage, on date: CivilDate, at time: LocalTimeOfDay) async throws {}
+        func removeWeeklyDigest() async {}
     }
 
     // MARK: Fixtures

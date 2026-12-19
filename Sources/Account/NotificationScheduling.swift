@@ -17,6 +17,9 @@ protocol NotificationScheduling: Sendable {
     /// pending set can be rebuilt without leaving a stale one behind.
     func scheduleDueReminder(_ candidate: DueReminderCandidate, at time: LocalTimeOfDay) async throws
     func removeDueReminders() async
+    /// #159: one notification a week, carrying where a tap on it should land.
+    func scheduleWeeklyDigest(_ message: WeeklyDigestMessage, on date: CivilDate, at time: LocalTimeOfDay) async throws
+    func removeWeeklyDigest() async
 }
 
 enum ReminderNotificationKind {
@@ -24,6 +27,10 @@ enum ReminderNotificationKind {
     static let midMonthIdentifier = "account.reminder.mid-month"
     /// Every due-morning reminder shares this prefix, so they are found and rebuilt as a set.
     static let duePrefix = "account.reminder.due."
+    /// #159: the weekly digest. One at a time, so it needs no prefix.
+    static let weeklyDigestIdentifier = "account.reminder.weekly"
+    /// #159: where a tap on the digest lands, read back when the notification is opened.
+    static let destinationKey = "account.notification.destination"
 }
 
 /// The live scheduler: a thin wrapper over UNUserNotificationCenter. It holds no
@@ -91,6 +98,26 @@ struct LiveNotificationScheduler: NotificationScheduling, @unchecked Sendable {
             on: candidate.date,
             at: time
         )
+    }
+
+    func scheduleWeeklyDigest(_ message: WeeklyDigestMessage, on date: CivilDate, at time: LocalTimeOfDay) async throws {
+        let content = UNMutableNotificationContent()
+        content.title = message.title
+        content.body = message.body
+        content.sound = .default
+        content.userInfo = [ReminderNotificationKind.destinationKey: message.destination.rawValue]
+        try await schedule(
+            identifier: ReminderNotificationKind.weeklyDigestIdentifier,
+            content: content,
+            on: date,
+            at: time
+        )
+    }
+
+    func removeWeeklyDigest() async {
+        center.removePendingNotificationRequests(withIdentifiers: [
+            ReminderNotificationKind.weeklyDigestIdentifier
+        ])
     }
 
     func removeDueReminders() async {
@@ -167,6 +194,18 @@ enum ReminderSync {
             try await scheduler.scheduleDueReminder(candidate, at: time)
         }
     }
+
+    /// #159: the weekly digest is one notification, rebuilt from the current decision so a week that
+    /// now has nothing to say cannot leave last week's message pending.
+    static func synchronizeWeekly(
+        _ decision: WeeklyDigestDecision,
+        time: LocalTimeOfDay?,
+        scheduler: NotificationScheduling
+    ) async throws {
+        await scheduler.removeWeeklyDigest()
+        guard case .schedule(let message, let date) = decision, let time else { return }
+        try await scheduler.scheduleWeeklyDigest(message, on: date, at: time)
+    }
 }
 
 /// Recomputes reminder decisions from live state and applies them (BL-06). Sync is
@@ -222,6 +261,22 @@ enum ReminderCoordinator {
             try await ReminderSync.synchronizeDue(
                 due,
                 time: preferences.dueMorningTime,
+                scheduler: scheduler
+            )
+            let figures = (try? WeeklyDigestReader.gather(
+                in: context,
+                from: today,
+                accountingDay: accountingDay
+            )) ?? .nothing
+            let weekly = WeeklyDigestEngine.decision(
+                figures: figures,
+                preferences: preferences,
+                permission: permission,
+                today: today
+            )
+            try await ReminderSync.synchronizeWeekly(
+                weekly,
+                time: preferences.weeklyDigestTime,
                 scheduler: scheduler
             )
         } catch {
@@ -285,5 +340,7 @@ struct UITestNotificationScheduler: NotificationScheduling {
     func removePendingReminders() async {}
     func scheduleDueReminder(_ candidate: DueReminderCandidate, at time: LocalTimeOfDay) async throws {}
     func removeDueReminders() async {}
+    func scheduleWeeklyDigest(_ message: WeeklyDigestMessage, on date: CivilDate, at time: LocalTimeOfDay) async throws {}
+    func removeWeeklyDigest() async {}
 }
 #endif

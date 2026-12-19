@@ -47,12 +47,22 @@ struct ReminderPreferences: Equatable, Sendable {
     /// with its own time, because it is a new reminder and not the month-end one moved.
     static let dueMorningEnabledKey = "dueMorningReminderEnabled"
     static let dueMorningTimeKey = "dueMorningReminderTime"
+    /// #159: the weekly digest. Off until the person turns it on, with its own weekday and time,
+    /// because it is a new reminder and not the month-end one moved.
+    static let weeklyDigestEnabledKey = "weeklyDigestEnabled"
+    static let weeklyDigestTimeKey = "weeklyDigestTime"
+    /// Monday 1 ... Sunday 7, the same numbering `WeeklyDigestEngine.weekday(of:)` returns.
+    static let weeklyDigestWeekdayKey = "weeklyDigestWeekday"
 
     var monthEndEnabled: Bool
     var monthEndTime: LocalTimeOfDay?
     var midMonthNudgeEnabled: Bool
     var dueMorningEnabled: Bool = false
     var dueMorningTime: LocalTimeOfDay? = nil
+    var weeklyDigestEnabled: Bool = false
+    var weeklyDigestTime: LocalTimeOfDay? = nil
+    /// Defaults to Monday, so turning the digest on without choosing a day still schedules one.
+    var weeklyDigestWeekday: Int = 1
 
     static func load(defaults: UserDefaults = .standard) -> ReminderPreferences {
         let enabled = defaults.object(forKey: monthEndEnabledKey) == nil
@@ -62,12 +72,20 @@ struct ReminderPreferences: Equatable, Sendable {
         let nudge = defaults.bool(forKey: midMonthNudgeEnabledKey)
         let dueEnabled = defaults.bool(forKey: dueMorningEnabledKey)
         let dueTime = defaults.string(forKey: dueMorningTimeKey).flatMap { LocalTimeOfDay(canonical: $0) }
+        let digestEnabled = defaults.bool(forKey: weeklyDigestEnabledKey)
+        let digestTime = defaults.string(forKey: weeklyDigestTimeKey).flatMap { LocalTimeOfDay(canonical: $0) }
+        let digestWeekday = defaults.object(forKey: weeklyDigestWeekdayKey) == nil
+            ? 1
+            : defaults.integer(forKey: weeklyDigestWeekdayKey)
         return ReminderPreferences(
             monthEndEnabled: enabled,
             monthEndTime: time,
             midMonthNudgeEnabled: nudge,
             dueMorningEnabled: dueEnabled,
-            dueMorningTime: dueTime
+            dueMorningTime: dueTime,
+            weeklyDigestEnabled: digestEnabled,
+            weeklyDigestTime: digestTime,
+            weeklyDigestWeekday: digestWeekday
         )
     }
 
@@ -77,6 +95,9 @@ struct ReminderPreferences: Equatable, Sendable {
         defaults.set(midMonthNudgeEnabled, forKey: Self.midMonthNudgeEnabledKey)
         defaults.set(dueMorningEnabled, forKey: Self.dueMorningEnabledKey)
         defaults.set(dueMorningTime?.canonical, forKey: Self.dueMorningTimeKey)
+        defaults.set(weeklyDigestEnabled, forKey: Self.weeklyDigestEnabledKey)
+        defaults.set(weeklyDigestTime?.canonical, forKey: Self.weeklyDigestTimeKey)
+        defaults.set(weeklyDigestWeekday, forKey: Self.weeklyDigestWeekdayKey)
     }
 }
 

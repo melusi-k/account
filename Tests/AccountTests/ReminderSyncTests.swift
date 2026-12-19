@@ -39,6 +39,9 @@ struct ReminderSyncTests {
         func scheduleDueReminder(_ candidate: DueReminderCandidate, at time: LocalTimeOfDay) async throws {}
 
         func removeDueReminders() async {}
+
+        func scheduleWeeklyDigest(_ message: WeeklyDigestMessage, on date: CivilDate, at time: LocalTimeOfDay) async throws {}
+        func removeWeeklyDigest() async {}
     }
 
     private func makeContainer() throws -> ModelContainer {

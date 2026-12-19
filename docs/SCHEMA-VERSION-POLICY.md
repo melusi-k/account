@@ -13,7 +13,9 @@ data is intact and unreachable.
 
 That is not hypothetical. The v0.2.707 build refused to open a store written by v0.2.594 for exactly
 this reason: version 4 as that build computed it no longer matched the store's recorded hash, because
-the version listed the live `TransactionRecord`.
+the version listed the live `TransactionRecord`. It happened again on a real phone: v0.2.1139 could
+not open a store written by v0.2.1123, because version 10 still listed the live `TransactionRecord`
+when version 11 added three defaulted fields to it (issue #280).
 
 ## What a frozen version is
 
@@ -31,7 +33,7 @@ enum AccountSchemaV3: VersionedSchema {
 ```
 
 Every version other than the current one names frozen copies this way, not just the newest frozen
-one. Versions 1, 2, 3, 4, 5 and 6 all do: where a version has no copy of its own for an entity, it
+one. Versions 1 through 10 all do: where a version has no copy of its own for an entity, it
 names the copy held by the version that froze it, and a version that needs a different shape of that
 entity keeps its own copy (version 3 and version 5 each hold their own `TransactionRecord`, because
 its shape changed after each of them shipped).
@@ -47,6 +49,10 @@ record set share a checksum, and SwiftData refuses a plan whose stages share one
 
 ## How it is proven
 
+- The guard: `Tests/AccountTests/SchemaExpectations.swift` holds
+  `expectEveryShippedSchemaIsFrozen()`, which walks every version except the current one and fails if
+  any of them lists a live model type. `expectTheCurrentSchema()` calls it, so every schema test
+  asserts it and a version cannot ship unfrozen.
 - `Tests/AccountTests/FrozenVersionThreeSchemaHashTests.swift` records the hashes a v0.2.594 store
   carries, so a change to the frozen version 3 entities fails a test instead of a user's launch.
 - `Tests/AccountTests/FrozenVersionSixSchemaHashTests.swift` does the same for the sixteen entities a
@@ -54,9 +60,19 @@ record set share a checksum, and SwiftData refuses a plan whose stages share one
 - `Tests/AccountTests/FrozenVersionFiveSchemaHashTests.swift` pins version 5, which no published build
   shipped: fourteen of its entities are version 6's copies and are checked against that store's
   values, and its own transaction record is pinned by shape.
+- `FrozenVersionSevenSchemaHashTests.swift`, `FrozenVersionEightSchemaHashTests.swift` and
+  `FrozenVersionNineSchemaHashTests.swift` pin versions 7, 8 and 9, none of which a published build
+  shipped. Their values are this branch's own, recorded once and held, and each file says so: a
+  self-recorded hash is never read as evidence that a store in the wild opens.
+- `Tests/AccountTests/ShippedV10StoreOpensTests.swift` is the strongest form this proof takes. The
+  v0.2.1123 build shipped version 10, so `Tests/Fixtures/v10-store/default.store` is written by that
+  tag's own code through the `v10 store fixture` workflow. The test opens it through the current plan,
+  checks the published rows survive with their values, checks that a version 10 store written today
+  records exactly the hashes the shipped store records, and checks the frozen version 10 transaction
+  record has its nineteen shipped properties and none of the three version 11 added.
 - `Tests/AccountTests/ShippedStoreOpensTests.swift` opens a store written by the published v0.2.594
   build through the current plan, which is the failure this policy exists to prevent.
-- The `v3 store fixture` and `v6 store hashes` workflows write those stores with the tag's own code,
+- The `v3 store fixture` and `v10 store fixture` workflows write those stores with the tag's own code,
   never with this branch's, so a fixture cannot agree with a wrong schema by construction.
 
 ## Adding a version

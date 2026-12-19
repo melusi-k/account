@@ -17,6 +17,9 @@ struct SettingsView: View {
     @AppStorage(ReminderPreferences.weeklyDigestEnabledKey) private var weeklyDigestEnabled = false
     @AppStorage(ReminderPreferences.weeklyDigestTimeKey) private var weeklyDigestTime = ""
     @AppStorage(ReminderPreferences.weeklyDigestWeekdayKey) private var weeklyDigestWeekday = 1
+    /// #197: turns on the walkthrough's timing signposts. Off unless someone asks for them, and
+    /// reachable from inside the app because a sideloaded build cannot be given a launch argument.
+    @AppStorage(WalkthroughSignposts.defaultsKey) private var walkthroughSignposts = false
 
     @Environment(AppLockCoordinator.self) private var appLock
     @Environment(\.modelContext) private var modelContext
@@ -267,6 +270,13 @@ struct SettingsView: View {
                 Text("Privacy")
             } footer: {
                 Text("account always hides its contents in the app switcher. App lock also asks for Face ID, Touch ID or your device passcode when you come back after the selected time, and when the app starts.")
+            }
+            Section {
+                Toggle("Log walkthrough timings", isOn: $walkthroughSignposts)
+            } header: {
+                Text("Diagnostics")
+            } footer: {
+                Text("Off by default. When it is on, answering an entry records how long each step took in the system log, so a slow walkthrough can be diagnosed from the device that showed it. It changes nothing about what the app does, and it records no amounts, names or notes.")
             }
         }
         .navigationTitle("Settings")

@@ -37,6 +37,10 @@ struct CSVImportTemplate: Equatable, Sendable {
     let decimalConvention: CSVDecimalConvention
     /// Used when the file carries no currency column.
     let defaultCurrencyCode: String?
+    /// The category a row is filed under when the file carries no category column. A statement with
+    /// no category column still needs one for every expense, and the default is chosen once here and
+    /// shown on every row rather than guessed per row.
+    let defaultCategoryLabel: String?
     /// Used by `unsignedAmountWithKind`; nil otherwise.
     let defaultKind: TransactionKind?
 
@@ -45,7 +49,8 @@ struct CSVImportTemplate: Equatable, Sendable {
          amountConvention: CSVAmountConvention = .signedAmount,
          dateFormat: CSVDateFormat = .isoYearMonthDay,
          decimalConvention: CSVDecimalConvention = .dotDecimalPoint,
-         defaultCurrencyCode: String? = nil, defaultKind: TransactionKind? = nil) {
+         defaultCurrencyCode: String? = nil, defaultCategoryLabel: String? = nil,
+         defaultKind: TransactionKind? = nil) {
         self.identifier = identifier
         self.displayName = displayName
         self.version = version
@@ -56,6 +61,7 @@ struct CSVImportTemplate: Equatable, Sendable {
         self.dateFormat = dateFormat
         self.decimalConvention = decimalConvention
         self.defaultCurrencyCode = defaultCurrencyCode
+        self.defaultCategoryLabel = defaultCategoryLabel
         self.defaultKind = defaultKind
     }
 }
@@ -112,6 +118,7 @@ struct CSVBankAdapter: Sendable {
         mapping.decimalConvention = template.decimalConvention
         mapping.defaultKind = template.defaultKind
         mapping.defaultCurrencyCode = template.defaultCurrencyCode
+        mapping.defaultCategoryLabel = template.defaultCategoryLabel
         mapping.skipLeadingRecords = template.skipLeadingRecords
         return mapping
     }
@@ -162,6 +169,7 @@ enum DiscoveryBankAdapter {
         dateFormat: .isoYearMonthDay,
         decimalConvention: .dotDecimalPoint,
         defaultCurrencyCode: "ZAR",
+        defaultCategoryLabel: "Uncategorised",
         defaultKind: nil
     )
 

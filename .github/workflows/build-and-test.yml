@@ -61,16 +61,50 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Select an available iPhone simulator
+      # Share one exact device/runtime selector with Thread Sanitizer.
+      # Pin the installed simulator runtime version, not the similarly named Xcode SDK.
+      - &select_ci_simulator
+        name: Select the pinned iPhone simulator
         id: simulator
+        env:
+          CI_IOS_DEVICE: iPhone 17 Pro
+          CI_IOS_RUNTIME: '26.4.1'
         run: |
-          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); devices=[d for group in data["devices"].values() for d in group if d.get("isAvailable") and d.get("name","").startswith("iPhone")]; print(devices[0]["udid"] if devices else "")')"
-          if [ -z "$DEVICE_ID" ]; then
-            echo "No available iPhone simulator was found on this runner." >&2
-            exit 1
-          fi
-          echo "id=$DEVICE_ID" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          SIMULATORS="$RUNNER_TEMP/ci-simulators.json"
+          xcrun simctl list -j > "$SIMULATORS"
+          DEVICE_ID="$(python3 - "$SIMULATORS" "$CI_IOS_RUNTIME" "$CI_IOS_DEVICE" <<'PYTHON'
+          import json
+          import sys
 
+          path, version, name = sys.argv[1:]
+          with open(path, encoding="utf-8") as handle:
+              inventory = json.load(handle)
+          runtimes = inventory["runtimes"]
+          devices = inventory["devices"]
+          matches = [
+              device for runtime in runtimes
+              if runtime["identifier"].startswith("com.apple.CoreSimulator.SimRuntime.iOS-")
+              and runtime.get("isAvailable") and runtime.get("version") == version
+              for device in devices.get(runtime["identifier"], [])
+              if device.get("isAvailable") and device.get("name") == name
+          ]
+          if len(matches) != 1:
+              print(f"Expected exactly one available {name} on iOS {version}; found {len(matches)}.", file=sys.stderr)
+              print("Installed simulator runtimes and their devices:", file=sys.stderr)
+              for runtime in runtimes:
+                  runtime_id = runtime["identifier"]
+                  availability = "available" if runtime.get("isAvailable") else "unavailable"
+                  print(f"  {runtime.get('name', runtime_id)} [{runtime_id}]: {availability}", file=sys.stderr)
+                  for device in devices.get(runtime_id, []):
+                      status = "available" if device.get("isAvailable") else "unavailable"
+                      print(f"    {device.get('name')} ({device.get('udid')}): {status}", file=sys.stderr)
+              sys.exit(1)
+          print(matches[0]["udid"])
+          PYTHON
+          )"
+          echo "Selected $CI_IOS_DEVICE on iOS $CI_IOS_RUNTIME ($DEVICE_ID)"
+          echo "id=$DEVICE_ID" >> "$GITHUB_OUTPUT"
       - name: Warm up the simulator
         run: |
           # On a fresh macOS runner the first few test-host app launches on a cold
@@ -183,16 +217,7 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Select an available iPhone simulator
-        id: simulator
-        run: |
-          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); devices=[d for group in data["devices"].values() for d in group if d.get("isAvailable") and d.get("name","").startswith("iPhone")]; print(devices[0]["udid"] if devices else "")')"
-          if [ -z "$DEVICE_ID" ]; then
-            echo "No available iPhone simulator was found on this runner." >&2
-            exit 1
-          fi
-          echo "id=$DEVICE_ID" >> "$GITHUB_OUTPUT"
-
+      - *select_ci_simulator
       - name: Warm up the simulator
         run: |
           # Same cold-simulator protection as the build-and-test job. The warm-up

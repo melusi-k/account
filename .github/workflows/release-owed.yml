@@ -28,6 +28,11 @@ on:
         description: "A head sha to record as owing a release. Leave empty for a normal reconcile."
         required: false
         type: string
+      dry_run:
+        description: "Read-only report. Do not create, comment on, or close any issues."
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -43,15 +48,30 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Read main's release ancestry
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
       - name: Reconcile main against its releases
         env:
           GH_TOKEN: ${{ github.token }}
           REQUESTED_HEAD: ${{ inputs.head }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
           REPO="$GITHUB_REPOSITORY"
           WORKFLOW="build-and-test.yml"
           SUMMARY="$GITHUB_STEP_SUMMARY"
+          # A dispatch from any branch is read-only, and so is a dry run. Only main's own event and
+          # a dispatch that explicitly says dry_run false may write.
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]] ||
+             [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "${DRY_RUN:-true}" != "false" ]]; then
+            READ_ONLY=true
+          else
+            READ_ONLY=false
+          fi
 
           # Every decision goes to the summary, including the quiet ones, so a run
           # that does nothing still says what it saw and why it did nothing.
@@ -60,7 +80,9 @@ jobs:
             echo "- $*" >> "$SUMMARY"
           }
 
-          TIP="$(gh api "repos/$REPO/commits/main" --jq .sha)"
+          say "read-only: $READ_ONLY"
+
+          TIP="$(git rev-parse HEAD)"
           say "main is at \`$TIP\`"
 
           gh api "repos/$REPO/issues?state=all&per_page=100" > "$RUNNER_TEMP/issues.json" || echo '[]' > "$RUNNER_TEMP/issues.json"
@@ -73,6 +95,10 @@ jobs:
             NUMBER="$(jq -r --arg t "$TITLE" '[.[] | select(.title == $t) | .number] | first // ""' "$RUNNER_TEMP/issues.json")"
             if [[ -n "$NUMBER" ]]; then
               say "the debt for $SHORT is already recorded on #$NUMBER"
+              return
+            fi
+            if [[ "$READ_ONLY" == "true" ]]; then
+              say "dry run: would record the debt for $SHORT ($DETAIL)"
               return
             fi
             {
@@ -99,11 +125,22 @@ jobs:
             exit 0
           fi
 
-          REL_TAG="$(gh api "repos/$REPO/releases?per_page=1" --jq '.[0].tag_name // ""')"
+          RELEASE="$(gh api "repos/$REPO/releases?per_page=1" --jq '.[0] // {}')"
+          REL_TAG="$(jq -r '.tag_name // ""' <<< "$RELEASE")"
           REL_SHA=""
+          # A debt record is paid by a release with the IPA that release promises. A tag with no
+          # uploaded IPA is not a published release for this purpose, so it pays nothing.
+          RELEASE_IPA_OK=false
           if [[ -n "$REL_TAG" ]]; then
             REL_SHA="$(gh api "repos/$REPO/commits/$REL_TAG" --jq .sha)"
             say "the newest release is $REL_TAG from \`$REL_SHA\`"
+            if [[ "$REL_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] && jq -e --arg asset "${REPO##*/}-$REL_TAG.ipa" '
+              .draft == false and .published_at != null and
+              any(.assets[]?; .name == $asset and .state == "uploaded" and .size > 0)
+            ' <<< "$RELEASE" >/dev/null; then
+              RELEASE_IPA_OK=true
+            fi
+            say "release IPA present: $RELEASE_IPA_OK"
           fi
 
           # A release that lands later covers an earlier owed head. Say so on the
@@ -114,28 +151,66 @@ jobs:
           # behind the tip does, so this runs before the tip case returns.
           settle_debts() {
             local CLOSED=0
-            local NUMBER HEAD COVERAGE
+            local NUMBER HEAD TITLE ISSUE FRESH
             if [[ -z "$REL_TAG" || -z "$REL_SHA" ]]; then
               say "there is no release to compare against, so no debt record can be closed"
               return 0
             fi
-            for NUMBER in $(jq -r '[.[] | select(.state=="open" and (.title | startswith("Release owed: "))) | .number] | .[]' "$RUNNER_TEMP/issues.json"); do
-              HEAD="$(jq -r --argjson n "$NUMBER" '[.[] | select(.number==$n) | .body] | first' "$RUNNER_TEMP/issues.json" | sed -nE 's/.*Head: `([0-9a-f]{40})`.*/\1/p' | head -1)"
-              if [[ -z "$HEAD" ]]; then
+            if [[ "$RELEASE_IPA_OK" != "true" ]]; then
+              say "release $REL_TAG has no matching uploaded IPA, so no debt record can be closed"
+              return 0
+            fi
+            git rev-list --first-parent "$TIP" > "$RUNNER_TEMP/main-chain.txt"
+            if ! grep -Fxq "$REL_SHA" "$RUNNER_TEMP/main-chain.txt"; then
+              say "release $REL_TAG is not on main's first-parent chain, so no debt record can be closed"
+              return 0
+            fi
+            git rev-list --first-parent "$REL_SHA" > "$RUNNER_TEMP/paid-chain.txt"
+
+            while IFS= read -r ISSUE; do
+              NUMBER="$(jq -r '.number' <<< "$ISSUE")"
+              TITLE="$(jq -r '.title' <<< "$ISSUE")"
+              HEAD="$(jq -r '.body // ""' <<< "$ISSUE" | sed -nE 's/.*Head: `([0-9a-f]{40})`.*/\1/p' | head -1)"
+              # Only this workflow's own record qualifies: the exact title for its head, the body
+              # template it writes, and the bot that writes it. A title lookalike, a human author,
+              # a pull request, or a head the release does not carry cannot be closed here.
+              if [[ ! "$HEAD" =~ ^[0-9a-f]{40}$ || "$TITLE" != "Release owed: ${HEAD:0:7}" ]]; then
+                say "skipped #$NUMBER: not a record naming its own head"
+                continue
+              fi
+              if ! grep -Fxq "$HEAD" "$RUNNER_TEMP/paid-chain.txt"; then
+                say "skipped #$NUMBER: release $REL_TAG does not carry $HEAD"
                 continue
               fi
               if gh issue view "$NUMBER" --repo "$REPO" --json comments --jq '[.comments[].body] | join("\n")' | grep -qF "Paid by $REL_TAG"; then
                 continue
               fi
-              COVERAGE="$(gh api "repos/$REPO/compare/$HEAD...$REL_SHA" --jq .status || echo "")"
-              if [[ "$COVERAGE" == "ahead" || "$COVERAGE" == "identical" ]]; then
-                printf 'Paid by %s, published from head `%s`. This head was carried by that release.\n' "$REL_TAG" "$REL_SHA" > "$RUNNER_TEMP/paid.md"
-                gh issue comment "$NUMBER" --repo "$REPO" --body-file "$RUNNER_TEMP/paid.md"
-                gh issue close "$NUMBER" --repo "$REPO" --reason completed
-                say "#$NUMBER paid by $REL_TAG from head \`$REL_SHA\` and closed"
+              if [[ "$READ_ONLY" == "true" ]]; then
+                say "dry run: #$NUMBER $TITLE would close; $REL_TAG from \`$REL_SHA\` carries \`$HEAD\` and has its IPA"
                 CLOSED=$((CLOSED+1))
+                continue
               fi
-            done
+              # The list was read before this loop; close only a record that still looks the same.
+              FRESH="$(gh api "repos/$REPO/issues/$NUMBER")"
+              if ! jq -e --argjson original "$ISSUE" '
+                .state == "open" and .pull_request == null and
+                .user.login == $original.user.login and .user.type == $original.user.type and
+                .title == $original.title and .body == $original.body
+              ' <<< "$FRESH" >/dev/null; then
+                say "skipped #$NUMBER: the record changed while reconciliation ran"
+                continue
+              fi
+              printf 'Paid by %s, published from head `%s` with its matching IPA. This head is carried by that release.\n' "$REL_TAG" "$REL_SHA" > "$RUNNER_TEMP/paid.md"
+              gh issue comment "$NUMBER" --repo "$REPO" --body-file "$RUNNER_TEMP/paid.md"
+              gh issue close "$NUMBER" --repo "$REPO" --reason completed
+              say "#$NUMBER paid by $REL_TAG from head \`$REL_SHA\` and closed"
+              CLOSED=$((CLOSED+1))
+            done < <(jq -c '.[] | select(
+              .state == "open" and .pull_request == null and
+              .user.login == "github-actions[bot]" and .user.type == "Bot" and
+              ((.title // "") | startswith("Release owed: ")) and
+              ((.body // "") | contains("This issue stays open until a release covers the head, and is closed by this workflow when that happens."))
+            )' "$RUNNER_TEMP/issues.json")
             if [[ "$CLOSED" == "0" ]]; then
               say "no open debt record was paid by $REL_TAG"
             fi

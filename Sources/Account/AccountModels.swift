@@ -1645,35 +1645,64 @@ enum AccountSchemaV9: VersionedSchema {
 }
 
 /// Version 10 adds the FIN-12 rollover rule record: the per-category choice between the default
-/// reset and carrying a closing balance forward. Additive, so the stage is lightweight, and it is
-/// the only version that lists live classes: version 9 is frozen above.
+/// reset and carrying a closing balance forward. Additive, so the stage is lightweight.
+///
+/// V10 is frozen like every version before it, and it has to be. V10 was the newest schema a shipped
+/// build carried before V11, so a store written by that build records V10's model set. While V10
+/// pointed at the live classes, V11's three defaulted fields on `TransactionRecord` silently changed
+/// V10's model set too, and a store written by the shipped build stopped being recognised at all:
+/// "Cannot use staged migration with an unknown model version". The copies below are the live classes
+/// as that build declared them, which is V9's frozen list plus this version's own rule record.
 enum AccountSchemaV10: VersionedSchema {
     static let versionIdentifier = Schema.Version(10, 0, 0)
 
     static var models: [any PersistentModel.Type] {
         [
-            CategoryRecord.self,
-            CommitmentRecord.self,
-            CommitmentPauseIntervalRecord.self,
-            WorkingAccountRecord.self,
-            WorkingAccountEntryRecord.self,
-            CompletedAccountSnapshotRecord.self,
-            CompletedAccountEntrySnapshotRecord.self,
-            AmendmentEventRecord.self,
-            FinancialCategoryRecord.self,
-            IncomeSourceRecord.self,
-            ExpectedIncomeEventRecord.self,
-            TransactionRecord.self,
-            BudgetRecord.self,
-            BudgetAllocationRecord.self,
-            TransactionAmendmentRecord.self,
-            FinancialAccountRecord.self,
-            ReviewExplanationRecord.self,
-            CompletedReviewRecord.self,
-            SavingsGoalRecord.self,
-            RolloverEventRecord.self,
+            AccountSchemaV6.CategoryRecord.self,
+            AccountSchemaV6.CommitmentRecord.self,
+            AccountSchemaV6.CommitmentPauseIntervalRecord.self,
+            AccountSchemaV6.WorkingAccountRecord.self,
+            AccountSchemaV6.WorkingAccountEntryRecord.self,
+            AccountSchemaV6.CompletedAccountSnapshotRecord.self,
+            AccountSchemaV6.CompletedAccountEntrySnapshotRecord.self,
+            AccountSchemaV6.AmendmentEventRecord.self,
+            AccountSchemaV6.FinancialCategoryRecord.self,
+            AccountSchemaV6.IncomeSourceRecord.self,
+            AccountSchemaV6.ExpectedIncomeEventRecord.self,
+            AccountSchemaV6.TransactionRecord.self,
+            AccountSchemaV6.BudgetRecord.self,
+            AccountSchemaV6.BudgetAllocationRecord.self,
+            AccountSchemaV6.TransactionAmendmentRecord.self,
+            AccountSchemaV6.FinancialAccountRecord.self,
+            AccountSchemaV7.ReviewExplanationRecord.self,
+            AccountSchemaV7.CompletedReviewRecord.self,
+            AccountSchemaV8.SavingsGoalRecord.self,
+            AccountSchemaV9.RolloverEventRecord.self,
             RolloverRuleRecord.self
         ]
+    }
+
+    // MARK: RolloverRuleRecord (from Sources/Account/BudgetModels.swift, frozen at version 10)
+    @Model
+    final class RolloverRuleRecord {
+        @Attribute(.unique) var id: UUID
+        /// One rule per category.
+        @Attribute(.unique) var categoryID: UUID
+        /// A `RolloverRule` raw value.
+        var ruleRawValue: String
+        var updatedAt: Date
+
+        init(
+            id: UUID = UUID(),
+            categoryID: UUID,
+            rule: RolloverRule,
+            updatedAt: Date = .now
+        ) {
+            self.id = id
+            self.categoryID = categoryID
+            self.ruleRawValue = rule.rawValue
+            self.updatedAt = updatedAt
+        }
     }
 }
 

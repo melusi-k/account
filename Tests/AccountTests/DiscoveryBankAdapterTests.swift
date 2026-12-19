@@ -49,11 +49,13 @@ struct DiscoveryBankAdapterTests {
         #expect(first.date.iso8601 == "2026-12-01")
         #expect(first.kind == .expense)
         #expect(first.descriptionText == "Card purchase, Cape Town, ZA, 4471")
-        #expect(first.amount.canonicalValue == "-128.5")
+        #expect(Decimal(string: first.amount.canonicalValue) == Decimal(string: "-128.50"),
+                "the amount is read exactly as the file writes it: \(first.amount.canonicalValue)")
 
         // The signed amount carries the direction, so a credit is income without a kind column.
         let credit = try #require(candidates.first { $0.date.iso8601 == "2026-12-05" && $0.kind == .income })
-        #expect(credit.amount.canonicalValue == "14500")
+        #expect(Decimal(string: credit.amount.canonicalValue) == Decimal(string: "14500.00"),
+                "the credit is read exactly as the file writes it: \(credit.amount.canonicalValue)")
     }
 
     @Test("A file of another shape is not claimed, and the registry falls back rather than guessing")

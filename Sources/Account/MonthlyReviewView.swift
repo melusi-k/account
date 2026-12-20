@@ -123,6 +123,14 @@ struct MonthlyReviewView: View {
             Text(MonthlyReviewCopy.lineStateLabel(line.state))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+            // #286: what the person attached, stated as a count of files and nothing more. It sits
+            // under the state because it is not the state: a payment with a receipt is not more paid
+            // than one without, and the wording never says so.
+            if let evidenceCount = line.evidenceCount {
+                Text(MonthlyReviewCopy.evidenceLabel(evidenceCount))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
 
             if let explanation = line.explanation {
                 Text(explanation)
@@ -306,6 +314,17 @@ struct MonthlyReviewScreenModel: Equatable {
 /// The review screen's wording. Kept in one place so the screen and its tests agree on it, and so a
 /// state the engine adds later is stated plainly rather than guessed at.
 enum MonthlyReviewCopy {
+    /// #286: how the proof on a line is stated. A count of payments with something attached, in the
+    /// person's own terms, and never a claim that the payment is verified: the issue's own wording is
+    /// that evidence is supporting material, not independent proof.
+    static func evidenceLabel(_ count: Int) -> String {
+        switch count {
+        case 0: return "No proof attached."
+        case 1: return "Proof attached to 1 payment."
+        default: return "Proof attached to \(count) payments."
+        }
+    }
+
     /// What a line's state is called on screen.
     static func lineStateLabel(_ state: String) -> String {
         switch state {

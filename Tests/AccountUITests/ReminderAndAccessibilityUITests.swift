@@ -380,7 +380,10 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         finishSetup(app)
         addCommitment(named: "Water", in: app)
 
+        // #284: a first-week install also shows the setup checklist above the list, so the row can
+        // start below the fold. Scroll to it the same way the other journeys do.
         let row = app.staticTexts["Water"]
+        scrollUntilHittable(row, in: app)
         XCTAssertTrue(row.waitForExistence(timeout: 15))
         row.tap()
 

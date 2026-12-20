@@ -82,7 +82,7 @@ struct PaymentEvidenceLifecycleTests {
         let live = try expense(context)
         let gone = UUID()
         try store.add(Data(repeating: 0x3, count: 128), contentType: .jpeg, originalName: "live.jpg", to: live.id)
-        try store.add(Data(repeating: 0x4, count: 128), contentType: .jpeg, originalName: "gone.jpg", to: gone.id)
+        try store.add(Data(repeating: 0x4, count: 128), contentType: .jpeg, originalName: "gone.jpg", to: gone)
 
         let removed = PaymentEvidenceSweeper.sweep(in: context, store: store)
 

@@ -79,6 +79,10 @@ extension SetupChecklistStore {
         arguments: [String] = ProcessInfo.processInfo.arguments,
         defaults: UserDefaults = .standard
     ) {
+        // Debug builds only: this writes a lifecycle record a real first launch would have written, and
+        // a shipping binary must not be able to be told to. The rest of the UI-test hooks in this app
+        // (the CSV capture fixture, the app-lock stubs, the notification stub) are fenced the same way.
+        #if DEBUG
         let disposition: SetupChecklistLifecycle.Disposition
         if arguments.contains("-uiTestSetupChecklistFresh") {
             disposition = .enrolled
@@ -98,6 +102,7 @@ extension SetupChecklistStore {
             ),
             to: defaults
         )
+        #endif
     }
 }
 

@@ -7,10 +7,15 @@ struct AccountApp: App {
     @State private var opener: DataStoreOpener
 
     init() {
+        #if DEBUG
+        // A UI-test launch may name its own store. Debug builds only: a release binary that can be
+        // pointed at a different store file is a release binary that can open the wrong file, and the
+        // argument exists only to make tests independent of each other.
         if let name = UserDefaults.standard.string(forKey: "uiTestStoreName"),
            !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             Self.removePreviousUITestStore(keeping: name)
         }
+        #endif
         _opener = State(initialValue: DataStoreOpener(open: Self.makeContainer))
         // Watch companion: answer refresh requests by republishing the shared snapshot.
         WatchSnapshotSender.shared.refreshHandler = {
@@ -32,11 +37,16 @@ struct AccountApp: App {
     /// process that is still finishing its writes. A named store removes the shared thing rather
     /// than waiting for the race to go the right way.
     private static var uiTestStoreURL: URL? {
+        #if DEBUG
         guard let name = UserDefaults.standard.string(forKey: "uiTestStoreName"),
               !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { return nil }
         let safe = name.replacingOccurrences(of: "/", with: "-")
         return URL.applicationSupportDirectory.appending(path: "\(safe).store")
+        #else
+        // Release builds always open the app's own store, whatever they are launched with.
+        return nil
+        #endif
     }
 
     /// Removes the store the previous UI-test launch used.
@@ -47,6 +57,7 @@ struct AccountApp: App {
     /// one of them around, and only ever a store this flag created.
     ///
     /// Called once from `init`, before the opener exists.
+    #if DEBUG
     private static func removePreviousUITestStore(keeping name: String) {
         let defaults = UserDefaults.standard
         guard let previous = defaults.string(forKey: "uiTestPreviousStoreName"), previous != name else {
@@ -60,6 +71,7 @@ struct AccountApp: App {
         }
         defaults.set(name, forKey: "uiTestPreviousStoreName")
     }
+    #endif
 
     private static func makeContainer() -> Result<ModelContainer, Error> {
         do {

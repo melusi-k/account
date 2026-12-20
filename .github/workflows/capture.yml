@@ -20,6 +20,7 @@ on:
           - comparison
           - plan
           - commitments
+          - historical
           - timings
         default: all
 
@@ -93,6 +94,8 @@ jobs:
             # The empty Commitments screen, which is where the setup checklist and the empty state
             # used to be drawn in the same place. It photographs the state that had no evidence.
             commitments) ONLY=(); COMMIT=(-only-testing:AccountUITests/CommitmentsEmptyStateTests) ;;
+            # #89 slice 1: the historical summary screen over seeded completed periods.
+            historical) ONLY=(); COMMIT=(-only-testing:AccountUITests/HistoricalSummaryScreenCaptureTests) ;;
             *) TOUR=true; ONLY+=(-only-testing:AccountUITests/ScreenCaptureUITests/testCaptureLightAppearance); PLAN=(-only-testing:AccountUITests/PlanScreenCaptureTests) ;;
           esac
           DEVICE="${{ steps.simulator.outputs.id }}"

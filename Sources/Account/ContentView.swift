@@ -53,6 +53,13 @@ struct ContentView: View {
             }
             .tag(2)
         }
+        .onAppear {
+            // #89: a capture of the historical summary needs completed periods in the store. Debug
+            // builds only, so a release binary cannot write a fixture record at all.
+            #if DEBUG
+            HistoricalSummaryCaptureSeed.seedIfRequested(into: modelContext)
+            #endif
+        }
         .onReceive(NotificationCenter.default.publisher(for: .accountNotificationDestination)) { note in
             guard let raw = note.userInfo?[ReminderNotificationKind.destinationKey] as? String,
                   let destination = WeeklyDigestDestination(rawValue: raw) else { return }

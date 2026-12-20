@@ -185,6 +185,7 @@ struct CommitmentsHomeView: View {
                     Image(systemName: "line.3.horizontal.decrease.circle")
                 }
                 .accessibilityLabel("List options")
+                .accessibilityIdentifier("CommitmentsListOptions")
             }
         }
         .overlay {

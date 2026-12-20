@@ -559,6 +559,12 @@ private struct TransactionForm: View {
                 Section {
                     TextField("Note", text: $note)
                 }
+
+                // #286: proof belongs to the payment, so it is offered once the movement exists and
+                // has an id to hang the files on.
+                if let existing {
+                    PaymentEvidenceSection(paymentID: existing.id)
+                }
             }
             .navigationTitle(existing == nil ? "Record a movement" : "Edit movement")
             .navigationBarTitleDisplayMode(.inline)

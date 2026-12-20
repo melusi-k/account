@@ -60,8 +60,9 @@ struct DueThisWeekSummary: Equatable, Sendable {
 }
 
 enum DueThisWeekReader {
-    /// The same horizon the weekly digest uses, so the line and the notification agree.
-    static let horizonDays = WeeklyDigestReader.horizonDays
+    /// The same horizon the weekly digest uses, so the line and the notification agree. It lives here,
+    /// outside the main actor, so both readers can name it without an isolation hop.
+    static let horizonDays = 7
 
     /// Every occurrence from `today` through the next seven local days that is neither paid nor
     /// skipped, plus the ones already behind in this accounting period.

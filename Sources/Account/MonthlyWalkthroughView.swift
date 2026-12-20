@@ -19,8 +19,6 @@ struct MonthlyWalkthroughView: View {
     @Query private var matches: [WorkingAccountRecord]
 
     @State private var entries: [WalkthroughEntry] = []
-    /// #287: how much of this period has an answer, against the period before it.
-    @State private var answerComparison: MonthlyAnswerComparison?
     @State private var currentIndex = 0
     @State private var noteDraft = WalkthroughNoteDraft()
     /// Whether the note field holds focus. Answering an entry reloads the page and rebuilds it
@@ -368,15 +366,7 @@ struct MonthlyWalkthroughView: View {
                     }
                 }
             } header: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(periodLabel)
-                    if let answerComparison {
-                        Text(answerComparison.line)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .accessibilityIdentifier("MonthlyAnswerComparison")
-                    }
-                }
+                Text(periodLabel)
             }
 
             let undecided = entries.filter { MonthlyAccountEngine.requiresOnceOffDecision($0) }
@@ -505,15 +495,6 @@ struct MonthlyWalkthroughView: View {
         }
     }
 
-    /// #287: live while the period is open, frozen once it is completed, and never a payment count.
-    private func refreshAnswerComparison() {
-        answerComparison = try? MonthlyAnswerComparisonReader.comparison(
-            in: modelContext,
-            from: CivilDate.today(),
-            accountingDay: accountingDay
-        )
-    }
-
     private func reloadEntries() {
         let noteHadFocus = noteFieldFocused
         do {
@@ -527,7 +508,6 @@ struct MonthlyWalkthroughView: View {
             noteDraft.adoptReload(entries, at: currentIndex)
             pendingChanges = (try? AccountHistoryStore.pendingChanges(workingAccountID: accountID, in: modelContext)) ?? []
             loadLatestCompleted()
-            refreshAnswerComparison()
             restoreNoteFocus(noteHadFocus)
         } catch {
             loadError = "The account could not be reloaded. \(error.localizedDescription)"

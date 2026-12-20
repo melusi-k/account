@@ -53,6 +53,11 @@ struct ContentView: View {
             }
             .tag(2)
         }
+        .onAppear {
+            // #89: a capture of the historical summary needs completed periods in the store. This does
+            // nothing unless the launch asked for the fixture and named an isolated store.
+            HistoricalSummaryCaptureSeed.seedIfRequested(into: modelContext)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .accountNotificationDestination)) { note in
             guard let raw = note.userInfo?[ReminderNotificationKind.destinationKey] as? String,
                   let destination = WeeklyDigestDestination(rawValue: raw) else { return }

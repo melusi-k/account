@@ -308,6 +308,9 @@ struct SettingsView: View {
                 isOn ? WalkthroughSignposts.Marker.loggingEnabled : WalkthroughSignposts.Marker.loggingDisabled,
                 enabled: true
             )
+            // #197: the first publish happened at launch, before this switch could be on. Its number
+            // is written now, so a device run carries both the cold cost and the warm ones.
+            if isOn { WalkthroughSignposts.flushFirstPublishIfNeeded() }
         }
     }
 

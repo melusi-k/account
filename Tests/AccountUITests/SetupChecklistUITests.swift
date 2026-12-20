@@ -51,7 +51,13 @@ final class SetupChecklistUITests: XCTestCase {
         )
 
         // SETUP-15: the explicit entry in the list-options menu brings it back.
-        app.buttons["line.3.horizontal.decrease.circle"].firstMatch.tap()
+        // The list-options control is a menu, so query it by identifier rather than by button type.
+        let options = app.descendants(matching: .any)["CommitmentsListOptions"].firstMatch
+        XCTAssertTrue(
+            options.waitForExistence(timeout: 10),
+            "The list-options control is missing. \(app.debugDescription)"
+        )
+        options.tap()
         let reopen = app.buttons["SetupChecklistReopen"]
         XCTAssertTrue(
             reopen.waitForExistence(timeout: 10),

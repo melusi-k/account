@@ -86,12 +86,19 @@ final class PlanScreenCaptureTests: XCTestCase {
             app.staticTexts["Nothing is planned or recorded in this period yet."].firstMatch.exists,
             "The period still calls itself empty while a commitment is scheduled in it."
         )
-        let rent = app.staticTexts["Rent"].firstMatch
-        XCTAssertTrue(scrollToFind(rent, in: app), "The seeded commitment is not visible on the Plan screen. \(app.debugDescription)")
         let populatedShot = XCTAttachment(screenshot: app.screenshot())
         populatedShot.name = "plan-populated"
         populatedShot.lifetime = .keepAlways
         add(populatedShot)
+
+        // The upcoming rows are one accessibility element each ("Next due, name, date"), so the
+        // commitment's name is part of a longer label rather than a static text of its own.
+        let rent = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Rent")).firstMatch
+        XCTAssertTrue(scrollToFind(rent, in: app), "The seeded commitment is not visible on the Plan screen. \(app.debugDescription)")
+        let lowerShot = XCTAttachment(screenshot: app.screenshot())
+        lowerShot.name = "plan-populated-coming-up"
+        lowerShot.lifetime = .keepAlways
+        add(lowerShot)
     }
 
     /// Account tab, then the Plan row, then the screen's own title.

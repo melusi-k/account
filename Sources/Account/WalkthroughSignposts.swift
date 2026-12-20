@@ -12,6 +12,37 @@ import os
 enum WalkthroughSignposts {
     static let defaultsKey = "walkthroughSignpostsEnabled"
 
+    /// The measured steps, named once so the instrumentation, the screen and the tests cannot
+    /// drift apart. Every one of these is what #197 asks a device run to produce.
+    enum Step {
+        static let answerTotal: StaticString = "answer-total"
+        static let answerWrite: StaticString = "answer-write"
+        static let answerReread: StaticString = "answer-reread"
+        static let answerPending: StaticString = "answer-pending"
+        static let snapshotPublish: StaticString = "snapshot-publish"
+        static let liveActivitySync: StaticString = "live-activity-sync"
+
+        static let all: [StaticString] = [
+            answerTotal,
+            answerWrite,
+            answerReread,
+            answerPending,
+            snapshotPublish,
+            liveActivitySync
+        ]
+    }
+
+    /// Moments that are not measurements but explain the file: when logging was turned on or off,
+    /// and when a restore ran. A file that opens with its markers can be read without guessing what
+    /// happened before the first timing.
+    enum Marker {
+        static let loggingEnabled = "logging-enabled"
+        static let loggingDisabled = "logging-disabled"
+        static let restore = "restore"
+
+        static let all: [String] = [loggingEnabled, loggingDisabled, restore]
+    }
+
     static func isEnabled(in defaults: UserDefaults = .standard) -> Bool {
         defaults.bool(forKey: defaultsKey)
     }

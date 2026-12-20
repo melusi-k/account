@@ -142,11 +142,16 @@ enum PlanOverviewStore {
                 reason: "Some expense rows could not be counted, so this total leaves out money that was recorded."
             )
 
+        // A commitment due in the period is something the page shows, so a period holding one is
+        // not called empty. Without this, a period whose only content was a scheduled commitment
+        // said "nothing is planned or recorded" while its own Coming up section listed it.
+        let hasScheduledCommitments = forecast.contains { !$0.items.isEmpty }
         let hasAnything = report.hasBudget
             || !expectedIncome.isEmpty
             || !report.receivedIncome.isEmpty
             || actuals.expenseCount > 0
             || !report.categories.isEmpty
+            || hasScheduledCommitments
 
         let state: PlanOverview.PeriodState
         if account.availability == .completed {

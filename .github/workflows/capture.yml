@@ -85,11 +85,9 @@ jobs:
           ONLY=(-only-testing:AccountUITests/ComparisonScreenCaptureTests)
           TOUR=false
           PLAN=()
-          TIMINGS=()
           case "${{ inputs.screen }}" in
             comparison) ;;
             plan) ONLY=(); PLAN=(-only-testing:AccountUITests/PlanScreenCaptureTests) ;;
-            timings) ONLY=(); PLAN=(); TIMINGS=(-only-testing:AccountUITests/WalkthroughTimingsUITests) ;;
             *) TOUR=true; ONLY+=(-only-testing:AccountUITests/ScreenCaptureUITests/testCaptureLightAppearance); PLAN=(-only-testing:AccountUITests/PlanScreenCaptureTests) ;;
           esac
           DEVICE="${{ steps.simulator.outputs.id }}"
@@ -111,7 +109,7 @@ jobs:
 
           # Light first: the tour's light test, the comparison screen and, on a manual "all" dispatch,
           # the monthly review. Then the dark test on its own, with the simulator in dark.
-          run_pass light "${ONLY[@]}" "${PLAN[@]}" "${MONTHLY[@]}" "${TIMINGS[@]}"
+          run_pass light "${ONLY[@]}" "${PLAN[@]}" "${MONTHLY[@]}"
           if [[ "$TOUR" == "true" ]]; then
             run_pass dark -only-testing:AccountUITests/ScreenCaptureUITests/testCaptureDarkAppearance
           fi
@@ -147,208 +145,6 @@ jobs:
             ${{ runner.temp }}/Capture-dark.xcresult
             ${{ runner.temp }}/capture.log
           if-no-files-found: warn
-
-      - name: Collect the walkthrough timings the app wrote
-        # #197: the screen is photographed, but the thing the owner is asked to send is the file. This
-        # copies the app's own timings log out of the simulator container and prints it, so a run
-        # carries the file itself and not only a picture of the screen that lists it.
-        if: always()
-        run: |
-          mkdir -p shots
-          DEVICE="${{ steps.simulator.outputs.id }}"
-          CONTAINER="$(xcrun simctl get_app_container "$DEVICE" com.melusi.account data 2>/dev/null || true)"
-          if [ -z "$CONTAINER" ]; then
-            echo "The app container was not found on the simulator, so no timings file could be collected."
-            exit 0
-          fi
-          LOG="$CONTAINER/Library/Application Support/walkthrough-timings.log"
-          if [ -f "$LOG" ]; then
-            cp "$LOG" shots/walkthrough-timings.log
-            echo "---- walkthrough-timings.log ----"
-            cat shots/walkthrough-timings.log
-            echo "---------------------------------"
-          else
-            echo "No walkthrough-timings.log was written by this run."
-          fi
-
-      - name: Extract the PNGs
-        # A capture that fails must not take the images with it: whatever was photographed is still
-        # evidence, and the run is red on its own.
-        if: always()
-        run: |
-          mkdir -p shots
-          # One bundle per appearance pass now. Each is exported into a directory of its own and the
-
-# Rolling screenshots of the app for the owner: the app run in a simulator, one PNG per screen,
-# light and dark, published on a branch so the images can be looked at without a device. This is a
-# dispatch, not a gate: it never runs on a pull request and cannot fail one.
-
-on:
-  # Nightly at 04:00 SAST (02:00 UTC), plus a manual dispatch when a UI change needs visual proof.
-  # Not on every merge: this job competes for the same macOS pool as the release job, and a merge
-  # that cannot cut its release because a screenshot job took the runner is the worse trade.
-  schedule:
-    - cron: '0 2 * * *'
-  workflow_dispatch:
-    inputs:
-      screen:
-        description: 'Which capture to run'
-        type: choice
-        options:
-          - all
-          - comparison
-          - plan
-          - timings
-        default: all
-
-permissions:
-  contents: write
-
-jobs:
-  capture:
-    name: capture
-    runs-on: macos-latest
-    timeout-minutes: 45
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Set up pinned XcodeGen
-        uses: ./.github/actions/setup-xcodegen
-
-      - name: Generate Xcode project
-        run: xcodegen generate
-
-      - name: Select an available iPhone simulator
-        id: simulator
-        run: |
-          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); devices=[d for group in data["devices"].values() for d in group if d.get("isAvailable") and d.get("name","").startswith("iPhone")]; print(devices[0]["udid"] if devices else "")')"
-          if [ -z "$DEVICE_ID" ]; then
-            echo "No available iPhone simulator was found on this runner." >&2
-            exit 1
-          fi
-          echo "id=$DEVICE_ID" >> "$GITHUB_OUTPUT"
-
-      - name: Warm up the simulator
-        run: |
-          # The first launches on a cold simulator stall and get killed, which would take the first
-          # capture with them. Boot first and build once before asking for any screenshots.
-          xcrun simctl boot "${{ steps.simulator.outputs.id }}" || true
-          xcrun simctl bootstatus "${{ steps.simulator.outputs.id }}" -b
-          xcodebuild build-for-testing \
-            -project account.xcodeproj \
-            -scheme Account \
-            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
-            CODE_SIGNING_ALLOWED=NO
-
-      - name: Capture the screens
-        env:
-          CAPTURE_SCREEN: ${{ inputs.screen }}
-        run: |
-          MONTHLY=()
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "${CAPTURE_SCREEN:-all}" == "all" ]]; then
-            MONTHLY=(-only-testing:AccountUITests/MonthlyReviewScreenCaptureTests)
-          fi
-          # The log is kept as a file as well as printed: when a capture fails, the failure has to
-          # be readable afterwards. pipefail keeps the step's exit status tied to xcodebuild.
-          set -o pipefail
-          # A manual dispatch can ask for one screen by name. Those single-purpose captures exist
-          # because the tour guards every step: a screen it cannot reach costs an image and the run
-          # still reports success, which is evidence that lies. The named ones assert instead, so a
-          # screen they cannot reach is a red run. The nightly dispatch asks for nothing and runs
-          # everything.
-          # The comparison screen is captured in both modes; the light tour only when the whole set
-          # was asked for, so a comparison-only dispatch stays one screen.
-          ONLY=(-only-testing:AccountUITests/ComparisonScreenCaptureTests)
-          TOUR=false
-          PLAN=()
-          TIMINGS=()
-          case "${{ inputs.screen }}" in
-            comparison) ;;
-            plan) ONLY=(); PLAN=(-only-testing:AccountUITests/PlanScreenCaptureTests) ;;
-            timings) ONLY=(); PLAN=(); TIMINGS=(-only-testing:AccountUITests/WalkthroughTimingsUITests) ;;
-            *) TOUR=true; ONLY+=(-only-testing:AccountUITests/ScreenCaptureUITests/testCaptureLightAppearance); PLAN=(-only-testing:AccountUITests/PlanScreenCaptureTests) ;;
-          esac
-          DEVICE="${{ steps.simulator.outputs.id }}"
-          # The appearance is set on the simulator, not passed as a launch argument to the app. The
-          # argument stopped being honoured by this simulator and Xcode combination, and the dark
-          # pass went on publishing light images under dark names. Each pass sets the appearance it
-          # needs, and the test itself now fails an image whose pixels do not match its name.
-          run_pass() {
-            local appearance="$1"; shift
-            xcrun simctl ui "$DEVICE" appearance "$appearance"
-            xcodebuild test-without-building \
-              -project account.xcodeproj \
-              -scheme Account \
-              -destination "platform=iOS Simulator,id=$DEVICE" \
-              "$@" \
-              -resultBundlePath "$RUNNER_TEMP/Capture-$appearance.xcresult" \
-              CODE_SIGNING_ALLOWED=NO 2>&1 | tee -a "$RUNNER_TEMP/capture.log"
-          }
-
-          # Light first: the tour's light test, the comparison screen and, on a manual "all" dispatch,
-          # the monthly review. Then the dark test on its own, with the simulator in dark.
-          run_pass light "${ONLY[@]}" "${PLAN[@]}" "${MONTHLY[@]}" "${TIMINGS[@]}"
-          if [[ "$TOUR" == "true" ]]; then
-            run_pass dark -only-testing:AccountUITests/ScreenCaptureUITests/testCaptureDarkAppearance
-          fi
-
-      - name: Name the failing test when the capture fails
-        if: always()
-        run: |
-          LOG="$RUNNER_TEMP/capture.log"
-          {
-            echo "## Screen capture result"
-            echo ""
-            if [ ! -f "$LOG" ]; then
-              echo "No capture log was written, so the failure is not named here."
-            else
-              FAILURES="$(grep -E 'error: -\[|error:|XCTAssert.*failed|Failed to ' "$LOG" | head -20 || true)"
-              if [ -n "$FAILURES" ]; then
-                echo '```'
-                printf '%s\n' "$FAILURES"
-                echo '```'
-              else
-                echo "The capture log has no error lines."
-              fi
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload the capture result bundle
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: capture-result-${{ github.run_number }}
-          path: |
-            ${{ runner.temp }}/Capture-light.xcresult
-            ${{ runner.temp }}/Capture-dark.xcresult
-            ${{ runner.temp }}/capture.log
-          if-no-files-found: warn
-
-      - name: Collect the walkthrough timings the app wrote
-        # #197: the screen is photographed, but the thing the owner is asked to send is the file. This
-        # copies the app's own timings log out of the simulator container and prints it, so a run
-        # carries the file itself and not only a picture of the screen that lists it.
-        if: always()
-        run: |
-          mkdir -p shots
-          DEVICE="${{ steps.simulator.outputs.id }}"
-          CONTAINER="$(xcrun simctl get_app_container "$DEVICE" com.melusi.account data 2>/dev/null || true)"
-          if [ -z "$CONTAINER" ]; then
-            echo "The app container was not found on the simulator, so no timings file could be collected."
-            exit 0
-          fi
-          LOG="$CONTAINER/Library/Application Support/walkthrough-timings.log"
-          if [ -f "$LOG" ]; then
-            cp "$LOG" shots/walkthrough-timings.log
-            echo "---- walkthrough-timings.log ----"
-            cat shots/walkthrough-timings.log
-            echo "---------------------------------"
-          else
-            echo "No walkthrough-timings.log was written by this run."
-          fi
 
       - name: Extract the PNGs
         # A capture that fails must not take the images with it: whatever was photographed is still
@@ -387,9 +183,6 @@ jobs:
           git checkout --detach origin/main
           mkdir -p "docs/screenshots/$BRANCH"
           find shots -name '*.png' -maxdepth 2 -exec cp {} "docs/screenshots/$BRANCH/" \;
-          if [ -f shots/walkthrough-timings.log ]; then
-            cp shots/walkthrough-timings.log "docs/screenshots/$BRANCH/walkthrough-timings.log"
-          fi
           # The set names the head it shot, and says so if main moved while the run was going.
           # A screenshot set that implies a build it was not taken from is worse than none.
           HEAD_SHA="${{ github.sha }}"

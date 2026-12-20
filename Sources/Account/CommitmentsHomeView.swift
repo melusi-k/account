@@ -1,5 +1,6 @@
 import SwiftData
 import SwiftUI
+import UserNotifications
 
 extension CommitmentSortPreference {
     var storageKey: String {
@@ -39,6 +40,15 @@ struct CommitmentsHomeView: View {
     @State private var showingAdd = false
     @State private var showingCategories = false
     @State private var captureOffers: [UUID: CommitmentCaptureOffer] = [:]
+    /// #284: the setup checklist. `isReopened` is the person's explicit request from the list-options
+    /// menu; it changes what is shown, never the lifecycle facts.
+    @State private var checklistReopened = false
+    @State private var checklistPresentation: SetupChecklistPresentation?
+    @State private var notificationPermissionGranted = false
+    @State private var showingReminderSettingsHint = false
+
+    /// #284: asks the root shell to open Settings at the existing due-morning reminder control.
+    var onOpenReminderSettings: () -> Void = {}
 
     private var sortPreference: CommitmentSortPreference {
         CommitmentSortPreference(storageKey: sortStorageKey) ?? .alphabetical
@@ -100,6 +110,16 @@ struct CommitmentsHomeView: View {
 
     var body: some View {
         List {
+            if let presentation = checklistPresentation, presentation.isVisible {
+                SetupChecklistView(
+                    tasks: presentation.tasks,
+                    onAddCommitment: { showingAdd = true },
+                    onOpenReminder: {
+                        onOpenReminderSettings()
+                    },
+                    onDismiss: dismissChecklist
+                )
+            }
             if showsOverview {
                 OverviewSectionView(refreshKey: overviewRefreshKey)
             }
@@ -154,6 +174,10 @@ struct CommitmentsHomeView: View {
                         }
                     }
                     Divider()
+                    Button("Setup checklist") {
+                        reopenChecklist()
+                    }
+                    .accessibilityIdentifier("SetupChecklistReopen")
                     Button("Manage categories") {
                         showingCategories = true
                     }
@@ -205,6 +229,96 @@ struct CommitmentsHomeView: View {
         .task(id: captureRefreshKey) {
             refreshCaptureOffers()
         }
+        .task {
+            await refreshNotificationPermission()
+            refreshChecklist()
+        }
+        .task(id: checklistRefreshKey) {
+            refreshChecklist()
+        }
+    }
+
+    // MARK: - #284 setup checklist
+
+    /// SETUP-14: changes made anywhere in the app reach the checklist without a return journey, because
+    /// the derived state is recomputed whenever the records it reads change.
+    private var checklistRefreshKey: String {
+        let latest = commitments.map(\.updatedAt).max()?.timeIntervalSince1970 ?? 0
+        let ended = commitments.filter { $0.effectiveEndDateISO != nil }.count
+        return "\(commitments.count)|\(ended)|\(latest)|\(notificationPermissionGranted)|\(checklistReopened)"
+    }
+
+    /// The facts the checklist derives from. Nothing here is checklist state.
+    private var checklistInputs: SetupChecklistInputs {
+        let preferences = ReminderPreferences.load()
+        return SetupChecklistInputs(
+            commitments: commitments.map { record in
+                SetupChecklistCommitment(
+                    kind: CommitmentKind(rawValue: record.kindRawValue) ?? .onceOff,
+                    dueDateISO: record.dueDateISO,
+                    activationDateISO: record.activationDateISO,
+                    recurrenceFrequencyRawValue: record.recurrenceFrequencyRawValue,
+                    recurrenceInterval: record.recurrenceInterval,
+                    recurrenceAnchorISO: record.recurrenceAnchorISO,
+                    isEnded: isEnded(record)
+                )
+            },
+            dueMorningEnabled: preferences.dueMorningEnabled,
+            dueMorningTime: preferences.dueMorningTime,
+            notificationPermissionGranted: notificationPermissionGranted,
+            // SETUP-13: there is no household model yet, so the row is informational and cannot block
+            // closure. This becomes true when FIN-15 ships its approved model.
+            householdAvailable: false,
+            householdOwnedByCurrentUser: false
+        )
+    }
+
+    private func isEnded(_ record: CommitmentRecord) -> Bool {
+        guard let iso = record.effectiveEndDateISO, let end = try? CivilDate(iso8601: iso) else {
+            return false
+        }
+        let today = CivilDate.today()
+        return end < today
+    }
+
+    private func refreshChecklist() {
+        let record = SetupChecklistStore.enrollIfNeeded(
+            hasCompletedFirstLaunchSetup: FirstLaunchSetup.hasCompletedSetup(),
+            commitmentCount: commitments.count
+        )
+        let presentation = SetupChecklistStore.evaluate(
+            lifecycle: record,
+            isReopened: checklistReopened,
+            inputs: checklistInputs
+        )
+        SetupChecklistStore.save(presentation.lifecycle)
+        checklistPresentation = presentation
+    }
+
+    /// SETUP-15: "Not now" hides the panel. The guide stays reachable from the list-options menu.
+    private func dismissChecklist() {
+        guard let presentation = checklistPresentation else { return }
+        let record = SetupChecklistStore.recordDismissal(presentation.lifecycle)
+        SetupChecklistStore.save(record)
+        checklistReopened = false
+        checklistPresentation = SetupChecklistStore.evaluate(
+            lifecycle: record,
+            isReopened: false,
+            inputs: checklistInputs
+        )
+    }
+
+    /// SETUP-15, SETUP-17: the explicit reopen entry. It never restarts the first week.
+    private func reopenChecklist() {
+        checklistReopened = true
+        refreshChecklist()
+    }
+
+    /// SETUP-10: permission is read, never requested, from this surface.
+    private func refreshNotificationPermission() async {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        notificationPermissionGranted = settings.authorizationStatus == .authorized
+            || settings.authorizationStatus == .provisional
     }
 
     private func row(for item: CommitmentListItem) -> some View {

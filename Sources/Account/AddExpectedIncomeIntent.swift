@@ -55,7 +55,7 @@ struct AddExpectedIncomeIntent: AppIntent {
         let active = activeRecords.map { IncomeSourceEntity(id: $0.id, name: $0.name) }
         let chosen = try Self.resolve(chosen: source, active: active)
         let currency = Self.currencyCode(
-            primary: UserDefaults.standard.string(forKey: primaryCurrencyKey) ?? "",
+            primary: UserDefaults.standard.string(forKey: Self.primaryCurrencyKey) ?? "",
             firstSourceCurrency: activeRecords.first?.expectedCurrencyCode
         )
         let decimal = try DecimalAmount(value: Self.canonicalAmountText(amount), currencyCode: currency)
@@ -71,7 +71,8 @@ struct AddExpectedIncomeIntent: AppIntent {
         )
         try context.save()
 
-        let money = decimal.decimalValue.formatted(.currency(code: currency))
+        let amountValue: Decimal = decimal.decimalValue
+        let money = amountValue.formatted(Decimal.FormatStyle.Currency(code: currency))
         let against = chosen.map { " from \($0.name)" } ?? ""
         return .result(dialog: "Added \(money) expected on \(day.iso8601)\(against).")
     }

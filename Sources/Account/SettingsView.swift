@@ -273,10 +273,10 @@ struct SettingsView: View {
             }
             Section {
                 Toggle("Log walkthrough timings", isOn: $walkthroughSignposts)
-                if walkthroughSignposts {
-                    NavigationLink("Walkthrough timings") {
-                        WalkthroughTimingsView()
-                    }
+                // Always reachable, not only while logging is on: a person has to be able to see
+                // that nothing has been recorded without turning recording on just to look.
+                NavigationLink("Walkthrough timings") {
+                    WalkthroughTimingsView()
                 }
             } header: {
                 Text("Diagnostics")

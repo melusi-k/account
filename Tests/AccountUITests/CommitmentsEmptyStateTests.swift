@@ -63,20 +63,14 @@ final class CommitmentsEmptyStateTests: XCTestCase {
         let emptyState = app.otherElements["CommitmentsEmptyState"].firstMatch
         XCTAssertTrue(scrollToFind(emptyState, in: app), "The empty state was never reached by scrolling. \(app.debugDescription)")
 
-        // Two photographs, because at this size the checklist is taller than the screen and one
-        // image cannot show both the card's bottom edge and the whole empty state. The first shows
-        // where the card ends and that the empty state begins below it; the second scrolls once more
-        // so the empty state is on screen whole, title, sentence and button together.
-        let boundary = XCTAttachment(screenshot: app.screenshot())
-        boundary.name = "commitments-empty-accessibility-text-top"
-        boundary.lifetime = .keepAlways
-        add(boundary)
-
-        app.swipeUp()
-        let whole = XCTAttachment(screenshot: app.screenshot())
-        whole.name = "commitments-empty-accessibility-text-whole"
-        whole.lifetime = .keepAlways
-        add(whole)
+        // One photograph, taken at the scroll position the assertion just checked: the card's own
+        // bottom edge, then the empty state below it, title, sentence and button. Scrolling further
+        // would only push the empty state under the floating tab bar and produce an image that looks
+        // like a fault when it is just a scroll position.
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "commitments-empty-accessibility-text"
+        shot.lifetime = .keepAlways
+        add(shot)
 
         // After scrolling, the checklist may have left the screen. That is not a pass by itself: the
         // check is that the two never share a rectangle, so a checklist still on screen has to be

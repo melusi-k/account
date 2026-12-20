@@ -1,0 +1,141 @@
+name: Timings capture
+
+# #197: the walkthrough timings screen, photographed in both of its states, with the app's own
+# timings file collected from the simulator and published beside the images.
+#
+# This is a dispatch, not a gate. It exists because the thing the owner is asked to send is a file,
+# and a picture of a screen that lists the file is not the file. The run publishes both: the two
+# images and the log the app wrote while the test answered an entry.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  capture:
+    name: capture
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up pinned XcodeGen
+        uses: ./.github/actions/setup-xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Select an available iPhone simulator
+        id: simulator
+        run: |
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); devices=[d for group in data["devices"].values() for d in group if d.get("isAvailable") and d.get("name","").startswith("iPhone")]; print(devices[0]["udid"] if devices else "")')"
+          if [ -z "$DEVICE_ID" ]; then
+            echo "No available iPhone simulator was found on this runner." >&2
+            exit 1
+          fi
+          echo "id=$DEVICE_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Warm up the simulator
+        run: |
+          xcrun simctl boot "${{ steps.simulator.outputs.id }}" || true
+          xcrun simctl bootstatus "${{ steps.simulator.outputs.id }}" -b
+          xcodebuild build-for-testing \
+            -project account.xcodeproj \
+            -scheme Account \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Run the timings capture
+        run: |
+          set -o pipefail
+          xcrun simctl ui "${{ steps.simulator.outputs.id }}" appearance light
+          xcodebuild test-without-building \
+            -project account.xcodeproj \
+            -scheme Account \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
+            -only-testing:AccountUITests/WalkthroughTimingsUITests \
+            -resultBundlePath "$RUNNER_TEMP/Timings.xcresult" \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/timings.log"
+
+      - name: Name the failing test when the capture fails
+        if: always()
+        run: |
+          {
+            echo "## Timings capture result"
+            echo ""
+            if [ ! -f "$RUNNER_TEMP/timings.log" ]; then
+              echo "No capture log was written, so the failure is not named here."
+            else
+              FAILURES="$(grep -E 'error: -\[|error:|XCTAssert.*failed|Failed to ' "$RUNNER_TEMP/timings.log" | head -20 || true)"
+              if [ -n "$FAILURES" ]; then
+                echo '```'
+                printf '%s\n' "$FAILURES"
+                echo '```'
+              else
+                echo "The capture log has no error lines."
+              fi
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Collect the timings the app wrote
+        # The file the owner would export, taken from the app's own container on the simulator.
+        if: always()
+        run: |
+          mkdir -p shots
+          CONTAINER="$(xcrun simctl get_app_container "${{ steps.simulator.outputs.id }}" com.melusi.account data 2>/dev/null || true)"
+          if [ -z "$CONTAINER" ]; then
+            echo "The app container was not found on the simulator, so no timings file could be collected."
+            exit 0
+          fi
+          LOG="$CONTAINER/Library/Application Support/walkthrough-timings.log"
+          if [ -f "$LOG" ]; then
+            cp "$LOG" shots/walkthrough-timings.log
+            echo "---- walkthrough-timings.log ----"
+            cat shots/walkthrough-timings.log
+            echo "---------------------------------"
+          else
+            echo "No walkthrough-timings.log was written by this run."
+          fi
+
+      - name: Extract the PNGs
+        if: always()
+        run: |
+          mkdir -p shots
+          if [ -e "$RUNNER_TEMP/Timings.xcresult" ]; then
+            OUT="$RUNNER_TEMP/export-timings"
+            rm -rf "$OUT"; mkdir -p "$OUT"
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Timings.xcresult" --output-path "$OUT"
+            find "$OUT" -name '*.png' -type f -exec cp {} shots/ \;
+          fi
+          echo "--- $(( $(find shots -name '*.png' | wc -l) )) images"
+          ls -la shots
+
+      - name: Publish the images and the file on a branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BRANCH="timings-${GITHUB_RUN_NUMBER}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --quiet origin main
+          git checkout --detach origin/main
+          mkdir -p "docs/timings/$BRANCH"
+          find shots -maxdepth 1 -type f -exec cp {} "docs/timings/$BRANCH/" \;
+          {
+            echo "# Walkthrough timings from run ${GITHUB_RUN_NUMBER}"
+            echo ""
+            echo "- Head this was taken from: \`${{ github.sha }}\`"
+            echo "- Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo ""
+            echo "The images show the screen with nothing recorded and with one answer recorded."
+            echo "walkthrough-timings.log is the file the app wrote, which is what the export hands out."
+          } > "docs/timings/$BRANCH/README.md"
+          git add "docs/timings/$BRANCH"
+          git commit -m "Timings capture from run ${GITHUB_RUN_NUMBER}" || exit 0
+          git push origin "HEAD:refs/heads/$BRANCH"

@@ -19,6 +19,9 @@ enum WalkthroughSignposts {
         static let answerWrite: StaticString = "answer-write"
         static let answerReread: StaticString = "answer-reread"
         static let answerPending: StaticString = "answer-pending"
+        /// The first publish in a process, named apart from the rest because it is the one a person
+        /// feels: it pays for the store's first read and the shared container's first write.
+        static let snapshotPublishFirst: StaticString = "snapshot-publish-first"
         static let snapshotPublish: StaticString = "snapshot-publish"
         static let liveActivitySync: StaticString = "live-activity-sync"
 
@@ -27,6 +30,7 @@ enum WalkthroughSignposts {
             answerWrite,
             answerReread,
             answerPending,
+            snapshotPublishFirst,
             snapshotPublish,
             liveActivitySync
         ]
@@ -88,6 +92,35 @@ enum WalkthroughSignposts {
 
     static func begin(_ name: StaticString) -> Interval {
         Interval(name, enabled: isEnabled())
+    }
+
+    /// Whether the process's first publish has already been written to the timings file.
+    @MainActor private static var firstPublishFlushed = false
+
+    /// #197: writes the process's first publish to the timings file.
+    ///
+    /// The first publish happens at launch, before anyone has turned logging on, so measuring it at
+    /// the time would record nothing. Its number is therefore kept by `SharedSnapshotPublisher` and
+    /// written here when logging is turned on: the line says what the first publish in this process
+    /// cost, which is the stall the issue is about, and the warm publishes that follow are recorded
+    /// by the ordinary step. Written once per process.
+    @MainActor
+    static func flushFirstPublishIfNeeded(
+        milliseconds: Double? = nil,
+        enabled: Bool = isEnabled(),
+        in directory: URL? = nil
+    ) {
+        guard !firstPublishFlushed else { return }
+        guard let milliseconds = milliseconds ?? SharedSnapshotPublisher.firstPublishMilliseconds else { return }
+        WalkthroughTimingsLog.record(
+            String(describing: Step.snapshotPublishFirst),
+            milliseconds: milliseconds,
+            enabled: enabled,
+            in: directory
+        )
+        // Only counts as flushed when something was actually written, so a flush attempted while
+        // logging is off does not swallow the number.
+        if enabled { firstPublishFlushed = true }
     }
 
     /// Measures one step that may throw. The interval closes on both paths, so a failed write cannot

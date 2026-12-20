@@ -45,6 +45,20 @@ enum WalkthroughTimingsLog {
         append(line, in: directory, fileManager: fileManager)
     }
 
+    /// Records a moment rather than a measurement: logging started, logging stopped, a restore ran.
+    /// Gated like `record`, except that turning logging off still writes its own stop line, which is
+    /// the one line that has to survive the flag going off.
+    static func mark(
+        _ name: String,
+        enabled: Bool = WalkthroughSignposts.isEnabled(),
+        in directory: URL? = nil,
+        now: Date = .now,
+        fileManager: FileManager = .default
+    ) {
+        guard enabled else { return }
+        append("\(timestamp(now)) \(name)", in: directory, fileManager: fileManager)
+    }
+
     /// The recorded lines, oldest first. Empty when nothing has been recorded.
     static func lines(
         in directory: URL? = nil,

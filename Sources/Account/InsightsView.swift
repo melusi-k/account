@@ -33,6 +33,12 @@ struct InsightsView: View {
                 )
             } else {
                 rangeSection
+                Section {
+                    NavigationLink("Historical summary") {
+                        HistoricalSummaryView()
+                    }
+                    .accessibilityIdentifier("insights-historical-summary")
+                }
                 if allPeriods.count >= 2 {
                     Section {
                         NavigationLink("Compare two periods") {

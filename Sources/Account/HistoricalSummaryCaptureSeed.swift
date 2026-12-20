@@ -1,6 +1,11 @@
 import Foundation
 import SwiftData
 
+// Debug builds only. A release binary must not be able to write invented completed periods into a
+// store, whatever it is launched with: the record is the record, and a fixture writer that ships is a
+// data-integrity hole opened for a screenshot. `#if DEBUG` is the fence, not the launch argument.
+#if DEBUG
+
 /// A completed-history fixture, for photographing the historical summary screen.
 ///
 /// #89's screen states what a completed record says, so a capture of it needs completed records. The
@@ -108,3 +113,4 @@ enum HistoricalSummaryCaptureSeed {
         }
     }
 }
+#endif

@@ -45,6 +45,11 @@ final class WalkthroughTimingsUITests: XCTestCase {
         let loggingToggle = app.switches["Log walkthrough timings"].firstMatch
         XCTAssertTrue(scrollToFind(loggingToggle, in: app), "The Log walkthrough timings toggle was never reached.")
         if (loggingToggle.value as? String) != "1" {
+            // A Toggle in a List does not always flip from a tap on its middle: the row takes it.
+            // The switch itself sits at the trailing edge, so aim there, then fall back to a tap.
+            loggingToggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        }
+        if (loggingToggle.value as? String) != "1" {
             loggingToggle.tap()
         }
         XCTAssertEqual(loggingToggle.value as? String, "1", "The logging toggle did not turn on.")

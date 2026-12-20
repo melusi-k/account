@@ -805,7 +805,7 @@ enum IncomeCopy {
         case .amountNotPositive:
             return "Enter an amount greater than zero."
         case .invalidAmountText:
-            return "Enter an amount like 1200.00, with no currency symbol."
+            return "Enter an amount like 1200.00 or 1200,00, with no currency symbol."
         case .sourceNotFound:
             return "That income source no longer exists."
         case .eventNotFound:

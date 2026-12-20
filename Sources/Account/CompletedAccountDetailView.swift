@@ -141,6 +141,15 @@ struct CompletedAccountDetailView: View {
                 }
             }
 
+            // #286: the review as it was frozen, including what proof the period said it had.
+            Section {
+                NavigationLink("Monthly review") {
+                    CompletedReviewView(snapshotID: snapshotID)
+                }
+            } footer: {
+                Text("What this period said when it was completed, including any proof attached to its payments.")
+            }
+
             if allVersions.count > 1 {
                 Section("Version history") {
                     ForEach(allVersions, id: \.id) { version in

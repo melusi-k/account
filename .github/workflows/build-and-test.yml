@@ -461,22 +461,71 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Refuse to publish a head that is no longer main
+      - name: Decide whether this head may publish
         id: tip
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # A head may publish whenever it is on main, not only while it is main's
+          # tip. Requiring the tip starved heads: main moved faster than this
+          # workflow ran, so the publish step found itself superseded every time,
+          # refused, reported success, and the head owed a release forever. An
+          # ancestor of main is on main: it was merged, and a later merge has since
+          # landed on top of it. Nothing is ever published from a branch.
           TIP="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
-          if [[ "$TIP" != "$GITHUB_SHA" ]]; then
-            echo "main is now $TIP, so $GITHUB_SHA has been superseded. Not publishing; the newer head releases on its own run."
-            echo "superseded=true" >> "$GITHUB_OUTPUT"
+          LATER_TIP=""
+          ON_MAIN=false
+          if [[ "$TIP" == "$GITHUB_SHA" ]]; then
+            ON_MAIN=true
           else
-            echo "superseded=false" >> "$GITHUB_OUTPUT"
+            STATUS="$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...$TIP" --jq .status)"
+            case "$STATUS" in
+              ahead|identical) ON_MAIN=true ;;
+              *) ON_MAIN=false ;;
+            esac
+            LATER_TIP="$TIP"
+          fi
+          if [[ "$ON_MAIN" != "true" ]]; then
+            echo "main is at $TIP and $GITHUB_SHA is not on main (compare status: ${STATUS:-unknown}). Not publishing."
+            echo "publishable=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
 
+          # A head that a newer release already carries owes nothing more. Skipping
+          # it here also keeps releases in main's order: a release created behind a
+          # newer one would make the debt ledger read the wrong release as newest.
+          COVERED=false
+          while read -r TAG; do
+            [[ -z "$TAG" ]] && continue
+            RELEASED_SHA="$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha 2>/dev/null || true)"
+            [[ -z "$RELEASED_SHA" ]] && continue
+            if [[ "$RELEASED_SHA" == "$GITHUB_SHA" ]]; then
+              COVERED=true
+              break
+            fi
+            COVER="$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...$RELEASED_SHA" --jq .status 2>/dev/null || echo none)"
+            if [[ "$COVER" == "ahead" || "$COVER" == "identical" ]]; then
+              COVERED=true
+              break
+            fi
+          done < <(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=10" --jq '.[].tag_name')
+          if [[ "$COVERED" == "true" ]]; then
+            echo "an existing release already carries $GITHUB_SHA, so this head owes nothing further."
+            echo "publishable=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ -z "$LATER_TIP" ]]; then
+            echo "main is at $GITHUB_SHA, so this build is main's own head."
+          else
+            echo "main has moved on to $LATER_TIP; $GITHUB_SHA is an ancestor of main, so this build publishes with that stated in its notes."
+          fi
+          echo "publishable=true" >> "$GITHUB_OUTPUT"
+          echo "later_tip=$LATER_TIP" >> "$GITHUB_OUTPUT"
+
       - name: Download validated IPA artifact
-        if: steps.tip.outputs.superseded != 'true'
+        if: steps.tip.outputs.publishable == 'true'
         uses: actions/download-artifact@v4
         with:
           name: account-sideloadly-unsigned-ipa
@@ -484,7 +533,7 @@ jobs:
 
       - name: Validate version, IPA metadata and tag uniqueness
         id: validate
-        if: steps.tip.outputs.superseded != 'true'
+        if: steps.tip.outputs.publishable == 'true'
         env:
           RELEASE_VERSION: ${{ needs.package-sideloadly-ipa.outputs.marketing_version }}
           BUILD_NUMBER: ${{ needs.package-sideloadly-ipa.outputs.build_number }}
@@ -537,7 +586,7 @@ jobs:
           echo "Validated $TAG (build $BUILD_NUMBER) for commit $GITHUB_SHA."
 
       - name: Publish GitHub pre-release and create exact-commit tag
-        if: steps.tip.outputs.superseded != 'true' && steps.validate.outputs.skip != 'true'
+        if: steps.tip.outputs.publishable == 'true' && steps.validate.outputs.skip != 'true'
         env:
           RELEASE_VERSION: ${{ needs.package-sideloadly-ipa.outputs.marketing_version }}
           PRERELEASE: ${{ inputs.prerelease }}
@@ -568,13 +617,20 @@ jobs:
             "${ARGS[@]}"
 
       - name: Record the head the build came from
-        if: steps.tip.outputs.superseded != 'true' && steps.validate.outputs.skip != 'true'
+        if: steps.tip.outputs.publishable == 'true' && steps.validate.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ needs.package-sideloadly-ipa.outputs.marketing_version }}
           BUILD_NUMBER: ${{ needs.package-sideloadly-ipa.outputs.build_number }}
+          LATER_TIP: ${{ steps.tip.outputs.later_tip }}
         run: |
           set -euo pipefail
           EXISTING="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body)"
-          printf '%s\n\n%s' "Built from main at $GITHUB_SHA (build $BUILD_NUMBER)." "$EXISTING" > "$RUNNER_TEMP/release-notes.md"
+          {
+            printf '%s\n' "Built from main at $GITHUB_SHA (build $BUILD_NUMBER)."
+            if [[ -n "${LATER_TIP:-}" ]]; then
+              printf '%s\n' "main has since moved to $LATER_TIP. This build was made from $GITHUB_SHA and does not contain anything merged after it."
+            fi
+            printf '\n%s' "$EXISTING"
+          } > "$RUNNER_TEMP/release-notes.md"
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/release-notes.md"

@@ -241,6 +241,12 @@ jobs:
             CODE_SIGNING_ALLOWED=NO || true
 
       - name: Run unit tests with Thread Sanitizer
+        env:
+          # #197: a wall-clock ceiling under the sanitizer measures instrumentation, not the app.
+          # The suite asserts the work still completes and prints the numbers; the ceiling itself is
+          # asserted in the build-and-test run, where it means something. This does not raise or
+          # remove any budget: the same 500ms ceiling applies everywhere it can fail honestly.
+          ACCOUNT_TIMING_ASSERTIONS: "off"
         run: |
           set -o pipefail
           xcodebuild test-without-building \

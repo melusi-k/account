@@ -32,6 +32,28 @@ struct WalkthroughAnswerCostTests {
         return Double(parts.seconds) * 1000 + Double(parts.attoseconds) / 1_000_000_000_000_000
     }
 
+    /// Whether a wall-clock ceiling means anything in this run.
+    ///
+    /// Under the thread sanitizer it does not: instrumentation multiplies the cost of every memory
+    /// access, so the number measures the sanitizer rather than the app. That was not a theory; the
+    /// snapshot publish measured 6962ms against a 500ms ceiling in a sanitizer run whose pull request
+    /// changed one Markdown file. The ceiling stays at full strength in the normal build-and-test run,
+    /// where it can fail honestly, and the sanitizer run asserts the work still completes and prints
+    /// the number without failing on it. The workflow sets the variable; nothing else does, so a local
+    /// run keeps the ceiling.
+    private static var timingCeilingsApply: Bool {
+        ProcessInfo.processInfo.environment["ACCOUNT_TIMING_ASSERTIONS"] != "off"
+    }
+
+    /// Asserts the ceiling where it means something, and states the number where it does not.
+    private func expectUnderCeiling(_ value: Double, _ what: String) {
+        if Self.timingCeilingsApply {
+            #expect(value < 500, "\(what) took \(value)ms")
+        } else {
+            print("MEASURE #197 ceiling not asserted under the sanitizer: \(what) took \(value)ms")
+        }
+    }
+
     /// The store's own tests begin an account from a single once-off commitment due inside the
     /// period, so this fixture does the same. A larger synthetic store was tried and abandoned:
     /// `begin` returns nil unless the period's eligible set is non-empty, and the synthetic
@@ -81,7 +103,7 @@ struct WalkthroughAnswerCostTests {
         try MonthlyAccountStore.recordAnswer(entryID: first.id, answer: .kept, note: nil, in: context)
         let write = milliseconds(clock.now - started)
         print("MEASURE #197 write \(write)ms")
-        #expect(write < 500, "the answer write took \(write)ms")
+        expectUnderCeiling(write, "the answer write")
     }
 
     @Test func theEntriesRereadIsCheap() throws {
@@ -91,7 +113,7 @@ struct WalkthroughAnswerCostTests {
         let entries = try MonthlyAccountStore.walkthroughEntries(for: accountID, sort: .alphabetical, in: context)
         let reread = milliseconds(clock.now - started)
         print("MEASURE #197 reread \(reread)ms for \(entries.count) entries")
-        #expect(reread < 500, "the entries re-read took \(reread)ms")
+        expectUnderCeiling(reread, "the entries re-read")
     }
 
     @Test func thePendingChangesReadIsCheap() throws {
@@ -101,7 +123,7 @@ struct WalkthroughAnswerCostTests {
         _ = try? AccountHistoryStore.pendingChanges(workingAccountID: accountID, in: context)
         let pending = milliseconds(clock.now - started)
         print("MEASURE #197 pending \(pending)ms")
-        #expect(pending < 500, "the pending-changes read took \(pending)ms")
+        expectUnderCeiling(pending, "the pending-changes read")
     }
 
     @Test func theSnapshotPublishIsCheap() throws {
@@ -111,6 +133,6 @@ struct WalkthroughAnswerCostTests {
         SharedSnapshotPublisher.publish(in: context, accountingDay: 1)
         let publish = milliseconds(clock.now - started)
         print("MEASURE #197 publish \(publish)ms")
-        #expect(publish < 500, "the snapshot publish took \(publish)ms")
+        expectUnderCeiling(publish, "the snapshot publish")
     }
 }

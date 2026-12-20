@@ -206,18 +206,20 @@ struct HistoricalSummaryTests {
         ])
         let before = try HistoricalSummaryEngine.summary(in: context)
 
-        // A movement in the same period, recorded after completion. The register is not the source.
-        try FinancialCategoryManagement.seedDefaultsIfNeeded(in: context)
-        let category = try #require(
-            try FinancialCategoryManagement.category(matchingImportedLabel: "Housing", in: context)
-        )
-        var draft = TransactionDraft()
-        draft.kind = .expense
-        draft.amount = try DecimalAmount(value: "500.00", currencyCode: "ZAR")
-        draft.date = try CivilDate(iso8601: "2026-12-10")
-        draft.descriptionText = "Late correction"
-        draft.categoryID = category.id
-        _ = try TransactionManagement.create(draft, accountingDay: 1, in: context)
+        // A movement in the same period, recorded after completion. The register is not the source,
+        // so this is inserted straight into the store rather than through the capture path: the
+        // point is that the summary ignores the register, not that the register validates.
+        context.insert(TransactionRecord(
+            kindRawValue: TransactionKind.expense.rawValue,
+            amountCanonical: "500.00",
+            currencyCode: "ZAR",
+            dateISO: "2026-12-10",
+            periodStartISO: "2026-12-01",
+            periodEndISO: "2026-12-31",
+            accountID: UUID(),
+            descriptionText: "Late correction"
+        ))
+        try context.save()
 
         let after = try HistoricalSummaryEngine.summary(in: context)
 

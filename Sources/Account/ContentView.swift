@@ -154,6 +154,11 @@ struct ContentView: View {
             // so it is never re-created here.
             try? await FinancialCategoryManagement.seedDefaultsIfNeeded(in: modelContext)
         }
+        .task {
+            // #286: evidence files whose payment has gone are removed once, at launch. Quiet on
+            // failure by design: a sweep that cannot read the store deletes nothing.
+            PaymentEvidenceSweeper.sweep(in: modelContext)
+        }
     }
 }
 

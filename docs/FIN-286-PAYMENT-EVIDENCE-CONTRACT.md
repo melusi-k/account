@@ -43,13 +43,23 @@ convenience of a query. Reading a directory of at most three files is not worth 
 If a later slice needs a stored record, it is a version twelve with the full freeze and the fixture
 workflow, not a shortcut.
 
-## Still open, for the next slice
+## Where the freeze lives
 
-- The attach, preview and remove screens, and the deletion hooks on the payment, commitment and
-  account paths. Until they land, the sweep is what makes "deleted with the payment" true.
-- Freezing the count into `MonthlyReviewPayloadV1`. The payload is JSON, so this is a format change
-  and not a schema change; older payloads decode with no count and are shown as not recorded rather
-  than as zero.
+The count is frozen in `MonthlyReviewPayloadV1.Line.evidenceCount`: the number of the line's payments
+that carried a file when the period was completed. It is JSON in a payload that already exists, so it
+is a format change and not a schema change, and a payload written before the field decodes with it
+absent. Absent is shown as not recorded, never as zero, because zero is a fact about a period and
+absent is a fact about an older file.
+
+The live review line states the count as it stands now. Nothing in either states that the payment is
+verified: the wording is "Proof attached to N payments", and a line with no payments says nothing at
+all rather than zero.
+
+## Still open
+
+- Whether a completed review should also show current file availability beside the frozen count. The
+  payload carries the count; the completed-review screen does not render payload lines yet, so there
+  is nowhere to put the second half of that sentence until it does.
 - Whether a total storage figure should be shown anywhere. Nothing in the product asks for one.
 
 ## Acceptance criteria, mapped

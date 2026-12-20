@@ -11,7 +11,8 @@ enum MonthlyReviewEngine {
     static func review(
         period: AccountingPeriod,
         today: CivilDate,
-        in context: ModelContext
+        in context: ModelContext,
+        evidence: PaymentEvidenceStore = PaymentEvidenceStore()
     ) throws -> MonthlyReview {
         let report = try BudgetVersusActualEngine.report(period: period, today: today, in: context)
         let explanations = try MonthlyReviewManagement.explanations(period: period, in: context)
@@ -22,7 +23,7 @@ enum MonthlyReviewEngine {
             sections: [
                 incomeSection(period: period, report: report, explanations: explanations, in: context)
                     .section(report: report),
-                try commitmentSection(period: period, today: today, explanations: explanations, in: context)
+                try commitmentSection(period: period, today: today, explanations: explanations, in: context, evidence: evidence)
                     .section(report: report),
                 categorySection(report: report, explanations: explanations).section(report: report),
                 savingsSection(period: period, explanations: explanations, in: context).section(report: report)
@@ -122,7 +123,8 @@ enum MonthlyReviewEngine {
         period: AccountingPeriod,
         today: CivilDate,
         explanations: [String: String],
-        in context: ModelContext
+        in context: ModelContext,
+        evidence: PaymentEvidenceStore
     ) throws -> SectionDraft {
         let reconciliations = try CommitmentReconciliationEngine.reconciliations(
             period: period,
@@ -139,7 +141,14 @@ enum MonthlyReviewEngine {
                 actual: line.paidTotal,
                 state: line.state.rawValue,
                 sourceIDs: [line.commitmentID] + line.payments.map(\.id),
-                explanation: explanations[key]
+                explanation: explanations[key],
+                // #286: proof is counted on the payments this line actually read, so a part payment
+                // with a receipt and one without are both told the truth about themselves. A line
+                // with no payments states nothing: there is nothing to attach a file to, and a zero
+                // there would read as a person who has proof but did not attach it.
+                evidenceCount: line.payments.isEmpty
+                    ? nil
+                    : line.payments.filter { evidence.count(for: $0.id) > 0 }.count
             )
         }
         return SectionDraft(
@@ -307,7 +316,8 @@ extension MonthlyReviewPayloadV1 {
                         actual: line.actual?.description,
                         state: line.state,
                         sourceIDs: line.sourceIDs.map(\.uuidString),
-                        explanation: line.explanation
+                        explanation: line.explanation,
+                        evidenceCount: line.evidenceCount
                     )
                 }
             )

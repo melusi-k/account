@@ -6,6 +6,16 @@ import WidgetKit
 /// wherever the app already knows something relevant changed; every write failure is swallowed
 /// because widgets and Watch are a bonus surface, never a reason the app itself fails.
 enum SharedSnapshotPublisher {
+    /// The cost of this process's first publish, in milliseconds. Nil until one has run. Read by the
+    /// timings file so the cold number survives to a device run whose logging was turned on later.
+    @MainActor static var firstPublishMilliseconds: Double?
+
+    /// The same conversion the timings log uses, so a number in the file and a number here are the
+    /// same measurement.
+    @MainActor private static func millisecondsSince(_ instant: ContinuousClock.Instant) -> Double {
+        let parts = (ContinuousClock.now - instant).components
+        return Double(parts.seconds) * 1000 + Double(parts.attoseconds) / 1_000_000_000_000_000
+    }
     @MainActor
     static func publish(
         in context: ModelContext,
@@ -14,9 +24,22 @@ enum SharedSnapshotPublisher {
         now: Date = .now,
         sendToWatch: (@MainActor (SharedAccountSnapshot) -> Void)? = nil
     ) {
-        // #197: measured when the diagnostic flag is on, a no-op otherwise.
-        let interval = WalkthroughSignposts.begin(WalkthroughSignposts.Step.snapshotPublish)
-        defer { interval.end() }
+        // #197: the first publish in a process is the one a person feels, so it is named apart from
+        // the rest and its number is kept for the timings file even when logging is off (see
+        // WalkthroughSignposts.flushFirstPublishIfNeeded). Everything else is measured as before.
+        let isFirstPublishInProcess = firstPublishMilliseconds == nil
+        let firstPublishClock = isFirstPublishInProcess ? ContinuousClock.now : nil
+        let interval = WalkthroughSignposts.begin(
+            isFirstPublishInProcess
+                ? WalkthroughSignposts.Step.snapshotPublishFirst
+                : WalkthroughSignposts.Step.snapshotPublish
+        )
+        defer {
+            interval.end()
+            if let firstPublishClock {
+                firstPublishMilliseconds = millisecondsSince(firstPublishClock)
+            }
+        }
         // The period is the one containing `now`, not the wall clock, so a snapshot can be written
         // for a known date and the widget's period label matches the store it read.
         guard let overview = try? MonthlyAccountStore.currentPeriodOverview(

@@ -131,7 +131,7 @@ enum WeeklyDigestEngine {
 @MainActor
 enum WeeklyDigestReader {
     /// How far ahead "the next seven days" reaches, counting today.
-    static let horizonDays = 7
+    static let horizonDays = DueThisWeekReader.horizonDays
 
     static func gather(
         in context: ModelContext,

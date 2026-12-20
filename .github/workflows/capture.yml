@@ -19,6 +19,7 @@ on:
           - all
           - comparison
           - plan
+          - commitments
         default: all
 
 permissions:
@@ -84,9 +85,13 @@ jobs:
           ONLY=(-only-testing:AccountUITests/ComparisonScreenCaptureTests)
           TOUR=false
           PLAN=()
+          COMMIT=()
           case "${{ inputs.screen }}" in
             comparison) ;;
             plan) ONLY=(); PLAN=(-only-testing:AccountUITests/PlanScreenCaptureTests) ;;
+            # The empty Commitments screen, which is where the setup checklist and the empty state
+            # used to be drawn in the same place. It photographs the state that had no evidence.
+            commitments) ONLY=(); COMMIT=(-only-testing:AccountUITests/CommitmentsEmptyStateTests) ;;
             *) TOUR=true; ONLY+=(-only-testing:AccountUITests/ScreenCaptureUITests/testCaptureLightAppearance); PLAN=(-only-testing:AccountUITests/PlanScreenCaptureTests) ;;
           esac
           DEVICE="${{ steps.simulator.outputs.id }}"
@@ -108,7 +113,7 @@ jobs:
 
           # Light first: the tour's light test, the comparison screen and, on a manual "all" dispatch,
           # the monthly review. Then the dark test on its own, with the simulator in dark.
-          run_pass light "${ONLY[@]}" "${PLAN[@]}" "${MONTHLY[@]}"
+          run_pass light "${ONLY[@]}" "${PLAN[@]}" "${COMMIT[@]}" "${MONTHLY[@]}"
           if [[ "$TOUR" == "true" ]]; then
             run_pass dark -only-testing:AccountUITests/ScreenCaptureUITests/testCaptureDarkAppearance
           fi

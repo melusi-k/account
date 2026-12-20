@@ -131,7 +131,7 @@ enum WeeklyDigestEngine {
 @MainActor
 enum WeeklyDigestReader {
     /// How far ahead "the next seven days" reaches, counting today.
-    static let horizonDays = 7
+    static let horizonDays = DueThisWeekReader.horizonDays
 
     static func gather(
         in context: ModelContext,
@@ -139,33 +139,15 @@ enum WeeklyDigestReader {
         accountingDay: Int
     ) throws -> WeeklyDigestFigures {
         let period = try AccountingCalendarEngine.period(containing: today, accountingDay: accountingDay)
-        let payments = try CommitmentPayments.linkedPayments(in: period, in: context)
-        let last = today.addingDays(horizonDays) ?? today
-        let commitments = try context.fetch(FetchDescriptor<CommitmentRecord>())
-
-        var due = 0
-        var behind = 0
-        for record in commitments {
-            guard record.kindRawValue == CommitmentKind.recurring.rawValue, !record.isEnded else { continue }
-            let pauses = try CommitmentManagement.storedPauseValues(for: record.id, in: context)
-            let states = try CommitmentOccurrenceLedger.states(
-                for: record,
-                pauses: pauses,
-                payments: payments[record.id] ?? [],
-                from: period.startDate,
-                count: 31
-            )
-            for state in states where !state.isSkipped && !state.isPaid {
-                if state.date < today {
-                    // Only the period this account is about. An occurrence from an earlier period was
-                    // answered by that period's account, and saying it is behind again would be a
-                    // second verdict on a month that was already closed.
-                    if state.date >= period.startDate { behind += 1 }
-                } else if state.date <= last {
-                    due += 1
-                }
-            }
-        }
+        // #285: one read model for both surfaces. The line on Commitments and this digest read the
+        // same occurrences, so a figure can never differ between the notification and the screen.
+        let occurrences = try DueThisWeekReader.occurrences(
+            in: context,
+            from: today,
+            accountingDay: accountingDay
+        )
+        let due = occurrences.filter { !$0.isBehind }.count
+        let behind = occurrences.filter(\.isBehind).count
 
         var unallocated: [String: Decimal] = [:]
         if let budget = try BudgetManagement.budget(for: period, in: context),

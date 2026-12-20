@@ -31,15 +31,87 @@ enum CurrencyPrecision {
         minorUnits[currencyCode]
     }
 
+
+    /// Entered text as the plain `digits.digits` form `DecimalAmount` requires.
+    ///
+    /// A person types an amount the way their keyboard and their country write it: `67322,66` on a
+    /// decimal pad that shows a comma, `67 322,66` with the grouping space a payslip uses, or
+    /// `67,322.66` with an English grouping comma. The field took only `67322.66`, so a comma
+    /// separator was refused outright and the cents could not be entered at all (#326).
+    ///
+    /// The separator rule is the only one that keeps both `1,234.56` and `1.234,56` right: the last
+    /// of `,` and `.` is the decimal separator and the other is grouping. With a single kind present,
+    /// one separator is the decimal separator unless it is a comma followed by exactly three digits,
+    /// and repeated separators are grouping only when every group after them is three digits.
+    /// Spaces, non-breaking spaces, narrow spaces and apostrophes are always grouping.
+    static func normalisedDecimalText(_ text: String) -> String? {
+        let grouping: Set<Character> = [" ", "\u{00A0}", "\u{202F}", "\u{2019}", "'"]
+        var body = text.filter { !grouping.contains($0) }
+        guard !body.isEmpty else { return nil }
+
+        var sign = ""
+        if body.first == "-" {
+            sign = "-"
+            body.removeFirst()
+        } else if body.first == "+" {
+            body.removeFirst()
+        }
+        guard !body.isEmpty else { return nil }
+
+        let commaCount = body.filter { $0 == "," }.count
+        let dotCount = body.filter { $0 == "." }.count
+
+        if commaCount > 0 && dotCount > 0 {
+            let lastComma = body.range(of: ",", options: .backwards)?.lowerBound
+            let lastDot = body.range(of: ".", options: .backwards)?.lowerBound
+            guard let lastComma, let lastDot else { return nil }
+            let commaIsDecimal = lastComma > lastDot
+            body = String(body.filter { $0 != (commaIsDecimal ? "." : ",") })
+            if commaIsDecimal {
+                guard let index = body.lastIndex(of: ",") else { return nil }
+                body = body.replacingCharacters(in: index...index, with: ".")
+            }
+        } else if commaCount == 1 && dotCount == 0 {
+            let parts = body.split(separator: ",", omittingEmptySubsequences: false)
+            guard parts.count == 2, !parts[1].isEmpty else { return nil }
+            if parts[1].count == 3 {
+                body = String(body.filter { $0 != "," })
+            } else {
+                body = body.replacingOccurrences(of: ",", with: ".")
+            }
+        } else if commaCount > 1 && dotCount == 0 {
+            guard groupsAreThousands(body, separator: ",") else { return nil }
+            body = String(body.filter { $0 != "," })
+        } else if dotCount > 1 && commaCount == 0 {
+            guard groupsAreThousands(body, separator: ".") else { return nil }
+            body = String(body.filter { $0 != "." })
+        }
+
+        guard !body.isEmpty,
+              body.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == ".") }) else { return nil }
+        return sign + body
+    }
+
+    /// True when every group after the first separator is exactly three digits, which is what makes
+    /// a repeated separator grouping rather than a typo.
+    private static func groupsAreThousands(_ body: String, separator: Character) -> Bool {
+        let parts = body.split(separator: separator, omittingEmptySubsequences: false)
+        guard parts.count >= 2, !parts[0].isEmpty, (1...3).contains(parts[0].count) else { return false }
+        return parts.dropFirst().allSatisfy { $0.count == 3 && $0.allSatisfy { $0.isASCII && $0.isNumber } }
+    }
+
     /// Validates entered amount text and returns the canonical amount. Blank text is
     /// handled by the caller (blank means absent); an explicit "0" stays an explicit zero.
     static func validate(_ text: String, currencyCode: String) -> Result<DecimalAmount, CurrencyAmountError> {
         guard let allowed = minorUnits[currencyCode] else {
             return .failure(.unsupportedCurrency(currencyCode))
         }
+        guard let normalised = normalisedDecimalText(text) else {
+            return .failure(.invalidNumber)
+        }
         let amount: DecimalAmount
         do {
-            amount = try DecimalAmount(value: text, currencyCode: currencyCode)
+            amount = try DecimalAmount(value: normalised, currencyCode: currencyCode)
         } catch {
             return .failure(.invalidNumber)
         }

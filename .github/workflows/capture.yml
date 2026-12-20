@@ -20,6 +20,7 @@ on:
           - comparison
           - plan
           - commitments
+          - timings
         default: all
 
 permissions:

@@ -351,7 +351,11 @@ enum TransactionManagement {
         record.updatedAt = now
     }
 
-    static func delete(id: UUID, in context: ModelContext) throws {
+    static func delete(
+        id: UUID,
+        in context: ModelContext,
+        evidence: PaymentEvidenceStore = PaymentEvidenceStore()
+    ) throws {
         guard let record = try transaction(id: id, in: context) else {
             throw TransactionError.transactionNotFound
         }
@@ -373,6 +377,10 @@ enum TransactionManagement {
                 if let counterpart { context.delete(counterpart) }
                 context.delete(record)
             }
+            // #286: a payment's proof goes with it. The files are not part of the store, so nothing
+            // else would ever remove them, and the sweep is a backstop rather than the rule.
+            try? evidence.removeAll(for: record.id)
+            if let counterpart { try? evidence.removeAll(for: counterpart.id) }
             return
         }
 
@@ -387,6 +395,7 @@ enum TransactionManagement {
         try context.transaction {
             context.delete(record)
         }
+        try? evidence.removeAll(for: record.id)
     }
 
     // MARK: Actuals

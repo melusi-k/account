@@ -538,11 +538,11 @@ struct MonthlyWalkthroughView: View {
         // #197: the whole answer, and each step inside it, are measured when the diagnostic flag is
         // on and cost nothing when it is off. This is what a device run reads to say which step
         // blocks the main thread while a note is being typed.
-        let total = WalkthroughSignposts.begin("answer-total")
+        let total = WalkthroughSignposts.begin(WalkthroughSignposts.Step.answerTotal)
         defer { total.end() }
         let noteHadFocus = noteFieldFocused
         do {
-            try WalkthroughSignposts.measure("answer-write") {
+            try WalkthroughSignposts.measure(WalkthroughSignposts.Step.answerWrite) {
                 try MonthlyAccountStore.recordAnswer(
                     entryID: entry.id,
                     answer: answer,
@@ -551,7 +551,7 @@ struct MonthlyWalkthroughView: View {
                 )
             }
             let index = currentIndex
-            entries = try WalkthroughSignposts.measure("answer-reread") {
+            entries = try WalkthroughSignposts.measure(WalkthroughSignposts.Step.answerReread) {
                 try MonthlyAccountStore.walkthroughEntries(
                     for: accountID,
                     sort: sortPreference,
@@ -561,7 +561,7 @@ struct MonthlyWalkthroughView: View {
             }
             currentIndex = min(index, entries.count)
             noteDraft.adoptReload(entries, at: currentIndex)
-            pendingChanges = WalkthroughSignposts.measure("answer-pending") {
+            pendingChanges = WalkthroughSignposts.measure(WalkthroughSignposts.Step.answerPending) {
                 (try? AccountHistoryStore.pendingChanges(workingAccountID: accountID, in: modelContext)) ?? []
             }
             restoreNoteFocus(noteHadFocus)
@@ -607,12 +607,17 @@ struct MonthlyWalkthroughView: View {
         guard currentIndex < entries.count, let answer = entries[currentIndex].answer else { return }
         let entry = entries[currentIndex]
         do {
-            try MonthlyAccountStore.recordAnswer(
-                entryID: entry.id,
-                answer: answer,
-                note: noteDraft.text,
-                in: modelContext
-            )
+            // #197: a note saved on its own is the same write as the one an answer makes, so it is
+            // measured the same way. Leaving it out meant a person typing a note recorded nothing,
+            // which reads in the file as if nothing happened.
+            try WalkthroughSignposts.measure(WalkthroughSignposts.Step.answerWrite) {
+                try MonthlyAccountStore.recordAnswer(
+                    entryID: entry.id,
+                    answer: answer,
+                    note: noteDraft.text,
+                    in: modelContext
+                )
+            }
             reloadEntries()
         } catch {
             saveError = "The note could not be saved. \(error.localizedDescription)"

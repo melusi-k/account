@@ -236,16 +236,22 @@ enum ArchiveBackupService {
         safetyBackup: (() throws -> Void)? = nil
     ) throws -> ArchiveRestoreOutcome {
         let payload = try openArchive(data, secret: secret)
+        let outcome: ArchiveRestoreOutcome
         switch mode {
         case .replace:
             // A Replace cannot be undone, so it never runs without a recoverable safety copy.
             guard let safetyBackup else { throw ArchiveError.safetyBackupRequired }
             try safetyBackup()
-            return .replaced(try ArchiveImporter.replace(payload, into: context, defaults: defaults))
+            outcome = .replaced(try ArchiveImporter.replace(payload, into: context, defaults: defaults))
         case let .merge(choices, settings):
             try safetyBackup?()
-            return .merged(try ArchiveImporter.merge(payload, into: context, defaults: defaults, choices: choices, settings: settings))
+            outcome = .merged(try ArchiveImporter.merge(payload, into: context, defaults: defaults, choices: choices, settings: settings))
         }
+        // #197: a restore explains a file that starts late or looks empty, because a person may have
+        // restored before doing the walkthrough. It is recorded as a marker, not a measurement, and
+        // only while logging is on.
+        WalkthroughTimingsLog.mark(WalkthroughSignposts.Marker.restore)
+        return outcome
     }
 
     /// Opens the file and reports what a merge would do, changing nothing.

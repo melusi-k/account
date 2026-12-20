@@ -20,9 +20,6 @@ struct SettingsView: View {
     /// #197: turns on the walkthrough's timing signposts. Off unless someone asks for them, and
     /// reachable from inside the app because a sideloaded build cannot be given a launch argument.
     @AppStorage(WalkthroughSignposts.defaultsKey) private var walkthroughSignposts = false
-    @State private var showingTimingsShare = false
-    @State private var timingsExportURL: URL?
-    @State private var timingsExportMessage: String?
 
     @Environment(AppLockCoordinator.self) private var appLock
     @Environment(\.modelContext) private var modelContext
@@ -277,16 +274,14 @@ struct SettingsView: View {
             Section {
                 Toggle("Log walkthrough timings", isOn: $walkthroughSignposts)
                 if walkthroughSignposts {
-                    Button("Export walkthrough timings") { exportTimings() }
-                    Button("Clear walkthrough timings", role: .destructive) {
-                        WalkthroughTimingsLog.clear()
-                        timingsExportMessage = "The recorded timings were cleared."
+                    NavigationLink("Walkthrough timings") {
+                        WalkthroughTimingsView()
                     }
                 }
             } header: {
                 Text("Diagnostics")
             } footer: {
-                Text("Off by default. When it is on, answering an entry records how long each step took in the system log, so a slow walkthrough can be diagnosed from the device that showed it. It changes nothing about what the app does, and it records no amounts, names or notes.")
+                Text("Off by default. When it is on, answering an entry records how long each step took, both in the system log and in a file this screen can hand out, so a slow walkthrough can be diagnosed from the device that showed it. It changes nothing about what the app does, and it records no amounts, names or notes.")
             }
         }
         .navigationTitle("Settings")
@@ -305,36 +300,14 @@ struct SettingsView: View {
         .sheet(isPresented: $showingLiveActivityInfo) {
             LiveActivityInfoView()
         }
-        .sheet(isPresented: $showingTimingsShare) {
-            if let timingsExportURL {
-                ShareSheet(items: [timingsExportURL])
-            }
-        }
-        .alert(
-            "Walkthrough timings",
-            isPresented: Binding(
-                get: { timingsExportMessage != nil },
-                set: { if !$0 { timingsExportMessage = nil } }
+        .onChange(of: walkthroughSignposts) { _, isOn in
+            // The stop line is written with the flag already off, so it is written unconditionally:
+            // it is the one line that has to survive the flag going off, or a file could end in the
+            // middle of a session with nothing to say it stopped.
+            WalkthroughTimingsLog.mark(
+                isOn ? WalkthroughSignposts.Marker.loggingEnabled : WalkthroughSignposts.Marker.loggingDisabled,
+                enabled: true
             )
-        ) {
-            Button("OK", role: .cancel) { timingsExportMessage = nil }
-        } message: {
-            Text(timingsExportMessage ?? "")
-        }
-    }
-
-    /// #197: hands the recorded timings out as a file. The system log needs a Mac and Console to
-    /// read, and this phone has neither, so the share sheet is the route that actually works.
-    private func exportTimings() {
-        guard !WalkthroughTimingsLog.lines().isEmpty else {
-            timingsExportMessage = "Nothing has been recorded yet. Answer a few entries with logging on, then export."
-            return
-        }
-        do {
-            timingsExportURL = try WalkthroughTimingsLog.exportURL()
-            showingTimingsShare = true
-        } catch {
-            timingsExportMessage = "The timings could not be prepared: \(error.localizedDescription)"
         }
     }
 

@@ -19,6 +19,7 @@ on:
           - all
           - comparison
           - plan
+          - timings
         default: all
 
 permissions:

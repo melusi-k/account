@@ -107,6 +107,8 @@ enum MonthlyAnswerComparisonReader {
         return MonthlyAnswerCounts(answered: answered, eligible: answers.count)
     }
 
+    /// The period's completed snapshot, if one exists. The predicate names one stored value and the
+    /// end date is matched here, so the query stays a simple one.
     private static func completedSnapshot(
         for period: AccountingPeriod,
         in context: ModelContext
@@ -114,13 +116,14 @@ enum MonthlyAnswerComparisonReader {
         let startISO = period.startDate.iso8601
         let endISO = period.endDate.iso8601
         let matches = try context.fetch(FetchDescriptor<CompletedAccountSnapshotRecord>(
-            predicate: #Predicate {
-                $0.periodStartDateISO == startISO && $0.periodEndDateISO == endISO
-            }
+            predicate: #Predicate { $0.periodStartDateISO == startISO }
         ))
-        return matches.max { $0.versionNumber < $1.versionNumber }
+        return matches
+            .filter { $0.periodEndDateISO == endISO }
+            .max { $0.versionNumber < $1.versionNumber }
     }
 
+    /// The period's working account, if one exists.
     private static func workingAccount(
         for period: AccountingPeriod,
         in context: ModelContext
@@ -128,10 +131,10 @@ enum MonthlyAnswerComparisonReader {
         let startISO = period.startDate.iso8601
         let endISO = period.endDate.iso8601
         let matches = try context.fetch(FetchDescriptor<WorkingAccountRecord>(
-            predicate: #Predicate {
-                $0.periodStartDateISO == startISO && $0.periodEndDateISO == endISO
-            }
+            predicate: #Predicate { $0.periodStartDateISO == startISO }
         ))
-        return matches.max { $0.versionNumber < $1.versionNumber }
+        return matches
+            .filter { $0.periodEndDateISO == endISO }
+            .max { $0.versionNumber < $1.versionNumber }
     }
 }

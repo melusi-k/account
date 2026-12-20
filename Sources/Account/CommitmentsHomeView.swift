@@ -32,6 +32,9 @@ struct CommitmentsHomeView: View {
     @AppStorage("listGroupingEnabled") private var groupingEnabled = true
     @AppStorage("listSortPreference") private var sortStorageKey = "alphabetical"
     @AppStorage("accountingDay") private var accountingDay = 1
+    @AppStorage("primaryCurrencyCode") private var primaryCurrencyCode = ""
+    /// #88: the hypothetical scenario sheet.
+    @State private var showingScenario = false
 
     @State private var searchText = ""
     @State private var statusFilter: CommitmentStatusFilter = .active
@@ -215,6 +218,10 @@ struct CommitmentsHomeView: View {
                         reopenChecklist()
                     }
                     .accessibilityIdentifier("SetupChecklistReopen")
+                    Button("What would this cost?") {
+                        showingScenario = true
+                    }
+                    .accessibilityIdentifier("AffordabilityScenario")
                     Button("Manage categories") {
                         showingCategories = true
                     }
@@ -234,6 +241,10 @@ struct CommitmentsHomeView: View {
             NavigationStack {
                 CategoryManagementView()
             }
+        }
+        .sheet(isPresented: $showingScenario) {
+            // #88: nothing here is saved. The sheet reads the period and states figures only.
+            AffordabilityScenarioView(currencyCode: primaryCurrencyCode.isEmpty ? "ZAR" : primaryCurrencyCode)
         }
         .task {
             try? CommitmentManagement.seedStarterCategoriesIfNeeded(in: modelContext)

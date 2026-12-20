@@ -99,6 +99,17 @@ final class PlanScreenCaptureTests: XCTestCase {
         lowerShot.name = "plan-populated-coming-up"
         lowerShot.lifetime = .keepAlways
         add(lowerShot)
+
+        // The very bottom: the last gap row and the three links. A row that ends up under the tab
+        // bar is the clipping this capture exists to catch, so the image is taken where the list
+        // stops rather than where it happens to look tidy.
+        let lastLink = app.buttons["Monthly account"].firstMatch
+        XCTAssertTrue(scrollToFind(lastLink, in: app), "The Monthly account link was never reached at the bottom of the Plan screen. \(app.debugDescription)")
+        XCTAssertTrue(lastLink.isHittable, "The last link is on screen but not tappable, which means something is over it.")
+        let bottomShot = XCTAttachment(screenshot: app.screenshot())
+        bottomShot.name = "plan-populated-bottom"
+        bottomShot.lifetime = .keepAlways
+        add(bottomShot)
     }
 
     /// Account tab, then the Plan row, then the screen's own title.

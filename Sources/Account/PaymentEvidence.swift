@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 import UniformTypeIdentifiers
 
 // #286: proof attached to one payment.
@@ -364,5 +365,21 @@ struct PaymentEvidenceStore: Sendable {
             return 0
         }
         return names.filter { $0 != "manifest.json" }.count
+    }
+}
+
+/// Removes evidence whose payment has gone. Runs once at launch.
+///
+/// The deletion hooks remove evidence when a movement is deleted, but a payment can also disappear
+/// without passing through them: an archive restore brings a record set from another device and
+/// carries no files, and an older build knew nothing about evidence at all. The sweep is what makes
+/// "deleted with the payment" true anyway, and it fails safe: if the movements cannot be read, it
+/// deletes nothing.
+enum PaymentEvidenceSweeper {
+    @MainActor
+    @discardableResult
+    static func sweep(in context: ModelContext, store: PaymentEvidenceStore = PaymentEvidenceStore()) -> Int {
+        guard let movements = try? context.fetch(FetchDescriptor<TransactionRecord>()) else { return 0 }
+        return (try? store.sweepOrphans(keeping: Set(movements.map(\.id)))) ?? 0
     }
 }

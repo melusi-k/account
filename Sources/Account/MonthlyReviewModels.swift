@@ -53,6 +53,11 @@ struct ReviewLine: Equatable, Identifiable, Sendable {
     var carriedIn: Decimal? = nil
     /// The balance left when the period closes, nil when the line has neither a plan nor a carry.
     var closing: Decimal? = nil
+    /// #286: how many of this line's payments carry proof, counted when the review is built. Nil on a
+    /// line that has no payments to carry any, so "no proof" and "nothing to prove" stay different
+    /// facts. This is a count of files, never a verdict on the payment: a line with proof is not a
+    /// line that is more paid.
+    var evidenceCount: Int? = nil
 
     var id: String { key }
 }
@@ -94,6 +99,10 @@ struct MonthlyReviewPayloadV1: Codable, Equatable, Sendable {
         let state: String
         let sourceIDs: [String]
         let explanation: String?
+        /// #286: the proof count as it stood when the period was completed. Optional so a payload
+        /// written before this field decodes with it absent, and absent is shown as not recorded
+        /// rather than as zero.
+        let evidenceCount: Int?
     }
 
     struct Section: Codable, Equatable, Sendable {

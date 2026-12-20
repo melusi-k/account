@@ -18,6 +18,7 @@ on:
         options:
           - all
           - comparison
+          - plan
         default: all
 
 permissions:
@@ -82,9 +83,11 @@ jobs:
           # was asked for, so a comparison-only dispatch stays one screen.
           ONLY=(-only-testing:AccountUITests/ComparisonScreenCaptureTests)
           TOUR=false
+          PLAN=()
           case "${{ inputs.screen }}" in
             comparison) ;;
-            *) TOUR=true; ONLY+=(-only-testing:AccountUITests/ScreenCaptureUITests/testCaptureLightAppearance) ;;
+            plan) ONLY=(); PLAN=(-only-testing:AccountUITests/PlanScreenCaptureTests) ;;
+            *) TOUR=true; ONLY+=(-only-testing:AccountUITests/ScreenCaptureUITests/testCaptureLightAppearance); PLAN=(-only-testing:AccountUITests/PlanScreenCaptureTests) ;;
           esac
           DEVICE="${{ steps.simulator.outputs.id }}"
           # The appearance is set on the simulator, not passed as a launch argument to the app. The
@@ -105,7 +108,7 @@ jobs:
 
           # Light first: the tour's light test, the comparison screen and, on a manual "all" dispatch,
           # the monthly review. Then the dark test on its own, with the simulator in dark.
-          run_pass light "${ONLY[@]}" "${MONTHLY[@]}"
+          run_pass light "${ONLY[@]}" "${PLAN[@]}" "${MONTHLY[@]}"
           if [[ "$TOUR" == "true" ]]; then
             run_pass dark -only-testing:AccountUITests/ScreenCaptureUITests/testCaptureDarkAppearance
           fi

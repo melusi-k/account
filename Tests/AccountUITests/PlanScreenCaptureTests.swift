@@ -78,8 +78,14 @@ final class PlanScreenCaptureTests: XCTestCase {
 
         // The same period, now with a plan figure and a commitment in it.
         openPlan(app)
-        XCTAssertTrue(app.staticTexts["Planned"].firstMatch.waitForExistence(timeout: 30), "The Plan screen has no Planned section. \(app.debugDescription)")
-        XCTAssertTrue(app.staticTexts["Expected income"].firstMatch.waitForExistence(timeout: 30), "The Plan screen does not show expected income.")
+        // A row, not a section header: headers are rendered upper-cased in this list style, so a
+        // header's accessibility label is not the string written in the view.
+        let expectedIncome = app.staticTexts["Expected income"].firstMatch
+        XCTAssertTrue(expectedIncome.waitForExistence(timeout: 30), "The Plan screen does not show the expected income row. \(app.debugDescription)")
+        XCTAssertFalse(
+            app.staticTexts["Nothing is planned or recorded in this period yet."].firstMatch.exists,
+            "The period still calls itself empty while a commitment is scheduled in it."
+        )
         let rent = app.staticTexts["Rent"].firstMatch
         XCTAssertTrue(scrollToFind(rent, in: app), "The seeded commitment is not visible on the Plan screen. \(app.debugDescription)")
         let populatedShot = XCTAttachment(screenshot: app.screenshot())

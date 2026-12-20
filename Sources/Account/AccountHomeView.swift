@@ -29,6 +29,9 @@ struct AccountHomeView: View {
                 }
             }
             Section {
+                NavigationLink("Plan") {
+                    PlanOverviewView()
+                }
                 NavigationLink("Monthly review") {
                     MonthlyReviewView()
                 }

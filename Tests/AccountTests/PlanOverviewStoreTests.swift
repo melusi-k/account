@@ -234,6 +234,17 @@ struct PlanOverviewStoreTests {
         #expect(page.unallocated.unavailableReason?.isEmpty == false)
     }
 
+    @Test func aScheduledCommitmentIsContentSoThePeriodIsNotEmpty() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        try commitment(context, name: "Rent", firstDue: "2026-01-02", amountText: "9500.00")
+
+        let page = try overview(context)
+        #expect(page.state == .inProgress)
+        #expect(page.isEmpty == false)
+        #expect(page.upcoming.isEmpty == false)
+    }
+
     @Test func aPeriodIsNotStatedAsCompletedWithoutAClosedAccount() throws {
         let container = try makeContainer()
         let context = container.mainContext

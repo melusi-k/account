@@ -10,6 +10,7 @@ import SwiftData
 // built on a total that silently leaves something out would answer a different question than the one
 // the person asked.
 
+@MainActor
 enum AffordabilityBaselineReader {
     /// The period's baseline in one currency. Nil figures mean unknown, never zero.
     static func baseline(

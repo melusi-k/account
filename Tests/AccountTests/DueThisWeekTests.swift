@@ -39,7 +39,8 @@ struct DueThisWeekTests {
 
         let summary = try #require(DueThisWeekReader.summary(from: [later, nearer]))
         #expect(summary.next.name == "Rent")
-        #expect(summary.line == "Next: Rent · ZAR 1200.00 · 24 Dec")
+        // Two occurrences are in scope, so the line carries the count as well.
+        #expect(summary.line == "Next: Rent · ZAR 1200 · 24 Dec · 2 due this week")
     }
 
     @Test func aBehindOccurrenceLeadsEvenWhenALaterOneIsNearerToToday() throws {
@@ -49,7 +50,7 @@ struct DueThisWeekTests {
         let summary = try #require(DueThisWeekReader.summary(from: [upcoming, behind]))
         #expect(summary.next.name == "Water")
         #expect(summary.behindCount == 1)
-        #expect(summary.line == "Overdue: Water · ZAR 300.00 · 18 Dec")
+        #expect(summary.line == "Overdue: Water · ZAR 300 · 18 Dec")
     }
 
     @Test func aCommitmentWithoutAnAmountOmitsTheFigureRatherThanShowingZero() throws {
@@ -57,17 +58,17 @@ struct DueThisWeekTests {
 
         let summary = try #require(DueThisWeekReader.summary(from: [noAmount]))
         #expect(summary.line == "Next: School fees · 24 Dec")
-        #expect(summary.line.contains("0.00") == false)
+        #expect(summary.line.contains("ZAR") == false)
     }
 
     @Test func theCountsAppearOnlyWhenThereIsMoreThanOne() throws {
         let one = try occurrence("Rent", date(2026, 12, 24), amount: "1200.00")
-        #expect(try #require(DueThisWeekReader.summary(from: [one])).line == "Next: Rent · ZAR 1200.00 · 24 Dec")
+        #expect(try #require(DueThisWeekReader.summary(from: [one])).line == "Next: Rent · ZAR 1200 · 24 Dec")
 
         let two = [one, try occurrence("Insurance", date(2026, 12, 26), amount: "450.00")]
         let summary = try #require(DueThisWeekReader.summary(from: two))
         #expect(summary.dueCount == 2)
-        #expect(summary.line == "Next: Rent · ZAR 1200.00 · 24 Dec · 2 due this week")
+        #expect(summary.line == "Next: Rent · ZAR 1200 · 24 Dec · 2 due this week")
     }
 
     @Test func behindAndDueAreCountedSeparatelyInTheLine() throws {

@@ -51,3 +51,22 @@ workflow, not a shortcut.
   and not a schema change; older payloads decode with no count and are shown as not recorded rather
   than as zero.
 - Whether a total storage figure should be shown anywhere. Nothing in the product asks for one.
+
+## Acceptance criteria, mapped
+
+The issue's list, with what this slice answers and what it does not. A criterion is only claimed where
+a named test or a named rule backs it.
+
+| Criterion | Where it stands |
+|---|---|
+| A payment can be saved with no attachment exactly as it can today | Answered by construction: nothing in this slice touches the payment path. `PaymentEvidenceTests.anEmptyPaymentReportsNothing` covers a payment with no evidence. |
+| A person can attach a photo or file using native pickers | Not in this slice. The picker is the next one. |
+| Evidence is linked to the correct payment, including separate evidence for multiple part-payments | Answered: evidence is keyed by the payment's own id, so two part-payments have two directories. `attachingAPhotoStoresIt`, `removingOneFileLeavesTheOthers`. |
+| Adding or removing evidence does not create, duplicate or alter a transaction or its amount | Answered: the store has no access to a context, a transaction or an amount. `removingOneFileLeavesTheOthers`, `deletingAPaymentDeletesItsEvidence`. |
+| The monthly review shows proof attached, and unavailable files are not misrepresented | Partly. The store distinguishes present from unavailable (`aMissingFileIsReportedUnavailable`); the review line is the next slice. |
+| No payment or monthly answer is inferred from an attachment | Answered: nothing in the store writes a payment state. |
+| Completed monthly history remains immutable | Not in this slice. The payload freeze is the next one. |
+| Local-first privacy, file protection, backup/restore, cancellation, deletion and orphan cleanup documented and tested | Answered for storage: this document, `theSweepDeletesOrphansOnly`, `theSweepIgnoresDirectoriesItDoesNotOwn`, `deletingAPaymentDeletesItsEvidence`. Cancellation and the picker are the next slice. |
+| File content and sensitive metadata are excluded from logs, analytics and diagnostics | Answered: nothing here logs, and no file content or name leaves the device. |
+| Schema migration, relaunch, missing-file and failure-recovery tests pass | Answered by there being no schema change at all, plus `aMissingFileIsReportedUnavailable` and `aDamagedManifestIsRebuiltFromTheFiles`. |
+| VoiceOver, Dynamic Type and file preview accessibility | Not in this slice; there is no screen yet. |

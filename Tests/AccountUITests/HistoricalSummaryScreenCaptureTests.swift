@@ -54,6 +54,11 @@ final class HistoricalSummaryScreenCaptureTests: XCTestCase {
         XCTAssertEqual(recorded.label, "3 periods recorded.", "The screen did not count the three seeded periods.")
         XCTAssertFalse(app.staticTexts["No history yet"].firstMatch.exists, "The screen showed its empty state with three periods in the store.")
 
+        // The screen as it opens, before anything scrolls: how much history there is, and the first
+        // period with its own figures. The bottom of the screen is photographed separately below, so
+        // one image is not made to stand for the whole screen.
+        shot(app, "historical-summary-top")
+
         // The most recent period, with its currency on the line rather than a bare figure.
         let decemberHeader = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Dec")).firstMatch
         XCTAssertTrue(scrollToSee(decemberHeader, in: app), "No December period row was drawn. \(app.debugDescription)")
@@ -62,7 +67,7 @@ final class HistoricalSummaryScreenCaptureTests: XCTestCase {
         let usdLine = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Committed in USD")).firstMatch
         XCTAssertTrue(scrollToSee(usdLine, in: app), "The period with two currencies did not state the second currency. \(app.debugDescription)")
 
-        shot(app, "historical-summary")
+        shot(app, "historical-summary-latest-period")
 
         // The refusal: December holds ZAR and USD, November only ZAR, so no difference is stated.
         let refusal = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "not like-for-like")).firstMatch

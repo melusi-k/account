@@ -46,6 +46,8 @@ struct CommitmentsHomeView: View {
     @State private var checklistPresentation: SetupChecklistPresentation?
     @State private var notificationPermissionGranted = false
     @State private var showingReminderSettingsHint = false
+    /// #285: the due line, read from the same model the weekly digest uses.
+    @State private var dueThisWeek: DueThisWeekSummary?
 
     /// #284: asks the root shell to open Settings at the existing due-morning reminder control.
     var onOpenReminderSettings: () -> Void = {}
@@ -110,6 +112,9 @@ struct CommitmentsHomeView: View {
 
     var body: some View {
         List {
+            if let dueThisWeek {
+                DueThisWeekLine(summary: dueThisWeek)
+            }
             if let presentation = checklistPresentation, presentation.isVisible {
                 SetupChecklistView(
                     tasks: presentation.tasks,
@@ -233,9 +238,11 @@ struct CommitmentsHomeView: View {
         .task {
             await refreshNotificationPermission()
             refreshChecklist()
+            refreshDueLine()
         }
         .task(id: checklistRefreshKey) {
             refreshChecklist()
+            refreshDueLine()
         }
     }
 
@@ -313,6 +320,17 @@ struct CommitmentsHomeView: View {
     private func reopenChecklist() {
         checklistReopened = true
         refreshChecklist()
+    }
+
+    /// #285: the week's next due occurrence, or nil when there is nothing to say, in which case the
+    /// line disappears rather than showing a zero.
+    private func refreshDueLine() {
+        let occurrences = (try? DueThisWeekReader.occurrences(
+            in: modelContext,
+            from: CivilDate.today(),
+            accountingDay: accountingDay
+        )) ?? []
+        dueThisWeek = DueThisWeekReader.summary(from: occurrences)
     }
 
     /// SETUP-10: permission is read, never requested, from this surface.

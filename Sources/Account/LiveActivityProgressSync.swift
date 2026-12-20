@@ -36,7 +36,7 @@ struct LiveActivityProgressSync: View {
     private func sync() {
         // #197: the ActivityKit push runs on every store change and is an inter-process call, so it
         // is one of the two candidates the device run has to separate.
-        let interval = WalkthroughSignposts.begin("live-activity-sync")
+        let interval = WalkthroughSignposts.begin(WalkthroughSignposts.Step.liveActivitySync)
         defer { interval.end() }
         guard let sessionID = LiveActivityController.state(in: .standard).activeSessionID,
               let content = try? MonthlyAccountStore.liveActivityContent(

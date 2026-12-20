@@ -141,6 +141,38 @@ struct CommitmentsHomeView: View {
                     row(for: item)
                 }
             }
+            // #284/#319: the empty states are rows in the list, not an overlay on it.
+            //
+            // They used to be a `.overlay` on the List, which drew them over whatever the list
+            // already held. With no commitments the list still holds the setup checklist, so the two
+            // occupied the same space and the empty state landed on top of the card: the title over
+            // the household row, "Not now" on the same line as "No commitments yet", and the
+            // description running through the card's bottom edge. A row cannot do that. The list
+            // stacks it under the checklist at any text size, because that is what a list does.
+            if commitments.isEmpty {
+                emptyStateRow(
+                    title: "No commitments yet",
+                    systemImage: "checklist",
+                    message: "Record a commitment and it will appear here.",
+                    actionTitle: "Add commitment",
+                    identifier: "CommitmentsEmptyState"
+                ) {
+                    showingAdd = true
+                }
+            } else if visibleItems.isEmpty, query.hasActiveFilters {
+                emptyStateRow(
+                    title: "No matching commitments",
+                    systemImage: "magnifyingglass",
+                    message: "Nothing matches the current search or filters.",
+                    actionTitle: "Clear search and filters",
+                    identifier: "CommitmentsFilteredEmptyState"
+                ) {
+                    searchText = ""
+                    categoryFilter = nil
+                    kindFilter = .all
+                    statusFilter = .active
+                }
+            }
         }
         .navigationTitle("Commitments")
         .searchable(text: $searchText, prompt: "Search commitments")
@@ -193,32 +225,6 @@ struct CommitmentsHomeView: View {
                 .accessibilityIdentifier("CommitmentsListOptions")
             }
         }
-        .overlay {
-            if commitments.isEmpty {
-                ContentUnavailableView {
-                    Label("No commitments yet", systemImage: "checklist")
-                } description: {
-                    Text("Record a commitment and it will appear here.")
-                } actions: {
-                    Button("Add commitment") {
-                        showingAdd = true
-                    }
-                }
-            } else if visibleItems.isEmpty, query.hasActiveFilters {
-                ContentUnavailableView {
-                    Label("No matching commitments", systemImage: "magnifyingglass")
-                } description: {
-                    Text("Nothing matches the current search or filters.")
-                } actions: {
-                    Button("Clear search and filters") {
-                        searchText = ""
-                        categoryFilter = nil
-                        kindFilter = .all
-                        statusFilter = .active
-                    }
-                }
-            }
-        }
         .sheet(isPresented: $showingAdd) {
             NavigationStack {
                 CommitmentFormView(mode: .add)
@@ -244,6 +250,42 @@ struct CommitmentsHomeView: View {
             refreshChecklist()
             refreshDueLine()
         }
+    }
+
+    // MARK: - Empty states
+
+    /// One empty state, as a row.
+    ///
+    /// It carries an identifier so a test can ask where it actually is: the fault this replaced was a
+    /// layout fault, and a layout fault needs a rectangle to check, not a string to look for.
+    private func emptyStateRow(
+        title: String,
+        systemImage: String,
+        message: String,
+        actionTitle: String,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        VStack(spacing: 12) {
+            Image(systemName: systemImage)
+                .font(.largeTitle)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.title3.weight(.semibold))
+                .multilineTextAlignment(.center)
+            Text(message)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Button(actionTitle, action: action)
+                .buttonStyle(.bordered)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 24)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(identifier)
+        .listRowBackground(Color.clear)
     }
 
     // MARK: - #284 setup checklist

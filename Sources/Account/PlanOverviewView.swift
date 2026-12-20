@@ -40,7 +40,11 @@ struct PlanOverviewView: View {
                     categoriesSection(page)
                     upcomingSection(page)
                 }
-                gapsSection(page)
+                if !page.isEmpty {
+                    // An empty period says why it is empty in one sentence. Listing every missing
+                    // figure under it would say the same thing a second time.
+                    gapsSection(page)
+                }
                 entryPointsSection
             }
         }
@@ -54,7 +58,6 @@ struct PlanOverviewView: View {
     private func periodSection(_ page: PlanOverview) -> some View {
         Section {
             LabeledContent("Period", value: page.periodLabel)
-            LabeledContent("Dates", value: "\(page.periodStartISO) to \(page.periodEndISO)")
             LabeledContent("State", value: stateLabel(page.state))
         } footer: {
             Text("What this period planned and what the register recorded, side by side. A plan is an intention and a record is a record: the two are never added together.")

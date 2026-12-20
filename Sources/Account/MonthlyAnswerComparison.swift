@@ -98,8 +98,9 @@ enum MonthlyAnswerComparisonReader {
         return counts.eligible > 0 ? counts : nil
     }
 
-    /// Only an explicit, readable answer counts (rule 1 above).
-    static func counts(answers: [String?]) -> MonthlyAnswerCounts {
+    /// Only an explicit, readable answer counts (rule 1 above). It is pure, so it is not tied to the
+    /// main actor and the tests can call it directly.
+    nonisolated static func counts(answers: [String?]) -> MonthlyAnswerCounts {
         let answered = answers.filter { raw in
             guard let raw else { return false }
             return AccountAnswer(rawValue: raw) != nil

@@ -22,6 +22,8 @@ struct ContentView: View {
         // the earliest point the app's own root view is built.
         UNUserNotificationCenter.current().delegate = NotificationRouterDelegate.shared
         AppLockEnvironment.resetForUITestsIfRequested()
+        // #284: a UI test launch can ask for a known checklist cohort; a normal launch is untouched.
+        SetupChecklistStore.prepareForUITestsIfRequested()
         _appLock = State(initialValue: AppLockCoordinator(
             authenticator: AppLockEnvironment.makeAuthenticator()
         ))
@@ -30,7 +32,7 @@ struct ContentView: View {
     var body: some View {
         TabView(selection: $selectedTab) {
             NavigationStack {
-                CommitmentsHomeView()
+                CommitmentsHomeView(onOpenReminderSettings: { selectedTab = 2 })
             }
             .tabItem {
                 Label("Commitments", systemImage: "checklist")
@@ -121,6 +123,12 @@ struct ContentView: View {
             if !hasCompletedFirstLaunchSetup {
                 showingFirstLaunchSetup = true
             }
+            // #284 SETUP-01: the first successful launch records the checklist cohort, not the first
+            // visit to Commitments, so a person who never opens the tab still has a stable first week.
+            SetupChecklistStore.enrollIfNeeded(
+                hasCompletedFirstLaunchSetup: hasCompletedFirstLaunchSetup,
+                commitmentCount: (try? modelContext.fetchCount(FetchDescriptor<CommitmentRecord>())) ?? 0
+            )
         }
         .task {
             if appLock.isLocked {

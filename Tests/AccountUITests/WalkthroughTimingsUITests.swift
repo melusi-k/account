@@ -42,6 +42,22 @@ final class WalkthroughTimingsUITests: XCTestCase {
         let settingsTab = app.tabBars.buttons["Settings"]
         XCTAssertTrue(settingsTab.waitForExistence(timeout: 30), "The Settings tab never appeared.")
         settingsTab.tap()
+
+        // The empty state first, while logging has never been on: that is the state the owner was
+        // left in when the old export opened a blank panel, so it is photographed before anything
+        // can write a line.
+        openTimingsScreen(in: app)
+        let empty = app.staticTexts["Nothing has been recorded yet."].firstMatch
+        XCTAssertTrue(empty.waitForExistence(timeout: 30), "The timings screen said nothing about being empty. \(app.debugDescription)")
+        XCTAssertTrue(app.staticTexts["No timings"].firstMatch.exists, "The empty timings screen has no heading saying it is empty.")
+        XCTAssertFalse(app.buttons["walkthroughTimings.export"].firstMatch.isEnabled, "The empty timings screen offered an export with nothing to export.")
+        let emptyShot = XCTAttachment(screenshot: app.screenshot())
+        emptyShot.name = "walkthrough-timings-empty"
+        emptyShot.lifetime = .keepAlways
+        add(emptyShot)
+
+        // Logging on, from the screen the owner was told to use.
+        app.navigationBars["Walkthrough timings"].buttons.firstMatch.tap()
         let loggingToggle = app.switches["Log walkthrough timings"].firstMatch
         XCTAssertTrue(scrollToFind(loggingToggle, in: app), "The Log walkthrough timings toggle was never reached.")
         if (loggingToggle.value as? String) != "1" {
@@ -53,17 +69,6 @@ final class WalkthroughTimingsUITests: XCTestCase {
             loggingToggle.tap()
         }
         XCTAssertEqual(loggingToggle.value as? String, "1", "The logging toggle did not turn on.")
-
-        // The empty state, before anything is answered.
-        openTimingsScreen(in: app)
-        let empty = app.staticTexts["Nothing has been recorded yet."].firstMatch
-        XCTAssertTrue(empty.waitForExistence(timeout: 30), "The timings screen said nothing about being empty. \(app.debugDescription)")
-        XCTAssertTrue(app.staticTexts["No timings"].firstMatch.exists, "The empty timings screen has no heading saying it is empty.")
-        XCTAssertFalse(app.buttons["walkthroughTimings.export"].firstMatch.isEnabled, "The empty timings screen offered an export with nothing to export.")
-        let emptyShot = XCTAttachment(screenshot: app.screenshot())
-        emptyShot.name = "walkthrough-timings-empty"
-        emptyShot.lifetime = .keepAlways
-        add(emptyShot)
 
         // One answer, which is what the file has to record.
         app.tabBars.buttons["Account"].tap()

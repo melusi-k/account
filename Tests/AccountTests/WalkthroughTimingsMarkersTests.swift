@@ -68,6 +68,7 @@ struct WalkthroughTimingsMarkersTests {
         }
     }
 
+    @MainActor
     @Test func theFirstPublishIsWrittenOnceUnderItsOwnName() throws {
         // The cold publish happens at launch, before logging can be on, so its number is kept and
         // written when logging is turned on. It goes in once, under a name that says it is the first

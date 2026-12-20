@@ -56,15 +56,29 @@ struct WalkthroughTimingsMarkersTests {
         #expect(answer.lowerBound < stop.lowerBound)
     }
 
-    @Test func theSixMeasuredStepsAreNamedOnce() {
-        // The whole answer, its three parts, the snapshot publish and the live-activity push. The
-        // names live in one place so the screen, the file and the tests cannot drift apart.
-        #expect(WalkthroughSignposts.Step.all.count == 6)
+    @Test func theSevenMeasuredStepsAreNamedOnce() {
+        // The whole answer, its three parts, the process's first snapshot publish, the snapshot
+        // publish and the live-activity push. The names live in one place so the screen, the file and
+        // the tests cannot drift apart.
+        #expect(WalkthroughSignposts.Step.all.count == 7)
         let names = WalkthroughSignposts.Step.all.map { "\($0)" }
-        #expect(Set(names).count == 6)
+        #expect(Set(names).count == 7)
         for name in names {
             #expect(!name.isEmpty)
         }
+    }
+
+    @Test func theFirstPublishIsWrittenOnceUnderItsOwnName() throws {
+        // The cold publish happens at launch, before logging can be on, so its number is kept and
+        // written when logging is turned on. It goes in once, under a name that says it is the first
+        // one in the process, so a device run carries both the cold cost and the warm publishes.
+        let dir = try directory()
+        WalkthroughSignposts.flushFirstPublishIfNeeded(milliseconds: 1342.1, enabled: true, in: dir)
+        WalkthroughSignposts.flushFirstPublishIfNeeded(milliseconds: 1342.1, enabled: true, in: dir)
+        let lines = WalkthroughTimingsLog.lines(in: dir)
+        let firstPublish = lines.filter { $0.contains("snapshot-publish-first") }
+        #expect(firstPublish.count == 1)
+        #expect(firstPublish.first?.contains("1342.1ms") == true)
     }
 
     @Test func anAnswerPathLeavesEveryStepInTheExportedFile() throws {

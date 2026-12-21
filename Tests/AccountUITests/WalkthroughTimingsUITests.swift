@@ -24,7 +24,11 @@ final class WalkthroughTimingsUITests: XCTestCase {
         app.launchArguments = [
             "-hasCompletedFirstLaunchSetup", "NO",
             "-automaticBackupEnabled", "NO",
-            "-uiTestStoreName", "walkthrough-timings-\(UUID().uuidString)"
+            "-uiTestStoreName", "walkthrough-timings-\(UUID().uuidString)",
+            // #225: the timings file lives in the app container, not in the named store, so a test
+            // that runs earlier in the suite can leave lines in it. The empty state this test asserts
+            // is therefore produced at launch rather than inherited.
+            "-uiTestClearWalkthroughTimings"
         ]
         app.launch()
 
@@ -50,14 +54,8 @@ final class WalkthroughTimingsUITests: XCTestCase {
         // #225: another test in the suite can leave recorded lines in the shared container (the
         // journey test runs with the signposts on), so the empty state is produced here rather than
         // assumed from test order.
-        // The button sits below the fold, so it is scrolled to first: a tap on a control that is
-        // not hittable does nothing, and that reads afterwards as an empty screen that never
-        // appeared.
-        let clearFirst = app.buttons["Clear timings"].firstMatch
-        if clearFirst.exists {
-            XCTAssertTrue(scrollToFind(clearFirst, in: app), "The Clear timings button was never reached.")
-            if clearFirst.isEnabled { clearFirst.tap() }
-        }
+        // Nothing to clear here: the launch hook above starts the file empty, which is the state this
+        // screen is being photographed in.
         let empty = app.staticTexts["Nothing has been recorded yet."].firstMatch
         XCTAssertTrue(empty.waitForExistence(timeout: 30), "The timings screen said nothing about being empty. \(app.debugDescription)")
         XCTAssertTrue(app.staticTexts["No timings"].firstMatch.exists, "The empty timings screen has no heading saying it is empty.")

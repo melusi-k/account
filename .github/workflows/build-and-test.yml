@@ -22,6 +22,8 @@ on:
 
 permissions:
   contents: read
+  # review-rules reads the pull request's body live from the API, so it needs to read pull requests.
+  pull-requests: read
 
 concurrency:
   # Keep branch-push validation independent from PR validation. Within each
@@ -310,8 +312,16 @@ jobs:
       - name: Require issue and acceptance traceability on pull requests
         if: github.event_name == 'pull_request'
         env:
-          PR_BODY: ${{ github.event.pull_request.body }}
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
         run: |
+          # Read the body as it is now, not as it was when this run started. The event payload is
+          # frozen at trigger time, so a body corrected afterwards - a missing Refs line is the
+          # common case - could never be validated by re-running this job; it needed a brand new
+          # run, and on this repository a new run on a pull request cancels the build already
+          # waiting for a runner. Reading it live makes "Re-run failed jobs" the honest fix.
+          PR_BODY="$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq .body)"
           if ! printf '%s' "$PR_BODY" | grep -Eiq '(Closes|Fixes|Refs) #[0-9]+'; then
             echo "PR description must reference its delivery issue (for example: Refs #7)." >&2
             exit 1

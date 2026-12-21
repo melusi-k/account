@@ -42,7 +42,23 @@ struct WalkthroughAnswerCostTests {
     /// the number without failing on it. The workflow sets the variable; nothing else does, so a local
     /// run keeps the ceiling.
     private static var timingCeilingsApply: Bool {
-        ProcessInfo.processInfo.environment["ACCOUNT_TIMING_ASSERTIONS"] != "off"
+        if ProcessInfo.processInfo.environment["ACCOUNT_TIMING_ASSERTIONS"] == "off" { return false }
+        return !isRunningUnderThreadSanitizer
+    }
+
+    /// Whether this process was built with the thread sanitizer.
+    ///
+    /// The workflow sets `ACCOUNT_TIMING_ASSERTIONS=off` for the sanitizer job, and that is not
+    /// enough on its own: the value does not reach the hosted test process, so the ceiling was
+    /// still asserted there. The run on 21 December proved it — the publish measured 550ms against
+    /// the 500ms ceiling under the sanitizer, with no "ceiling not asserted" line, and failed a head
+    /// that changed one UI test file. Asking the process what is loaded cannot be lost in transit:
+    /// the sanitizer runtime is an image in the process it instruments.
+    private static var isRunningUnderThreadSanitizer: Bool {
+        (0..<_dyld_image_count()).contains { index in
+            guard let name = _dyld_get_image_name(index) else { return false }
+            return String(cString: name).contains("libclang_rt.tsan")
+        }
     }
 
     /// Asserts the ceiling where it means something, and states the number where it does not.

@@ -14,7 +14,7 @@ import SwiftUI
 /// It schedules nothing and notifies nothing; that stays the digest's job.
 
 /// One occurrence the week still owes an answer for.
-struct DueOccurrence: Equatable, Sendable {
+struct DueOccurrence: Equatable, Identifiable, Sendable {
     let commitmentID: UUID
     let name: String
     let date: CivilDate
@@ -102,7 +102,8 @@ enum DueThisWeekReader {
             // returns nothing for it, which is why the line used to ignore once-off commitments
             // entirely.
             if record.kindRawValue == CommitmentKind.onceOff.rawValue {
-                guard let due = record.onceOffDueDate else { continue }
+                // The record stores the once-off date as ISO text; there is no parsed property on it.
+                guard let iso = record.dueDateISO, let due = try? CivilDate(iso8601: iso) else { continue }
                 let isBehind = due < today
                 if isBehind {
                     guard includingBehind, due >= period.startDate else { continue }

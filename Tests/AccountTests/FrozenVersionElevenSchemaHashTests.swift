@@ -13,8 +13,7 @@ import Testing
 @MainActor
 struct FrozenVersionElevenSchemaHashTests {
     /// Recorded from the first run of this test and never edited again.
-    private static let recordedEntityHashes: [String: String] = [
-    ]
+    private static let recordedEntityHashes: [String: String] = [:]
 
     private func writeFrozenVersionElevenStore(at storeURL: URL) throws {
         let container = try ModelContainer(

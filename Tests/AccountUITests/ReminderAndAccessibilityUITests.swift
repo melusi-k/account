@@ -59,7 +59,16 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
     /// characters that arrive during a stall on the main thread are what goes missing.
     @MainActor
     private func recordedWalkthroughTimings(in app: XCUIApplication) -> String {
+        // The walkthrough hides the tab bar, so Settings cannot be reached from it: leave the
+        // walkthrough first, then open the screen that holds the lines.
         let settingsTab = app.tabBars.buttons["Settings"]
+        var backs = 0
+        while !settingsTab.isHittable && backs < 4 {
+            let back = app.navigationBars.buttons.element(boundBy: 0)
+            guard back.exists else { break }
+            back.tap()
+            backs += 1
+        }
         guard settingsTab.waitForExistence(timeout: 5) else {
             return "  The Settings tab was not reachable, so no timings could be read."
         }

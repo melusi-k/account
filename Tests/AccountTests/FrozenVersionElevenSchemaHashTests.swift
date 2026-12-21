@@ -20,14 +20,16 @@ struct FrozenVersionElevenSchemaHashTests {
             for: Schema(versionedSchema: AccountSchemaV11.self),
             configurations: ModelConfiguration(url: storeURL)
         )
-        // Version 9 names earlier versions' frozen copies for nineteen entities, so the one type to
-        // touch is the copy version 11 holds itself.
-        _ = try container.mainContext.fetch(FetchDescriptor<AccountSchemaV11.RolloverEventRecord>())
+        // Version 11 names earlier versions' frozen copies for twenty of its twenty-two entities, so
+        // the types to touch are the two copies version 11 holds itself: the movement, which gained
+        // FIN-17's import fields at this version, and the import batch.
+        _ = try container.mainContext.fetch(FetchDescriptor<AccountSchemaV11.TransactionRecord>())
+        _ = try container.mainContext.fetch(FetchDescriptor<AccountSchemaV11.ImportBatchRecord>())
     }
 
     @Test func theFrozenVersionElevenSchemaProducesTheRecordedHashes() throws {
         let directory = FileManager.default.temporaryDirectory
-            .appending(path: "frozen-v9-hashes-\(UUID().uuidString)", directoryHint: .isDirectory)
+            .appending(path: "frozen-v11-hashes-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let storeURL = directory.appending(path: "default.store")

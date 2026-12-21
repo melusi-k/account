@@ -159,13 +159,47 @@ enum TransactionRules {
         return amount
     }
 
-    /// Expense and refund carry a category; income and transfer carry none (section 5.7).
+    /// The kind/category matrix at the canonical write boundary (section 5.7, #361).
+    ///
+    /// Expense and refund require a category. Income may carry one, and that is deliberately
+    /// permissive rather than required: income transactions already in someone's store carry none, and
+    /// a rule that demanded one would invalidate them to no benefit. A transfer never carries one.
+    ///
+    /// This is the presence half of the rule. The kind half is `categoryUse(for:categoryKind:)` and
+    /// `FinancialCategoryRules.validate`, which refuse a category whose kind does not permit the use
+    /// this movement makes of it.
     static func validateCategory(_ categoryID: UUID?, kind: TransactionKind) throws {
         switch kind {
         case .expense, .refund:
             guard categoryID != nil else { throw TransactionError.categoryRequired(kind: kind) }
-        case .income, .transfer:
+        case .income:
+            break
+        case .transfer:
             guard categoryID == nil else { throw TransactionError.categoryNotAllowed(kind: kind) }
+        }
+    }
+
+    /// Which use a category is being put to, decided by the movement's kind rather than the
+    /// category's.
+    ///
+    /// It used to be decided by the category alone, which worked only while income could not carry one:
+    /// an income transaction with an income category would have been validated as an expense use and
+    /// refused. The savings case stays because a contribution to a savings goal is recorded as an
+    /// expense carrying a savings category (FIN-11), and that category's permitted use is its own.
+    /// `categoryKind` is optional because a stored category parses its kind from a raw value and that
+    /// parse can be nil. A nil kind falls through to the expense use, where
+    /// `FinancialCategoryRules.validate` refuses it as an unknown kind rather than guessing.
+    static func categoryUse(
+        for kind: TransactionKind,
+        categoryKind: FinancialCategoryKind?
+    ) -> FinancialCategoryUse {
+        switch kind {
+        case .income:
+            return .incomeTransaction
+        case .expense, .refund:
+            return categoryKind == .savings ? .savingsContribution : .expenseTransaction
+        case .transfer:
+            return .transfer
         }
     }
 }
@@ -707,7 +741,9 @@ enum TransactionManagement {
             // makes of it. A savings category carries contributions rather than ordinary spending,
             // and its own permitted uses say so (FIN-04): validating a contribution as an ordinary
             // expense refuses the one thing a savings category exists for (FIN-11).
-            let use: FinancialCategoryUse = category.kind == .savings ? .savingsContribution : .expenseTransaction
+            // #361: the use comes from the movement's kind, so an income transaction carrying an
+            // income category is validated as income rather than as an expense.
+            let use = TransactionRules.categoryUse(for: kind, categoryKind: category.kind)
             try FinancialCategoryRules.validate(category, for: use)
         }
 

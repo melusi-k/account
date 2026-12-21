@@ -24,6 +24,10 @@ enum WalkthroughSignposts {
         static let snapshotPublishFirst: StaticString = "snapshot-publish-first"
         static let snapshotPublish: StaticString = "snapshot-publish"
         static let liveActivitySync: StaticString = "live-activity-sync"
+        /// The walkthrough's own reload of the entry list, which is the one part of the screen's work
+        /// after an answer that nothing measured: it re-reads the entries and then runs the latest
+        /// completed lookup and the answer comparison, which is a store query over the period.
+        static let reloadEntries: StaticString = "reload-entries"
 
         static let all: [StaticString] = [
             answerTotal,
@@ -32,7 +36,8 @@ enum WalkthroughSignposts {
             answerPending,
             snapshotPublishFirst,
             snapshotPublish,
-            liveActivitySync
+            liveActivitySync,
+            reloadEntries
         ]
     }
 

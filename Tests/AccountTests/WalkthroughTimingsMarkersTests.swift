@@ -56,13 +56,13 @@ struct WalkthroughTimingsMarkersTests {
         #expect(answer.lowerBound < stop.lowerBound)
     }
 
-    @Test func theSevenMeasuredStepsAreNamedOnce() {
+    @Test func theMeasuredStepsAreNamedOnce() {
         // The whole answer, its three parts, the process's first snapshot publish, the snapshot
-        // publish and the live-activity push. The names live in one place so the screen, the file and
-        // the tests cannot drift apart.
-        #expect(WalkthroughSignposts.Step.all.count == 7)
+        // publish, the live-activity push and the screen's own reload. The names live in one place so
+        // the screen, the file and the tests cannot drift apart.
+        #expect(WalkthroughSignposts.Step.all.count == 8)
         let names = WalkthroughSignposts.Step.all.map { "\($0)" }
-        #expect(Set(names).count == 7)
+        #expect(Set(names).count == 8)
         for name in names {
             #expect(!name.isEmpty)
         }

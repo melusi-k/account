@@ -149,6 +149,20 @@ If the existing entry can contain only one commitment-level answer, preserve tha
 - Orphan cleanup idempotent; storage quota handling; privacy log inspection.
 - VoiceOver and Dynamic Type; payment entry always works without evidence.
 
+### Addition (21 December 2026): what has shipped since this section was written
+
+This section's repository findings describe the tree before #286 landed. Evidence has since shipped, in #330, #334, #345 and #346, and it shipped a different design from the one this contract specifies. That is recorded here so the document does not describe a repository that no longer exists. The findings and the technical contract above are unchanged, and which design stands is the owner's decision.
+
+What is on main now:
+- `Sources/Account/PaymentEvidence.swift` stores evidence as files in a directory named after the payment's own id, with a small manifest beside them. There is no stored schema and no migration: attaching evidence changes no persisted model. That is deliberate and stated in the file, because a schema version is the one thing in this app that can make someone's store unopenable.
+- The limits are three files per payment at 8 MB each, JPEG, PNG, HEIC and PDF. A file that is neither is refused rather than stored unreadable, and an oversize file is refused rather than downscaled.
+- Evidence hangs off the payment movement and nothing else, so it is answered per payment, including per instalment.
+- The review surfaces state "Proof attached to N payments", "No proof attached", and the completed review states what was attached when that period was completed (#345, #346).
+
+Still open against this contract whichever design stands: immutable add and remove events with actor and time; a frozen evidence summary inside the completed snapshot's own contract; backup and restore including the bytes, or a documented and user-visible exclusion; an orphan sweeper with hash verification; and the storage budget decision. The recommendation put to the owner is the shipped design kept, with evidence carried in the backup archive.
+
+Decision required from the owner: whether the shipped file-and-manifest design is the implementation of this contract, with the open items above built onto it, or whether it is replaced by the schema-backed metadata model specified above. Nothing in the implementation sequence in section 6 should assume either answer until that is stated.
+
 ## 5. #288 — Shared bills
 
 ### Approved product direction

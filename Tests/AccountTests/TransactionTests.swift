@@ -164,7 +164,10 @@ struct TransactionTests {
             try TransactionManagement.create(try draft(categoryID: nil), accountingDay: 1, in: context)
         }
 
-        #expect(throws: TransactionError.categoryNotAllowed(kind: .income)) {
+        // #361: income may carry a category, so an expense-kind category on income is refused on the
+        // kind rather than on presence. This used to be `categoryNotAllowed`, which said income could
+        // never be categorised at all.
+        #expect(throws: FinancialCategoryError.invalidUse(use: .incomeTransaction, kind: "expense")) {
             try TransactionManagement.create(
                 try draft(kind: .income, categoryID: groceries.id),
                 accountingDay: 1,

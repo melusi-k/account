@@ -1,6 +1,6 @@
 # Commitment Intelligence — Stage 0 domain and technical contract
 
-Status: Stage 0 contract, 18 December 2026
+Status: Stage 0 contract, 18 December 2026; re-cut onto `main` at `59731a18ec971729f0c40de539ebce697b475dc3` on 20 December 2026, with the referenced symbols re-checked at that commit.
 Parent: [#271](https://github.com/melusi-k/account/issues/271)
 Related: [statement import #210](https://github.com/melusi-k/account/issues/210), [transaction register #82](https://github.com/melusi-k/account/issues/82), [reconciliation #83](https://github.com/melusi-k/account/issues/83), [financial accounts #94](https://github.com/melusi-k/account/issues/94), [Category Intelligence #257](https://github.com/melusi-k/account/issues/257).
 

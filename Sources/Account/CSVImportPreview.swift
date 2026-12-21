@@ -442,9 +442,15 @@ enum CSVImportPreviewBuilder {
                     issues.append(.missingCategory(kind: resolvedKind))
                 }
             case .income:
+                // #361: an income movement may carry a category, so a label here is resolved like an
+                // expense's rather than refused outright. Whether the category's kind is allowed is
+                // decided once, at the canonical write boundary, not a second time here.
                 if let label = trimmed(.category) {
                     categoryLabel = label
-                    issues.append(.categoryNotAllowed(kind: resolvedKind))
+                    categoryID = resolveCategoryID(label)
+                    if categoryID == nil {
+                        issues.append(.unresolvedCategory(label: label))
+                    }
                 }
             case .transfer:
                 break

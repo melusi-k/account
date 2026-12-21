@@ -141,10 +141,13 @@ enum WeeklyDigestReader {
         let period = try AccountingCalendarEngine.period(containing: today, accountingDay: accountingDay)
         // #285: one read model for both surfaces. The line on Commitments and this digest read the
         // same occurrences, so a figure can never differ between the notification and the screen.
+        // #285: the digest reports what is behind as its own figure, so it asks for the behind
+        // occurrences the Commitments line no longer shows. The window is the same seven dates.
         let occurrences = try DueThisWeekReader.occurrences(
             in: context,
             from: today,
-            accountingDay: accountingDay
+            accountingDay: accountingDay,
+            includingBehind: true
         )
         let due = occurrences.filter { !$0.isBehind }.count
         let behind = occurrences.filter(\.isBehind).count

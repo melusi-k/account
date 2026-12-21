@@ -47,6 +47,13 @@ final class WalkthroughTimingsUITests: XCTestCase {
         // left in when the old export opened a blank panel, so it is photographed before anything
         // can write a line.
         openTimingsScreen(in: app)
+        // #225: another test in the suite can leave recorded lines in the shared container (the
+        // journey test runs with the signposts on), so the empty state is produced here rather than
+        // assumed from test order.
+        let clearFirst = app.buttons["Clear timings"].firstMatch
+        if clearFirst.exists, clearFirst.isEnabled {
+            clearFirst.tap()
+        }
         let empty = app.staticTexts["Nothing has been recorded yet."].firstMatch
         XCTAssertTrue(empty.waitForExistence(timeout: 30), "The timings screen said nothing about being empty. \(app.debugDescription)")
         XCTAssertTrue(app.staticTexts["No timings"].firstMatch.exists, "The empty timings screen has no heading saying it is empty.")

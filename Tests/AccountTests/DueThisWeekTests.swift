@@ -9,6 +9,7 @@ import Testing
 /// is called, what it still needs when that is known, and when it falls. A missing amount stays
 /// missing, a week with nothing due shows nothing, and the surface is upcoming only: an overdue
 /// occurrence belongs to the behind experience, and the line never names it.
+@MainActor
 struct DueThisWeekTests {
     private func date(_ year: Int, _ month: Int, _ day: Int) throws -> CivilDate {
         try CivilDate(year: year, month: month, day: day)

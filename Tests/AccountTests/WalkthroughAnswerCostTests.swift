@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import SwiftData
 import Testing
@@ -52,13 +53,14 @@ struct WalkthroughAnswerCostTests {
     /// enough on its own: the value does not reach the hosted test process, so the ceiling was
     /// still asserted there. The run on 21 December proved it — the publish measured 550ms against
     /// the 500ms ceiling under the sanitizer, with no "ceiling not asserted" line, and failed a head
-    /// that changed one UI test file. Asking the process what is loaded cannot be lost in transit:
-    /// the sanitizer runtime is an image in the process it instruments.
+    /// that changed one UI test file. Asking the process what it has loaded cannot be lost in
+    /// transit the way a runner's variable can: the sanitizer runtime sits inside the process it
+    /// instruments, so the process itself can say whether it is there.
     private static var isRunningUnderThreadSanitizer: Bool {
-        (0..<_dyld_image_count()).contains { index in
-            guard let name = _dyld_get_image_name(index) else { return false }
-            return String(cString: name).contains("libclang_rt.tsan")
-        }
+        if ProcessInfo.processInfo.environment["TSAN_OPTIONS"] != nil { return true }
+        // The sanitizer runtime is linked into the process it instruments and exports this symbol,
+        // so asking the process what it can resolve needs nothing to be forwarded from the runner.
+        return dlsym(UnsafeMutableRawPointer(bitPattern: -2), "__tsan_init") != nil
     }
 
     /// Asserts the ceiling where it means something, and states the number where it does not.

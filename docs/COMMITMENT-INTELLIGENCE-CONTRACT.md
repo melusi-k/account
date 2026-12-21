@@ -20,7 +20,7 @@ The review was performed against the repository default branch on 18 December 20
 | Existing payment link | `TransactionRecord.linkedCommitmentID` | This is a commitment-level legacy link, not an occurrence allocation. It cannot identify which weekly/fortnightly occurrence a payment settles. |
 | Existing reconciliation | `CommitmentPayments` and `CommitmentReconciliationEngine` in `Sources/Account/CommitmentReconciliation.swift` | Already handles multiple linked expenses, partial settlement, overpayment, refunds and transfer exclusion at commitment/period level. It does not persist allocations or assign a payment to a particular occurrence. |
 | Categories | Commitment `CategoryRecord` and financial transaction `FinancialCategoryRecord` are separate records | Discovery may suggest labels/categories, but must resolve to the correct existing domain type and cannot conflate the two. |
-| Schema | `AccountCurrentSchema` is V10; older versions are frozen copies | New persistent records require a new additive schema version and migration. Never edit a frozen schema definition or add fields to `TransactionRecord` as a shortcut. |
+| Schema | `AccountCurrentSchema` is V11; older versions are frozen copies | New persistent records require V12 as an additive schema version and migration. Freeze V11 exactly as shipped; never edit a frozen schema definition or add fields to `TransactionRecord` as a shortcut. |
 | Statement import | CSV mapping/preview and `CSVAtomicImportWriter` exist; PDF/OCR and full production flow have separate evidence gaps | Import discovery must run only after the confirmed import batch has durably committed and been verified. No discovery may make a failed import appear successful. |
 | Archive/restore | Existing archive format and restore paths cover current model sets | Every new persistent record must be included in archive export, validation, merge/replace restore and round-trip tests. |
 
@@ -127,7 +127,7 @@ Stage 0 selects the **legacy-link adapter**; no automatic backfill is required f
 - Existing transactions without explicit allocations retain their current behaviour and history. The migration does not invent a historical occurrence assignment.
 - If an existing linked transaction is later explicitly reassigned, that action creates the allocation/audit record and removes it from the legacy fallback by the same atomic write boundary.
 
-This adapter is preferred over bulk backfill because the existing payment link names only a commitment; the current ledger's FIFO rule is derived, not a stored user choice. A migration cannot claim that a historical transaction was explicitly assigned to a particular occurrence. Ambiguous links remain on the legacy path until the user chooses to reassign them. A schema migration must preserve all existing V10 rows, links, completed snapshots, amendments and archive restore compatibility.
+This adapter is preferred over bulk backfill because the existing payment link names only a commitment; the current ledger's FIFO rule is derived, not a stored user choice. A migration cannot claim that a historical transaction was explicitly assigned to a particular occurrence. Ambiguous links remain on the legacy path until the user chooses to reassign them. A schema migration must preserve all existing V11 rows, links, completed snapshots, amendments and archive restore compatibility.
 
 ## 5. Discovery and suggestion lifecycle
 
@@ -191,10 +191,10 @@ Do not add import-specific or allocation fields to the frozen `TransactionRecord
 
 ### 7.2 Schema and archive
 
-- Current schema is V10. Adding allocation/suggestion records and the explicit commitment measurement/target fields requires a new schema version (expected V11 if no intervening version lands first), freezing V10 correctly, adding an additive migration stage and updating schema expectations/hash tests.
+- Current schema is V10. Adding allocation/suggestion records and the explicit commitment measurement/target fields requires a new schema version (V12, with V11 frozen exactly as shipped), freezing V10 correctly, adding an additive migration stage and updating schema expectations/hash tests.
 - Do not edit any frozen schema copy. Follow `docs/SCHEMA-VERSION-POLICY.md`.
-- Add every durable record to the archive format, validation, merge/replace semantics and restore path. Preserve referential integrity, legacy links, occurrence history, allocation audit and suggestion status.
-- Prove V10-to-new-version migration with existing transaction/commitment/snapshot data, and prove archive export → restore/merge/replace round trips. A successful in-memory migration alone is not sufficient evidence of file-backed restore.
+- Add every durable record to the archive format, validation, merge/replace semantics and restore path. The current archive baseline is v9; the expected additive archive version for V12 records is v10, subject to the archive-format policy and exact implementation review. Preserve referential integrity, legacy links, occurrence history, allocation audit and suggestion status.
+- Prove file-backed V11-to-V12 migration with existing transaction/commitment/snapshot data, and prove archive v9-to-v10 export → restore/merge/replace round trips. A successful in-memory migration alone is not sufficient evidence of file-backed restore.
 - Store monetary values as canonical decimal strings and explicit ISO currency codes. Do not use binary floating point for money.
 - Store dates as local civil ISO dates, not timestamps used as recurrence dates.
 
@@ -229,7 +229,7 @@ The following names are required test targets, not claims that these tests alrea
 | Discovery triggers and deduplication | `CommitmentDiscoveryTests.runsAfterVerifiedImportCommit`; `...runsForEligibleInAppTransactionCreation`; `...reprocessingSameEvidenceDoesNotDuplicateSuggestion`; `...refundAndEditRefreshAffectedEvidence`; `...excludesTransfersAndIncome` |
 | Suggestion control and historical evidence | `CommitmentSuggestionTests.requiresConfirmationBeforeCreatingOrLinking`; `...dismissalSuppressesUnchangedEvidence`; `...materialNewEvidenceCanReconsiderDismissedCandidate`; `...explainsEvidenceAndConfidence`; `...historicalStartIsProposedButNeverAssumed`; `...userCanCorrectProposedStartAndAnchor` |
 | Accounting and snapshot integrity | `CommitmentOccurrenceReconciliationTests.paymentDoesNotChangeMonthlyAccountAnswer`; `...missingPaymentDoesNotMarkOccurrenceMissed`; `...latePaymentSettlesExplicitOccurrenceWithoutMovingItsPeriod`; `...completedPeriodAllocationRequiresAmendment`; `...amendmentPreservesPriorSnapshotVersion` |
-| Schema, archive and privacy | `CommitmentIntelligenceMigrationTests.migratesV10StoreWithoutLosingExistingHistory`; `...roundTripsOccurrenceAllocationAndSuggestionRecords`; `...mergeAndReplacePreserveReferentialIntegrity`; `CommitmentIntelligencePrivacyTests.noFinancialEvidenceInLogsOrAnalytics` |
+| Schema, archive and privacy | `CommitmentIntelligenceMigrationTests.migratesV11StoreWithoutLosingExistingHistory`; `...roundTripsOccurrenceAllocationAndSuggestionRecords`; `...mergeAndReplacePreserveReferentialIntegrity`; `CommitmentIntelligencePrivacyTests.noFinancialEvidenceInLogsOrAnalytics` |
 
 ### Existing regression suites to keep green
 
@@ -251,7 +251,7 @@ The following names are required test targets, not claims that these tests alrea
 | Stage | Scope | Exit evidence |
 | --- | --- | --- |
 | 0 — Contracts (this document) | Domain boundaries, approved semantics, compatibility, privacy, migration plan and named test mapping | Owner-reviewed contract; issue #271 updated; no unresolved product blocker hidden as an implementation assumption |
-| 1 — Occurrence/allocation foundation | Versioned records, occurrence generation, atomic allocation writes, legacy compatibility | V10 migration and archive evidence; file-backed persistence tests; all occurrence/allocation tests; regression suites green |
+| 1 — Occurrence/allocation foundation | Versioned records, occurrence generation, atomic allocation writes, legacy compatibility | V11-to-V12 migration and archive evidence; file-backed persistence tests; all occurrence/allocation tests; regression suites green |
 | 2 — Import-time discovery | Run shared discovery after verified statement import; historical candidate evidence and confirmation | Synthetic import-to-suggestion integration tests; import failure does not trigger/claim discovery; no real financial fixtures |
 | 3 — Ongoing discovery and inbox | Eligible in-app transaction event integration, suggestion persistence, review/confirm/dismiss/reconsider | Trigger parity, dedupe, lifecycle and UI interaction tests |
 | 4 — Reconciliation and accounting | Per-occurrence allocation totals, variable target/actual, refunds, late payments and historical amendments | Calculation matrix, no-double-count tests, completed snapshot/version evidence |
@@ -269,6 +269,6 @@ The following names are required test targets, not claims that these tests alrea
 
 ## 12. Stage 0 conclusion
 
-The product decisions needed to begin Stage 1 are now explicit. The architecture has a clear reuse path for commitments, recurrence eligibility, the existing derived FIFO occurrence ledger, transactions, amendments and archive infrastructure. A separate persisted occurrence table is not justified at this stage: occurrence identity is deterministic from commitment ID plus scheduled due date, and the durable allocation records can reference that key. The main implementation risks are the V10 additive migration/archive work, safe coexistence with legacy FIFO links, atomic allocation writes, and a shared post-commit discovery boundary.
+The product decisions needed to begin Stage 1 are now explicit. The architecture has a clear reuse path for commitments, recurrence eligibility, the existing derived FIFO occurrence ledger, transactions, amendments and archive infrastructure. A separate persisted occurrence table is not justified at this stage: occurrence identity is deterministic from commitment ID plus scheduled due date, and the durable allocation records can reference that key. The main implementation risks are the V11 freeze, V12 additive migration and archive v9-to-v10 work, safe coexistence with legacy FIFO links, atomic allocation writes, and a shared post-commit discovery boundary.
 
 Stage 0 is complete as a domain/technical contract. No production source, SwiftData schema, transaction data or UI was changed by this stage. The named tests above are implementation requirements and must not be represented as passing until they exist and run. Stage 1 is the next authorised implementation stage under #271.

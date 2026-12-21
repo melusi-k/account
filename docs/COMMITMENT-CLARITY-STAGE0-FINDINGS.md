@@ -81,18 +81,15 @@ Cross-cutting constraints:
 - Show factual current-period and immediately preceding-period counts, number still to answer and separate skipped count. No percentage, score, streak, ranking or judgement language.
 - If no valid comparable previous-period snapshot exists, state comparison unavailable; do not fabricate a baseline.
 
-### Important unresolved semantic mismatch
-Existing monthly-account working entries and completed snapshots appear commitment-entry oriented: a working answer is stored against a commitment, while the approved comparison denominator is occurrence-oriented. A recurring commitment can have several eligible dates in one accounting period. Counting those dates as answered from one commitment-level answer is an inference, not an explicit occurrence answer. Requiring one answer per occurrence would change the established monthly review interaction and the existing #11 semantics. This cannot be silently decided in implementation.
-
-### Required product/technical resolution before implementation
-Recommended compatible interpretation: retain one user-facing monthly answer per commitment entry; when that explicit answer is saved, treat every eligible occurrence represented by that entry as answered for aggregate occurrence counts. Document this as an aggregation rule, not as a claim that users answered each occurrence separately. Skips remain occurrence-specific and excluded. This preserves the existing review interaction while making the denominator occurrence-based.
+### Approved aggregation rule (user confirmation received 21 December 2026)
+Retain one user-facing monthly answer per commitment entry. When that explicit answer is saved, count every eligible, non-skipped occurrence represented by that entry as answered in the aggregate occurrence counts. This is an aggregation rule for the comparison projection; it does not claim the user answered each occurrence separately and does not introduce per-occurrence prompts. Skips remain occurrence-specific and excluded from numerator and denominator, and are reported separately. This preserves the established monthly review interaction while keeping the comparison denominator occurrence-based.
 
 Before coding, validate this against:
 - `MonthlyAccountEngine.eligibleOccurrences` date sets.
 - `WorkingAccountEntryRecord` answer key and save/resume behaviour.
 - `CompletedAccountEntrySnapshotRecord.eligibleOccurrenceDatesJSON` and frozen answer.
 - #11 explicit answer semantics and #12 immutable snapshot/amendment semantics.
-If the existing entry can contain only one commitment-level answer, do not add per-occurrence prompts or schema fields without a separate product decision. Record an explicit decision comment in #287 and update this contract before implementation.
+If the existing entry can contain only one commitment-level answer, preserve that model; do not add per-occurrence prompts or schema fields. Record this approved aggregation rule in the implementation PR and criterion-to-test mapping.
 
 ### Required implementation changes after resolution
 1. Create a pure comparison projection over eligible occurrence dates, explicit working answers, skipped occurrence state and the immediately preceding completed snapshot.
@@ -214,6 +211,6 @@ Each implementation PR must include: linked issue; scope/non-goals; criterion-to
 ## 7. Stage 0 completion status
 
 - #285 product decisions approved; implementation findings and required changes documented.
-- #287 product direction approved; one semantic compatibility rule (commitment-level answer aggregated across eligible occurrences) requires explicit confirmation before implementation.
+- #287 product direction and commitment-level-answer-to-occurrence aggregation rule explicitly approved; implementation may proceed after validating existing answer and snapshot semantics.
 - #286 product direction approved; technical implementation requirements documented; storage/backup limits must be decided in implementation contract before code.
 - #288 product direction approved; implementation remains blocked by FIN-15 #90 and its security/sync gate.

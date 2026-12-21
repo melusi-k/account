@@ -51,6 +51,7 @@ struct CommitmentsHomeView: View {
     @State private var showingReminderSettingsHint = false
     /// #285: the due line, read from the same model the weekly digest uses.
     @State private var dueThisWeek: DueThisWeekSummary?
+    @State private var dueOccurrences: [DueOccurrence] = []
 
     /// #284: asks the root shell to open Settings at the existing due-morning reminder control.
     var onOpenReminderSettings: () -> Void = {}
@@ -116,7 +117,7 @@ struct CommitmentsHomeView: View {
     var body: some View {
         List {
             if let dueThisWeek {
-                DueThisWeekLine(summary: dueThisWeek)
+                DueThisWeekLine(summary: dueThisWeek, occurrences: dueOccurrences)
             }
             if let presentation = checklistPresentation, presentation.isVisible {
                 SetupChecklistView(
@@ -383,6 +384,9 @@ struct CommitmentsHomeView: View {
             from: CivilDate.today(),
             accountingDay: accountingDay
         )) ?? []
+        // #285: the line names the first occurrence, and tapping it opens every occurrence the window
+        // holds, so the list is kept rather than only the summary.
+        dueOccurrences = occurrences
         dueThisWeek = DueThisWeekReader.summary(from: occurrences)
     }
 

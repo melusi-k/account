@@ -515,6 +515,11 @@ struct MonthlyWalkthroughView: View {
     }
 
     private func reloadEntries() {
+        // #225: the reload is measured as a whole, because the parts inside it are not: the entries
+        // re-read, the latest completed lookup and the answer comparison. The answer path's own steps
+        // come back in milliseconds, so this is where the rest of the screen's work would show up.
+        let interval = WalkthroughSignposts.begin(WalkthroughSignposts.Step.reloadEntries)
+        defer { interval.end() }
         let noteHadFocus = noteFieldFocused
         do {
             entries = try MonthlyAccountStore.walkthroughEntries(

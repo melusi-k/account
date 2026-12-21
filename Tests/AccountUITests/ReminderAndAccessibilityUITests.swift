@@ -50,6 +50,42 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         }
     }
 
+    /// The walkthrough timings the app recorded, read from the screen that hands them out.
+    ///
+    /// #225: this runs only on the note failure path, after the reading that already failed. It
+    /// retries nothing and types nothing. It opens Settings, reads the lines the app wrote while the
+    /// answer was taken, and hands them back for the failure message, because a failure that names
+    /// only the symptom is how this one was read wrong the first time: the field is not rebuilt, the
+    /// characters that arrive during a stall on the main thread are what goes missing.
+    @MainActor
+    private func recordedWalkthroughTimings(in app: XCUIApplication) -> String {
+        let settingsTab = app.tabBars.buttons["Settings"]
+        guard settingsTab.waitForExistence(timeout: 5) else {
+            return "  The Settings tab was not reachable, so no timings could be read."
+        }
+        settingsTab.tap()
+        let row = app.buttons["Walkthrough timings"].firstMatch
+        var swipes = 0
+        while !row.isHittable && swipes < 8 {
+            app.swipeUp()
+            swipes += 1
+        }
+        guard row.isHittable else {
+            return "  The Walkthrough timings row was not reachable in Settings."
+        }
+        row.tap()
+        guard app.navigationBars["Walkthrough timings"].waitForExistence(timeout: 10) else {
+            return "  The Walkthrough timings screen did not open."
+        }
+        let lines = app.staticTexts.allElementsBoundByIndex
+            .map(\.label)
+            .filter { $0.contains("ms") || $0.contains("logging-enabled") || $0.contains("logging-disabled") || $0.contains("restore") }
+        guard !lines.isEmpty else {
+            return "  Nothing was recorded. The flag is passed at launch, so a run that reaches here with no lines did not have it on."
+        }
+        return lines.suffix(30).map { "  \($0)" }.joined(separator: "\n")
+    }
+
     /// Names the control in a failure message. The app hierarchy alone says what is on screen but
     /// not which control was being asserted on, so a failure read only as "the control exists but
     /// cannot be tapped" and cost three runs (48605945156).
@@ -426,7 +462,13 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
     /// header reads "Commitment 1 of N", never "Commitment 1 of 1").
     @MainActor
     func testTheMonthlyAccountAndHistoryJourneyUsesLabelledControlsOnly() throws {
-        let app = launchFresh(permission: "notDetermined")
+        // #225: the walkthrough's own signposts are on for this journey, so a note failure can say
+        // which step cost the seconds the field lost instead of leaving it to be guessed at. The
+        // flag is a UserDefaults value read by the app, so nothing in the app changes for it.
+        let app = launchFresh(
+            permission: "notDetermined",
+            extraArguments: ["-walkthroughSignpostsEnabled", "YES"]
+        )
         finishSetup(app)
         addCommitment(named: "Labelled journey commitment", in: app)
 
@@ -470,12 +512,19 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
                 // read it back, so a lost keystroke fails here where it happened.
                 expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: note)
                 waitForExpectations(timeout: 5)
-                note.tapAndTypeText("Paid from the joint account", in: app)
-                XCTAssertEqual(
-                    note.value as? String,
-                    "Paid from the joint account",
-                    "The note text never reached the field, so anything after this would be testing an empty note.\n\(app.debugDescription)"
-                )
+                let typedNote = "Paid from the joint account"
+                note.tapAndTypeText(typedNote, in: app)
+                let landedNote = note.value as? String
+                if landedNote != typedNote {
+                    // The assertion is the same one: the field has to hold everything that was
+                    // typed. What changes is the failure. #225 lost characters here twice and both
+                    // times the message named only the symptom, so the app's own timings for the
+                    // answer that preceded it are read and carried in the failure.
+                    let timings = recordedWalkthroughTimings(in: app)
+                    XCTFail(
+                        "The note text never reached the field: typed \"\(typedNote)\", the field holds \"\(landedNote ?? "nil")\", so anything after this would be testing a partial note.\nRecorded walkthrough timings:\n\(timings)\n\(app.debugDescription)"
+                    )
+                }
                 // Dismiss the keyboard so the advance button stays hittable; the
                 // note itself is saved by the advance button's action either way.
                 if app.keyboards.buttons["return"].waitForExistence(timeout: 2) {
@@ -532,6 +581,11 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         row.tap()
         XCTAssertTrue(app.navigationBars["Completed account"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.staticTexts["Labelled journey commitment"].waitForExistence(timeout: 10))
+
+        // #225: the timings are printed whether or not anything failed above, so a run that passes
+        // still says what each step of the answer cost. A failure carries them in its message; this
+        // is how a green run answers the same question without a second diagnostic harness.
+        print("WALKTHROUGH-TIMINGS-BEGIN\n\(recordedWalkthroughTimings(in: app))\nWALKTHROUGH-TIMINGS-END")
     }
 
     // MARK: AC-044

@@ -114,15 +114,14 @@ struct IncomeCategoryTests {
     }
 
     @Test func aTransferCannotCarryAnyCategory() throws {
-        let context = try makeContext()
-        let salary = try category(context, "Salary")
-
+        // Asserted on the rule itself rather than through the write path: a transfer is recorded as a
+        // pair, and the pair check runs before the category check, so the write path would answer
+        // `transferMustBeRecordedAsAPair` here and this rule would never be exercised.
         #expect(throws: TransactionError.categoryNotAllowed(kind: .transfer)) {
-            _ = try TransactionManagement.create(
-                try draft(kind: .transfer, description: "To savings", categoryID: salary.id),
-                accountingDay: 1,
-                in: context
-            )
+            try TransactionRules.validateCategory(UUID(), kind: .transfer)
+        }
+        #expect(throws: Never.self) {
+            try TransactionRules.validateCategory(nil, kind: .transfer)
         }
     }
 

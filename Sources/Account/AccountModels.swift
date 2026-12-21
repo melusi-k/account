@@ -1793,6 +1793,7 @@ enum AccountSchemaV11: VersionedSchema {
     // and the row's own values. This copy exists because of exactly that - V10 pointed at the live
     // class while the class gained fields, which is how v0.2.1139 failed to open a store written by
     // v0.2.1123 with "Cannot use staged migration with an unknown model version".
+    @Model
     final class TransactionRecord {
         @Attribute(.unique) var id: UUID
         var kindRawValue: String
@@ -1898,6 +1899,7 @@ enum AccountSchemaV11: VersionedSchema {
     }
 
     // MARK: ImportBatchRecord (from Sources/Account/AccountModels.swift, frozen at version 11)
+    @Model
     final class ImportBatchRecord {
         @Attribute(.unique) var id: UUID
         /// SHA-256 of the bytes that were read, lower-case hex.

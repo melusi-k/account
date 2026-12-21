@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import SwiftData
 import Testing
@@ -42,7 +43,24 @@ struct WalkthroughAnswerCostTests {
     /// the number without failing on it. The workflow sets the variable; nothing else does, so a local
     /// run keeps the ceiling.
     private static var timingCeilingsApply: Bool {
-        ProcessInfo.processInfo.environment["ACCOUNT_TIMING_ASSERTIONS"] != "off"
+        if ProcessInfo.processInfo.environment["ACCOUNT_TIMING_ASSERTIONS"] == "off" { return false }
+        return !isRunningUnderThreadSanitizer
+    }
+
+    /// Whether this process was built with the thread sanitizer.
+    ///
+    /// The workflow sets `ACCOUNT_TIMING_ASSERTIONS=off` for the sanitizer job, and that is not
+    /// enough on its own: the value does not reach the hosted test process, so the ceiling was
+    /// still asserted there. The run on 21 December proved it — the publish measured 550ms against
+    /// the 500ms ceiling under the sanitizer, with no "ceiling not asserted" line, and failed a head
+    /// that changed one UI test file. Asking the process what it has loaded cannot be lost in
+    /// transit the way a runner's variable can: the sanitizer runtime sits inside the process it
+    /// instruments, so the process itself can say whether it is there.
+    private static var isRunningUnderThreadSanitizer: Bool {
+        if ProcessInfo.processInfo.environment["TSAN_OPTIONS"] != nil { return true }
+        // The sanitizer runtime is linked into the process it instruments and exports this symbol,
+        // so asking the process what it can resolve needs nothing to be forwarded from the runner.
+        return dlsym(UnsafeMutableRawPointer(bitPattern: -2), "__tsan_init") != nil
     }
 
     /// Asserts the ceiling where it means something, and states the number where it does not.

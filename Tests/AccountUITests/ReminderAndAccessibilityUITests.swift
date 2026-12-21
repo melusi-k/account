@@ -581,6 +581,11 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
         row.tap()
         XCTAssertTrue(app.navigationBars["Completed account"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.staticTexts["Labelled journey commitment"].waitForExistence(timeout: 10))
+
+        // #225: the timings are printed whether or not anything failed above, so a run that passes
+        // still says what each step of the answer cost. A failure carries them in its message; this
+        // is how a green run answers the same question without a second diagnostic harness.
+        print("WALKTHROUGH-TIMINGS-BEGIN\n\(recordedWalkthroughTimings(in: app))\nWALKTHROUGH-TIMINGS-END")
     }
 
     // MARK: AC-044

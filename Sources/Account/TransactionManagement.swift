@@ -186,9 +186,12 @@ enum TransactionRules {
     /// an income transaction with an income category would have been validated as an expense use and
     /// refused. The savings case stays because a contribution to a savings goal is recorded as an
     /// expense carrying a savings category (FIN-11), and that category's permitted use is its own.
+    /// `categoryKind` is optional because a stored category parses its kind from a raw value and that
+    /// parse can be nil. A nil kind falls through to the expense use, where
+    /// `FinancialCategoryRules.validate` refuses it as an unknown kind rather than guessing.
     static func categoryUse(
         for kind: TransactionKind,
-        categoryKind: FinancialCategoryKind
+        categoryKind: FinancialCategoryKind?
     ) -> FinancialCategoryUse {
         switch kind {
         case .income:

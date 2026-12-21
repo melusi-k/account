@@ -50,9 +50,13 @@ final class WalkthroughTimingsUITests: XCTestCase {
         // #225: another test in the suite can leave recorded lines in the shared container (the
         // journey test runs with the signposts on), so the empty state is produced here rather than
         // assumed from test order.
+        // The button sits below the fold, so it is scrolled to first: a tap on a control that is
+        // not hittable does nothing, and that reads afterwards as an empty screen that never
+        // appeared.
         let clearFirst = app.buttons["Clear timings"].firstMatch
-        if clearFirst.exists, clearFirst.isEnabled {
-            clearFirst.tap()
+        if clearFirst.exists {
+            XCTAssertTrue(scrollToFind(clearFirst, in: app), "The Clear timings button was never reached.")
+            if clearFirst.isEnabled { clearFirst.tap() }
         }
         let empty = app.staticTexts["Nothing has been recorded yet."].firstMatch
         XCTAssertTrue(empty.waitForExistence(timeout: 30), "The timings screen said nothing about being empty. \(app.debugDescription)")
@@ -92,6 +96,17 @@ final class WalkthroughTimingsUITests: XCTestCase {
                 "The timings screen does not show \(step). \(app.debugDescription)"
             )
         }
+        // #225: the numbers themselves, so a run's log carries what each step cost and the split
+        // between the publish and the live-activity sync does not depend on the journey test
+        // reaching its own end.
+        for _ in 0..<3 where app.collectionViews.firstMatch.exists {
+            app.collectionViews.firstMatch.swipeDown()
+        }
+        let recorded = app.staticTexts.allElementsBoundByIndex
+            .map(\.label)
+            .filter { $0.hasSuffix("ms") }
+        print("WALKTHROUGH-TIMINGS-BEGIN\n\(recorded.joined(separator: "\n"))\nWALKTHROUGH-TIMINGS-END")
+
         let populatedShot = XCTAttachment(screenshot: app.screenshot())
         populatedShot.name = "walkthrough-timings-populated"
         populatedShot.lifetime = .keepAlways

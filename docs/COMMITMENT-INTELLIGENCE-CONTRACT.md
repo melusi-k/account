@@ -191,7 +191,7 @@ Do not add import-specific or allocation fields to the frozen `TransactionRecord
 
 ### 7.2 Schema and archive
 
-- Current schema is V10. Adding allocation/suggestion records and the explicit commitment measurement/target fields requires a new schema version (V12, with V11 frozen exactly as shipped), freezing V10 correctly, adding an additive migration stage and updating schema expectations/hash tests.
+- Current schema is V11. Adding allocation/suggestion records and explicit commitment measurement/target fields requires V12: freeze V11 exactly as shipped, add an additive migration stage and update schema expectations/hash tests.
 - Do not edit any frozen schema copy. Follow `docs/SCHEMA-VERSION-POLICY.md`.
 - Add every durable record to the archive format, validation, merge/replace semantics and restore path. The current archive baseline is v9; the expected additive archive version for V12 records is v10, subject to the archive-format policy and exact implementation review. Preserve referential integrity, legacy links, occurrence history, allocation audit and suggestion status.
 - Prove file-backed V11-to-V12 migration with existing transaction/commitment/snapshot data, and prove archive v9-to-v10 export → restore/merge/replace round trips. A successful in-memory migration alone is not sufficient evidence of file-backed restore.

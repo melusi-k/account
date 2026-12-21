@@ -15,6 +15,14 @@ struct AccountApp: App {
            !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             Self.removePreviousUITestStore(keeping: name)
         }
+        // A UI-test launch may start with nothing recorded in the walkthrough timings. Debug builds
+        // only, for the same reason as the store above: the file is diagnostic output, and a shipping
+        // binary that can be told to delete it is a binary that can be told to delete something that
+        // is not its own. The walkthrough timings test asserts the screen's empty state, and that
+        // state has to be produced rather than inherited from whatever ran before it.
+        if ProcessInfo.processInfo.arguments.contains("-uiTestClearWalkthroughTimings") {
+            WalkthroughTimingsLog.clear()
+        }
         #endif
         _opener = State(initialValue: DataStoreOpener(open: Self.makeContainer))
         // Watch companion: answer refresh requests by republishing the shared snapshot.

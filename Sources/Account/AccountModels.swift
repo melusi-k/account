@@ -1756,6 +1756,199 @@ final class ImportBatchRecord {
 enum AccountSchemaV11: VersionedSchema {
     static let versionIdentifier = Schema.Version(11, 0, 0)
 
+    /// V11 shipped in v0.2.13xx and is frozen from here on: every entry below is a copy that
+    /// existed at V11, never a live class, because a live class changes shape when it gains a field
+    /// and a store V11 wrote would stop being recognised. Eighteen of the records are unchanged since
+    /// the copy named here, so those copies are reused rather than duplicated.
+    static var models: [any PersistentModel.Type] {
+        [
+            AccountSchemaV6.CategoryRecord.self,
+            AccountSchemaV6.CommitmentRecord.self,
+            AccountSchemaV6.CommitmentPauseIntervalRecord.self,
+            AccountSchemaV6.WorkingAccountRecord.self,
+            AccountSchemaV6.WorkingAccountEntryRecord.self,
+            AccountSchemaV6.CompletedAccountSnapshotRecord.self,
+            AccountSchemaV6.CompletedAccountEntrySnapshotRecord.self,
+            AccountSchemaV6.AmendmentEventRecord.self,
+            AccountSchemaV6.FinancialCategoryRecord.self,
+            AccountSchemaV6.IncomeSourceRecord.self,
+            AccountSchemaV6.ExpectedIncomeEventRecord.self,
+            TransactionRecord.self,
+            AccountSchemaV6.BudgetRecord.self,
+            AccountSchemaV6.BudgetAllocationRecord.self,
+            AccountSchemaV6.TransactionAmendmentRecord.self,
+            AccountSchemaV6.FinancialAccountRecord.self,
+            AccountSchemaV7.ReviewExplanationRecord.self,
+            AccountSchemaV7.CompletedReviewRecord.self,
+            AccountSchemaV8.SavingsGoalRecord.self,
+            AccountSchemaV9.RolloverEventRecord.self,
+            AccountSchemaV10.RolloverRuleRecord.self,
+            ImportBatchRecord.self
+        ]
+    }
+
+    // MARK: TransactionRecord (from Sources/Account/IncomeModels.swift, frozen at version 11)
+    //
+    // V11 is where FIN-17's three import fields joined the movement: the batch, the source row number
+    // and the row's own values. This copy exists because of exactly that - V10 pointed at the live
+    // class while the class gained fields, which is how v0.2.1139 failed to open a store written by
+    // v0.2.1123 with "Cannot use staged migration with an unknown model version".
+    @Model
+    final class TransactionRecord {
+        @Attribute(.unique) var id: UUID
+        var kindRawValue: String
+        var amountCanonical: String
+        var currencyCode: String
+        var dateISO: String
+        var periodStartISO: String
+        var periodEndISO: String
+        var accountID: UUID?
+        var categoryID: UUID?
+        var linkedExpectedEventID: UUID?
+        var linkedCommitmentID: UUID?
+        var linkedSavingsGoalID: UUID?
+        var linkedTransactionID: UUID?
+        var conversionEvidenceJSON: String?
+        /// FIN-07: what the movement was, in the user's own words. A defaulted field, so the store
+        /// migrates to schema V5 without a custom stage and an income receipt written by FIN-03 reads
+        /// back unchanged.
+        var descriptionText: String = ""
+        /// FIN-19: which end of a transfer this record is, `debit` or `credit`. Nil for every other
+        /// kind. A transfer pair is symmetric in shape, so this is what makes an account's balance a
+        /// signed sum (FIN-02 sections 5.7 and 7). Defaulted, so it rides the V6 stage.
+        var transferDirectionRawValue: String?
+        var note: String?
+        /// FIN-17: the import batch this movement came from, when it came from one. Defaulted, so the store
+        /// climbs to schema V11 without a custom stage and every earlier movement reads back unchanged.
+        var importBatchID: UUID?
+        /// FIN-17: the record number of the source row in the file the batch names. With the batch's file
+        /// hash this is the movement's source identity, which is what a re-import is matched on.
+        var sourceRecordNumber: Int?
+        /// FIN-17: what the file said for this row, and what the person corrected on it, as canonical JSON.
+        /// Derived from the row as read; the file itself is never kept.
+        var sourceValuesJSON: String?
+        var createdAt: Date
+        var updatedAt: Date
+
+        init(
+            id: UUID = UUID(),
+            kindRawValue: String,
+            amountCanonical: String,
+            currencyCode: String,
+            dateISO: String,
+            periodStartISO: String,
+            periodEndISO: String,
+            accountID: UUID? = nil,
+            categoryID: UUID? = nil,
+            linkedExpectedEventID: UUID? = nil,
+            linkedCommitmentID: UUID? = nil,
+            linkedSavingsGoalID: UUID? = nil,
+            linkedTransactionID: UUID? = nil,
+            conversionEvidenceJSON: String? = nil,
+            transferDirectionRawValue: String? = nil,
+            descriptionText: String = "",
+            note: String? = nil,
+            importBatchID: UUID? = nil,
+            sourceRecordNumber: Int? = nil,
+            sourceValuesJSON: String? = nil,
+            createdAt: Date = .now,
+            updatedAt: Date = .now
+        ) {
+            self.id = id
+            self.kindRawValue = kindRawValue
+            self.amountCanonical = amountCanonical
+            self.currencyCode = currencyCode
+            self.dateISO = dateISO
+            self.periodStartISO = periodStartISO
+            self.periodEndISO = periodEndISO
+            self.accountID = accountID
+            self.categoryID = categoryID
+            self.linkedExpectedEventID = linkedExpectedEventID
+            self.linkedCommitmentID = linkedCommitmentID
+            self.linkedSavingsGoalID = linkedSavingsGoalID
+            self.linkedTransactionID = linkedTransactionID
+            self.conversionEvidenceJSON = conversionEvidenceJSON
+            self.transferDirectionRawValue = transferDirectionRawValue
+            self.descriptionText = descriptionText
+            self.note = note
+            self.importBatchID = importBatchID
+            self.sourceRecordNumber = sourceRecordNumber
+            self.sourceValuesJSON = sourceValuesJSON
+            self.createdAt = createdAt
+            self.updatedAt = updatedAt
+        }
+
+        var kind: TransactionKind? { TransactionKind(rawValue: kindRawValue) }
+
+        var amount: DecimalAmount? { try? DecimalAmount(value: amountCanonical, currencyCode: currencyCode) }
+
+        var date: CivilDate? { try? CivilDate(iso8601: dateISO) }
+
+        /// Which end of a transfer this record is, when it is one.
+        var transferDirection: TransferDirection? {
+            guard let raw = transferDirectionRawValue else { return nil }
+            return TransferDirection(rawValue: raw)
+        }
+
+        /// The period the movement belongs to, as stored on the record (PRD-002 rule 4.1).
+        var period: AccountingPeriod? {
+            guard let start = try? CivilDate(iso8601: periodStartISO),
+                  let end = try? CivilDate(iso8601: periodEndISO) else { return nil }
+            return try? AccountingPeriod(startDate: start, endDate: end)
+        }
+    }
+
+    // MARK: ImportBatchRecord (from Sources/Account/AccountModels.swift, frozen at version 11)
+    @Model
+    final class ImportBatchRecord {
+        @Attribute(.unique) var id: UUID
+        /// SHA-256 of the bytes that were read, lower-case hex.
+        var fileSHA256: String
+        var fileByteCount: Int
+        /// The parser that read the file, so a later reader can tell which rules produced these rows.
+        var parserVersion: String
+        /// The bank adapter that shaped the rows, when one did. Nil for the generic CSV reader.
+        var adapterIdentifier: String?
+        /// Records the file held, header and skipped preamble included.
+        var rowCount: Int
+        /// Rows this batch added to the store.
+        var importedRowCount: Int
+        var accountID: UUID
+        var importedAt: Date
+
+        init(
+            id: UUID = UUID(),
+            fileSHA256: String,
+            fileByteCount: Int,
+            parserVersion: String,
+            adapterIdentifier: String? = nil,
+            rowCount: Int,
+            importedRowCount: Int,
+            accountID: UUID,
+            importedAt: Date = .now
+        ) {
+            self.id = id
+            self.fileSHA256 = fileSHA256
+            self.fileByteCount = fileByteCount
+            self.parserVersion = parserVersion
+            self.adapterIdentifier = adapterIdentifier
+            self.rowCount = rowCount
+            self.importedRowCount = importedRowCount
+            self.accountID = accountID
+            self.importedAt = importedAt
+        }
+    }
+}
+
+/// Category Intelligence Stage 2 (#262): the durable records the later stages learn from and review.
+///
+/// V12 adds three record types and nothing else, so the V11 to V12 stage is lightweight. It does not
+/// change any existing record's shape beyond the defaulted category metadata fields, and it does not
+/// touch transaction validation: a suggestion proposes a category for a movement that is still
+/// written through `TransactionManagement`.
+enum AccountSchemaV12: VersionedSchema {
+    static let versionIdentifier = Schema.Version(12, 0, 0)
+
     static var models: [any PersistentModel.Type] {
         [
             CategoryRecord.self,
@@ -1779,7 +1972,10 @@ enum AccountSchemaV11: VersionedSchema {
             SavingsGoalRecord.self,
             RolloverEventRecord.self,
             RolloverRuleRecord.self,
-            ImportBatchRecord.self
+            ImportBatchRecord.self,
+            CategoryRuleRecord.self,
+            CategoryCandidateRecord.self,
+            CategorySuggestionRecord.self
         ]
     }
 }
@@ -1787,24 +1983,25 @@ enum AccountSchemaV11: VersionedSchema {
 /// The schema every container opens, and the only name call sites use. A later Stage 6 record set
 /// moves this alias forward instead of renaming call sites again.
 ///
-/// This stays at the newest version, which is eleven: the frozen copies exist so an older store can
+/// This stays at the newest version, which is twelve: the frozen copies exist so an older store can
 /// climb to the version the app builds today, never so the app can open at an older one. Rolling it
 /// back would leave a store written by today's build unable to open at all.
-typealias AccountCurrentSchema = AccountSchemaV11
+typealias AccountCurrentSchema = AccountSchemaV12
 
 enum AccountMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
         [
             AccountSchemaV1.self, AccountSchemaV2.self, AccountSchemaV3.self,
             AccountSchemaV4.self, AccountSchemaV5.self, AccountSchemaV6.self, AccountSchemaV7.self,
-            AccountSchemaV8.self, AccountSchemaV9.self, AccountSchemaV10.self, AccountSchemaV11.self
+            AccountSchemaV8.self, AccountSchemaV9.self, AccountSchemaV10.self, AccountSchemaV11.self,
+            AccountSchemaV12.self
         ]
     }
 
     static var stages: [MigrationStage] {
         [
             migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7,
-            migrateV7toV8, migrateV8toV9, migrateV9toV10, migrateV10toV11
+            migrateV7toV8, migrateV8toV9, migrateV9toV10, migrateV10toV11, migrateV11toV12
         ]
     }
 
@@ -1872,6 +2069,13 @@ enum AccountMigrationPlan: SchemaMigrationPlan {
         fromVersion: AccountSchemaV10.self,
         toVersion: AccountSchemaV11.self
     )
+    /// Lightweight for the same reason as the earlier record-set stages: V12 only adds record types,
+    /// and the category metadata fields are defaulted, so no custom step is needed.
+    static let migrateV11toV12 = MigrationStage.lightweight(
+        fromVersion: AccountSchemaV11.self,
+        toVersion: AccountSchemaV12.self
+    )
+
 
     /// Lightweight because V2 only adds a record type. A store written at 1.0.0 opens at 2.0.0 with
     /// every existing record intact; the new record starts empty and the defaults are seeded after

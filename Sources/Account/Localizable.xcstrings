@@ -1,0 +1,39 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Add expected income": {
+      "extractionState": "manual"
+    },
+    "Amount": {
+      "extractionState": "manual"
+    },
+    "Date": {
+      "extractionState": "manual"
+    },
+    "How much do you expect?": {
+      "extractionState": "manual"
+    },
+    "Income source": {
+      "extractionState": "manual"
+    },
+    "That date could not be read.": {
+      "extractionState": "manual"
+    },
+    "That income source is no longer active, so nothing was added.": {
+      "extractionState": "manual"
+    },
+    "The account's store could not be opened, so nothing was added.": {
+      "extractionState": "manual"
+    },
+    "The amount has to be more than zero.": {
+      "extractionState": "manual"
+    },
+    "When do you expect it?": {
+      "extractionState": "manual"
+    },
+    "Which income source?": {
+      "extractionState": "manual"
+    }
+  },
+  "version": "1.0"
+}

@@ -39,8 +39,11 @@ final class OnceOffQuickPayScreenCaptureTests: XCTestCase {
         XCTAssertEqual(amount.value as? String, "240")
         tapVisible(app.navigationBars["Add commitment"].buttons["Save"], in: app)
 
+        // #285 draws the due line above the list, so the row the quick payment lives on can start
+        // below the fold; scroll to it instead of asserting it is already on screen.
         let capture = app.buttons["Capture-\(name)"].firstMatch
-        XCTAssertTrue(capture.waitForExistence(timeout: 50), "The due once-off has no quick payment on its list row. \(app.debugDescription)")
+        for _ in 0..<8 where !capture.isHittable { app.swipeUp() }
+        XCTAssertTrue(capture.isHittable, "The due once-off has no quick payment on its list row. \(app.debugDescription)")
         tapVisible(capture, in: app)
         XCTAssertTrue(app.buttons["Paid"].firstMatch.waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["Part paid"].firstMatch.exists)

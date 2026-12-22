@@ -30,6 +30,11 @@ struct ArchiveFinancialCategory: Codable, Hashable, Sendable {
     var canonicalKey: String?
     var isArchived: Bool
     var sortOrder: Int
+    /// Added in format 10 (#262). Absent in an older archive, which restores to nil and draws the
+    /// default token, symbol and no summary.
+    var colorTokenRawValue: String? = nil
+    var symbolName: String? = nil
+    var summary: String? = nil
     var createdAt: Date
     var updatedAt: Date
 
@@ -41,6 +46,9 @@ struct ArchiveFinancialCategory: Codable, Hashable, Sendable {
         canonicalKey = record.canonicalKey
         isArchived = record.isArchived
         sortOrder = record.sortOrder
+        colorTokenRawValue = record.colorTokenRawValue
+        symbolName = record.symbolName
+        summary = record.summary
         createdAt = record.createdAt
         updatedAt = record.updatedAt
     }

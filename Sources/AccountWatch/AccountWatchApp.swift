@@ -23,6 +23,9 @@ struct AccountWatchApp: App {
 @Observable
 final class WatchSnapshotReceiver: NSObject, WCSessionDelegate {
     private(set) var snapshot: SharedAccountSnapshot?
+    /// Why the last snapshot could not be read, if it could not. Kept apart from `snapshot` so a
+    /// failed read is never shown as "no account yet" (#393).
+    private(set) var loadFailure: String?
     private(set) var receivedAt: Date?
     private(set) var isReachable = false
 
@@ -69,10 +72,15 @@ final class WatchSnapshotReceiver: NSObject, WCSessionDelegate {
     }
 
     private func accept(_ data: Data) {
-        guard let decoded = try? JSONDecoder.snapshot.decode(SharedAccountSnapshot.self, from: data) else { return }
-        snapshot = decoded
-        receivedAt = .now
-        cache(data)
+        switch StoreRead.load({ try JSONDecoder.snapshot.decode(SharedAccountSnapshot.self, from: data) }) {
+        case .loaded(let decoded):
+            snapshot = decoded
+            loadFailure = nil
+            receivedAt = .now
+            cache(data)
+        case .failed(let reason):
+            loadFailure = reason
+        }
     }
 
     // MARK: On-watch cache
@@ -83,11 +91,13 @@ final class WatchSnapshotReceiver: NSObject, WCSessionDelegate {
     }
 
     private func loadCached() {
-        guard let url = Self.cacheURL,
-              let data = try? Data(contentsOf: url),
-              let decoded = try? JSONDecoder.snapshot.decode(SharedAccountSnapshot.self, from: data)
-        else { return }
-        snapshot = decoded
+        guard let url = Self.cacheURL, let data = try? Data(contentsOf: url) else { return }
+        switch StoreRead.load({ try JSONDecoder.snapshot.decode(SharedAccountSnapshot.self, from: data) }) {
+        case .loaded(let decoded):
+            snapshot = decoded
+        case .failed(let reason):
+            loadFailure = reason
+        }
     }
 
     private func cache(_ data: Data) {
@@ -117,6 +127,11 @@ struct WatchHomeView: View {
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                             }
+                            if receiver.loadFailure != nil {
+                                Text("The latest update could not be read")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                         Section {
                             ForEach(snapshot.entries) { entry in
@@ -129,6 +144,12 @@ struct WatchHomeView: View {
                             }
                         }
                     }
+                } else if let failure = receiver.loadFailure {
+                    ContentUnavailableView(
+                        "Could not load",
+                        systemImage: "exclamationmark.triangle",
+                        description: Text(failure)
+                    )
                 } else {
                     ContentUnavailableView(
                         "No account yet",

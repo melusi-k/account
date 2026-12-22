@@ -62,7 +62,10 @@ struct SchemaClimbAndRestoreTests {
                                          configurations: [configuration])
         let context = ModelContext(climbed)
 
-        #expect(AccountCurrentSchema.versionIdentifier == Schema.Version(11, 0, 0))
+        // The climb ends at whatever the app builds today, which SchemaExpectations owns. A literal
+        // here would have to be edited at every schema bump, and would fail for the wrong reason: the
+        // store climbed correctly to V12, and the test would say it did not because it still expected 11.
+        #expect(AccountCurrentSchema.versionIdentifier == SchemaExpectations.currentVersionIdentifier)
         let movements = try context.fetch(FetchDescriptor<TransactionRecord>())
         #expect(movements.count == 2)
         #expect(Set(movements.map(\.id)) == Set(written.movementIDs))

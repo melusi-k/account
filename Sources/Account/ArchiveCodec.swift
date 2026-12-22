@@ -442,11 +442,13 @@ enum ArchiveExporter {
             savingsGoals: savingsGoals,
             rolloverEvents: rolloverEvents,
             rolloverRules: rolloverRules,
-            reviewExplanations: reviewExplanations,
-            completedReviews: completedReviews,
+            // #262's three families sit before the review records in the payload's own declaration,
+            // and the memberwise initialiser follows that order.
             categoryRules: categoryRules,
             categoryCandidates: categoryCandidates,
-            categorySuggestions: categorySuggestions
+            categorySuggestions: categorySuggestions,
+            reviewExplanations: reviewExplanations,
+            completedReviews: completedReviews
         )
     }
 }

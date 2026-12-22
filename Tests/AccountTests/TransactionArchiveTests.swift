@@ -181,7 +181,7 @@ struct TransactionArchiveTests {
         let decoded = try ArchiveCodec.decode(try ArchiveCodec.encode(payload))
         let decodedRow = try #require(decoded.transactions?.first { $0.id == expense.id })
         #expect(decodedRow.descriptionText == "Winter coat")
-        #expect(ArchiveCodec.currentFormatVersion == 9)
+        #expect(ArchiveCodec.currentFormatVersion == 10)
     }
 
     @Test func aMovementWithoutANoteWritesNoNote() throws {

@@ -34,6 +34,14 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Record the runner
+        run: |
+          # What this image actually is, so a missing library is a fact rather than a guess.
+          cat /etc/os-release || true
+          uname -m
+          ldconfig -p | grep -i xml || echo "no libxml2 in the loader cache"
+          apt-cache policy libxml2 libxml2t64 2>&1 | head -20 || true
+
       - name: Install the pinned SwiftLint
         run: |
           # Pinned by version and checksum, the way XcodeGen is pinned in .github/actions/setup-xcodegen:

@@ -264,6 +264,13 @@ jobs:
 
   thread-sanitizer:
     name: thread-sanitizer
+    # Waits for build-and-test instead of queueing beside it. This repo's macOS capacity is roughly
+    # one machine per half hour, so two macOS jobs starting together mean the second one sits in the
+    # queue until it is cancelled ("not acquired by Runner of type hosted"): thread-sanitizer lost
+    # that race six times in a row on 2026-12-22 while build-and-test held the only machine. Running
+    # it after build-and-test costs wall-clock time but it actually gets a runner. Nothing about what
+    # it checks changes: same job, same flags, same tests.
+    needs: build-and-test
     runs-on: macos-26
     timeout-minutes: 45
     steps:

@@ -89,6 +89,8 @@ targets:
     sources:
       - path: Sources/AccountWatch
       - path: Sources/Account/SharedSnapshot.swift
+      # Shared with the app target: the same loaded/failed vocabulary for a read (#393).
+      - path: Sources/Account/LoadState.swift
     info:
       path: Config/AccountWatch-Info.plist
       properties:

@@ -8,22 +8,26 @@ struct AccountHomeView: View {
     @Environment(\.modelContext) private var modelContext
     @AppStorage("accountingDay") private var accountingDay = 1
 
-    @State private var currentOverview: MonthlyAccountPeriodOverview?
-    @State private var unansweredPeriods: [MonthlyAccountPeriodOverview] = []
-    @State private var loadError: String?
+    /// What the tab reads in one pass. Kept as one `LoadState` so a failed read cannot be shown as a
+    /// period with nothing in it (#393).
+    private struct Periods {
+        var current: MonthlyAccountPeriodOverview?
+        var unanswered: [MonthlyAccountPeriodOverview]
+    }
+
+    @State private var periods: LoadState<Periods> = .loaded(Periods(current: nil, unanswered: []))
     @State private var openAccountID: UUID?
 
     var body: some View {
         List {
-            if let currentOverview {
+            if let current = periods.value?.current {
                 Section("This period") {
-                    periodRow(currentOverview, isCurrent: true)
+                    periodRow(current, isCurrent: true)
                 }
             }
-            let missed = unansweredPeriods.filter { $0.period != currentOverview?.period }
-            if !missed.isEmpty {
+            if !missedPeriods.isEmpty {
                 Section("Waiting for answers") {
-                    ForEach(missed, id: \.period.startDate) { overview in
+                    ForEach(missedPeriods, id: \.period.startDate) { overview in
                         periodRow(overview, isCurrent: false)
                     }
                 }
@@ -42,11 +46,8 @@ struct AccountHomeView: View {
                     PastAccountsView()
                 }
             }
-            if let loadError {
-                Section {
-                    Text("The account state could not be loaded. \(loadError)")
-                        .foregroundStyle(.secondary)
-                }
+            if let failure = periods.failure {
+                CouldNotLoadSection(subject: "The account", reason: failure, retry: reload)
             }
         }
         .navigationTitle("Account")
@@ -119,23 +120,28 @@ struct AccountHomeView: View {
             }
             reload()
         } catch {
-            loadError = error.localizedDescription
+            periods = .failed(error.localizedDescription)
         }
     }
 
+    /// Every period still waiting on answers, excluding the one already shown above it.
+    private var missedPeriods: [MonthlyAccountPeriodOverview] {
+        guard let read = periods.value else { return [] }
+        return read.unanswered.filter { $0.period != read.current?.period }
+    }
+
     private func reload() {
-        do {
-            currentOverview = try MonthlyAccountStore.currentPeriodOverview(
-                accountingDay: accountingDay,
-                in: modelContext
+        periods = StoreRead.load {
+            Periods(
+                current: try MonthlyAccountStore.currentPeriodOverview(
+                    accountingDay: accountingDay,
+                    in: modelContext
+                ),
+                unanswered: try MonthlyAccountStore.unansweredPeriodOverviews(
+                    accountingDay: accountingDay,
+                    in: modelContext
+                )
             )
-            unansweredPeriods = try MonthlyAccountStore.unansweredPeriodOverviews(
-                accountingDay: accountingDay,
-                in: modelContext
-            )
-            loadError = nil
-        } catch {
-            loadError = error.localizedDescription
         }
     }
 }

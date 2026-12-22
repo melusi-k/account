@@ -342,6 +342,12 @@ extension FinancialCategoryError {
             return "Categories can only be reordered inside their own group."
         case .unsavedChangesMustBeSaved:
             return "Save your changes first."
+        case .unknownColorToken:
+            return "That colour is not one of the colours a category can use."
+        case .unknownSymbolName:
+            return "That symbol is not one of the symbols a category can use."
+        case .summaryTooLong(let maximum):
+            return "Keep the summary to \(maximum) characters or fewer."
         }
     }
 }

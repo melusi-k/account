@@ -29,7 +29,9 @@ enum ArchiveCodec {
     /// financial accounts and the transfer direction on each end of a pair. Older files stay
     /// readable; a file written by this version is rejected cleanly by an older app through the
     /// version check, not the checksum.
-    static let currentFormatVersion = 9
+    /// 10 adds the #262 Category Intelligence records: learned rules, pending candidates and the
+    /// suggestions made about them.
+    static let currentFormatVersion = 10
 
     private struct File: Codable {
         var format: String
@@ -320,6 +322,32 @@ enum ArchiveCodec {
                 problems.append("amendment \(item.id) points at a missing to snapshot")
             }
         }
+        // #262: a rule carries its scope and the account that scope allows. An archive that names a
+        // scope this build does not know, or a scope its account contradicts, is refused whole rather
+        // than restored into a record nothing can read back. A suggestion must name a candidate the
+        // same archive carries, so a restore never leaves a suggestion pointing at nothing.
+        for rule in payload.categoryRules ?? [] {
+            guard let scope = CategoryRuleScope(rawValue: rule.scopeRawValue) else {
+                problems.append("category rule \(rule.id) names an unknown scope \(rule.scopeRawValue)")
+                continue
+            }
+            if scope == .account, rule.accountID == nil {
+                problems.append("category rule \(rule.id) is account-scoped but names no account")
+            }
+            if scope == .user, rule.accountID != nil {
+                problems.append("category rule \(rule.id) is user-wide but names an account")
+            }
+            guard CategoryRuleProvenance(rawValue: rule.provenanceRawValue) != nil else {
+                problems.append("category rule \(rule.id) names an unknown provenance \(rule.provenanceRawValue)")
+                continue
+            }
+        }
+        let candidateIDs = Set((payload.categoryCandidates ?? []).map(\.id))
+        for suggestion in payload.categorySuggestions ?? [] {
+            if !candidateIDs.contains(suggestion.candidateID) {
+                problems.append("category suggestion \(suggestion.id) points at a candidate the archive does not carry")
+            }
+        }
         return problems
     }
 
@@ -383,7 +411,13 @@ enum ArchiveExporter {
             reviewExplanations: try context.fetch(FetchDescriptor<ReviewExplanationRecord>())
                 .map(ArchiveReviewExplanation.init).sorted { $0.id.uuidString < $1.id.uuidString },
             completedReviews: try context.fetch(FetchDescriptor<CompletedReviewRecord>())
-                .map(ArchiveCompletedReview.init).sorted { $0.id.uuidString < $1.id.uuidString }
+                .map(ArchiveCompletedReview.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            categoryRules: try context.fetch(FetchDescriptor<CategoryRuleRecord>())
+                .map(ArchiveCategoryRule.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            categoryCandidates: try context.fetch(FetchDescriptor<CategoryCandidateRecord>())
+                .map(ArchiveCategoryCandidate.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            categorySuggestions: try context.fetch(FetchDescriptor<CategorySuggestionRecord>())
+                .map(ArchiveCategorySuggestion.init).sorted { $0.id.uuidString < $1.id.uuidString }
         )
     }
 }

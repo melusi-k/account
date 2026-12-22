@@ -71,7 +71,11 @@ jobs:
               # The github-actions-logging reporter emits workflow annotations ("::error file=...::..."),
               # and the plain reporter emits "path:line:col: error: ...". Both are counted, so the
               # summary cannot read zero while the annotations above show findings.
-              echo "- Findings: $(grep -cE '(::error |::warning |: error: |: warning: )' "$RUNNER_TEMP/swiftlint.log" || true)"
+              # The github-actions-logging reporter writes exactly one line per finding, so the
+              # counts below are the baseline itself: GitHub only shows the first 10 error and 10
+              # warning annotations per step, which is why the annotation list looks shorter.
+              echo "- Errors: $(grep -c '::error ' "$RUNNER_TEMP/swiftlint.log" || true)"
+              echo "- Warnings: $(grep -c '::warning ' "$RUNNER_TEMP/swiftlint.log" || true)"
               echo ""
               echo '```'
               grep -E '(::error |::warning |: error: |: warning: )' "$RUNNER_TEMP/swiftlint.log" \

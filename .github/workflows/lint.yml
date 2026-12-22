@@ -27,7 +27,7 @@ jobs:
     timeout-minutes: 10
     env:
       SWIFTLINT_VERSION: '0.65.1'
-      SWIFTLINT_SHA256: 'c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0'
+      SWIFTLINT_SHA256: 'c3a1d77647ca18c1b7e9be7dbc6cd4490d26422f28814b76370244ff61970869'
     steps:
       - name: Check out source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -39,17 +39,27 @@ jobs:
           # Pinned by version and checksum, the way XcodeGen is pinned in .github/actions/setup-xcodegen:
           # the archive is verified before anything is unpacked, so a moved or tampered release fails
           # here rather than running.
+          #
+          # The asset is the artifact bundle, not `portable_swiftlint.zip`: "portable" there means a
+          # universal macOS binary, and running it on ubuntu fails with "Exec format error". The bundle
+          # carries linux/amd64 and linux/arm64 builds, so the binary is chosen by this machine's
+          # architecture instead of assumed.
           set -euo pipefail
           ARCHIVE="$RUNNER_TEMP/swiftlint.zip"
           curl --fail --show-error --silent --location --retry 3 \
-            "https://github.com/realm/SwiftLint/releases/download/$SWIFTLINT_VERSION/portable_swiftlint.zip" \
+            "https://github.com/realm/SwiftLint/releases/download/$SWIFTLINT_VERSION/SwiftLintBinary.artifactbundle.zip" \
             --output "$ARCHIVE"
           printf '%s  %s\n' "$SWIFTLINT_SHA256" "$ARCHIVE" | sha256sum --check --status
           INSTALL="$(mktemp -d "$RUNNER_TEMP/swiftlint.XXXXXX")"
           unzip -q "$ARCHIVE" -d "$INSTALL"
-          chmod +x "$INSTALL/swiftlint"
-          echo "$INSTALL" >> "$GITHUB_PATH"
-          "$INSTALL/swiftlint" version
+          case "$(uname -m)" in
+            x86_64) SWIFTLINT="$INSTALL/SwiftLintBinary.artifactbundle/linux/amd64/swiftlint" ;;
+            aarch64|arm64) SWIFTLINT="$INSTALL/SwiftLintBinary.artifactbundle/linux/arm64/swiftlint" ;;
+            *) echo "No pinned SwiftLint build for $(uname -m)." >&2; exit 1 ;;
+          esac
+          chmod +x "$SWIFTLINT"
+          echo "$(dirname "$SWIFTLINT")" >> "$GITHUB_PATH"
+          "$SWIFTLINT" version
 
       - name: Lint
         run: |

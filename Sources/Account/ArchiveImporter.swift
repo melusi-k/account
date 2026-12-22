@@ -23,6 +23,10 @@ enum ArchiveItemKind: String, Hashable, Sendable {
     case completedSnapshot
     case completedEntry
     case amendmentEvent
+    /// #262: learned rules, pending candidates and the suggestions made about them.
+    case categoryRule
+    case categoryCandidate
+    case categorySuggestion
 }
 
 /// A per-record decision. `keepLocal` and `useImported` settle a same-ID conflict (the default is
@@ -567,6 +571,35 @@ enum ArchiveImporter {
             parentSkipped: { beforeEntries.contains($0.workingAccountID) },
             make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
         )
+        // #262: the Category Intelligence records. A rule is rebuilt through its validating
+        // initialiser, so a rule the archive cannot describe stops the merge instead of being
+        // stored unreadable. Candidates come before the suggestions that name them.
+        try mergeKind(
+            payload.categoryRules ?? [], kind: .categoryRule, context: context, choices: choices, dryRun: dryRun, tally: &tally,
+            id: \.id, label: { $0.matchPattern }, localID: \CategoryRuleRecord.id,
+            localDTO: { ArchiveCategoryRule($0) }, secondaryKey: nil, localSecondary: nil,
+            similarKey: nil, localSimilar: nil,
+            parentSkipped: nil,
+            make: { try $0.makeRecord() }, update: { $0.apply(to: $1) }
+        )
+        let skippedRules = tally.skipped
+        try mergeKind(
+            payload.categoryCandidates ?? [], kind: .categoryCandidate, context: context, choices: choices, dryRun: dryRun, tally: &tally,
+            id: \.id, label: { $0.descriptionText }, localID: \CategoryCandidateRecord.id,
+            localDTO: { ArchiveCategoryCandidate($0) }, secondaryKey: nil, localSecondary: nil,
+            similarKey: nil, localSimilar: nil,
+            parentSkipped: nil,
+            make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
+        )
+        let skippedCandidates = tally.skipped.subtracting(skippedRules)
+        try mergeKind(
+            payload.categorySuggestions ?? [], kind: .categorySuggestion, context: context, choices: choices, dryRun: dryRun, tally: &tally,
+            id: \.id, label: { $0.confidenceBandRawValue }, localID: \CategorySuggestionRecord.id,
+            localDTO: { ArchiveCategorySuggestion($0) }, secondaryKey: nil, localSecondary: nil,
+            similarKey: nil, localSimilar: nil,
+            parentSkipped: { skippedCandidates.contains($0.candidateID) },
+            make: { $0.makeRecord() }, update: { $0.apply(to: $1) }
+        )
         return tally.summary
     }
 
@@ -591,7 +624,7 @@ enum ArchiveImporter {
         similarKey: ((DTO) -> String)?,
         localSimilar: ((Rec) -> String)?,
         parentSkipped: ((DTO) -> Bool)?,
-        make: (DTO) -> Rec,
+        make: (DTO) throws -> Rec,
         update: (DTO, Rec) -> Void
     ) throws {
         let locals = try context.fetch(FetchDescriptor<Rec>())
@@ -638,7 +671,7 @@ enum ArchiveImporter {
                 }
             }
             tally.summary.inserted += 1
-            if !dryRun { context.insert(make(item)) }
+            if !dryRun { context.insert(try make(item)) }
         }
     }
 

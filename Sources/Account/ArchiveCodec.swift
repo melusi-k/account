@@ -365,62 +365,85 @@ enum ArchiveExporter {
         appVersion: String? = nil,
         now: Date = .now
     ) throws -> ArchivePayload {
-        // #262: the last three families are built here rather than inside the payload expression.
-        // With them inline the whole call exceeded what the type checker will solve in reasonable
-        // time, and the compiler says so rather than guessing.
+        // #262: every family is read into its own local. Inline, the call carries twenty-five
+        // fetch-map-sort expressions and the type checker gives up on it ("unable to type-check this
+        // expression in reasonable time"), so the reading is spelled out and the payload below is
+        // nothing but names.
+        let categories = try context.fetch(FetchDescriptor<CategoryRecord>())
+            .map(ArchiveCategory.init).sorted { $0.id.uuidString < $1.id.uuidString }
+        let commitments = try context.fetch(FetchDescriptor<CommitmentRecord>())
+            .map(ArchiveCommitment.init).sorted { $0.id.uuidString < $1.id.uuidString }
+        let pauseIntervals = try context.fetch(FetchDescriptor<CommitmentPauseIntervalRecord>())
+            .map(ArchivePauseInterval.init).sorted { $0.id.uuidString < $1.id.uuidString }
+        let workingAccounts = try context.fetch(FetchDescriptor<WorkingAccountRecord>())
+            .map(ArchiveWorkingAccount.init).sorted { $0.id.uuidString < $1.id.uuidString }
+        let workingEntries = try context.fetch(FetchDescriptor<WorkingAccountEntryRecord>())
+            .map(ArchiveWorkingEntry.init).sorted { $0.id.uuidString < $1.id.uuidString }
+        let completedSnapshots = try context.fetch(FetchDescriptor<CompletedAccountSnapshotRecord>())
+            .map(ArchiveCompletedSnapshot.init).sorted { $0.id.uuidString < $1.id.uuidString }
+        let completedEntries = try context.fetch(FetchDescriptor<CompletedAccountEntrySnapshotRecord>())
+            .map(ArchiveCompletedEntry.init).sorted { $0.id.uuidString < $1.id.uuidString }
+        let amendmentEvents = try context.fetch(FetchDescriptor<AmendmentEventRecord>())
+            .map(ArchiveAmendmentEvent.init).sorted { $0.id.uuidString < $1.id.uuidString }
+        let financialCategories = try context.fetch(FetchDescriptor<FinancialCategoryRecord>())
+            .map(ArchiveFinancialCategory.init).sorted { $0.id.uuidString < $1.id.uuidString }
+        let incomeSources = try context.fetch(FetchDescriptor<IncomeSourceRecord>())
+            .map(ArchiveIncomeSource.init).sorted { $0.id.uuidString < $1.id.uuidString }
+        let expectedIncomeEvents = try context.fetch(FetchDescriptor<ExpectedIncomeEventRecord>())
+            .map(ArchiveExpectedIncomeEvent.init).sorted { $0.id.uuidString < $1.id.uuidString }
+        let transactions = try context.fetch(FetchDescriptor<TransactionRecord>())
+            .map(ArchiveTransaction.init).sorted { $0.id.uuidString < $1.id.uuidString }
+        let budgets = try context.fetch(FetchDescriptor<BudgetRecord>())
+            .map(ArchiveBudget.init).sorted { $0.id.uuidString < $1.id.uuidString }
+        let budgetAllocations = try context.fetch(FetchDescriptor<BudgetAllocationRecord>())
+            .map(ArchiveBudgetAllocation.init).sorted { $0.id.uuidString < $1.id.uuidString }
+        let financialAccounts = try context.fetch(FetchDescriptor<FinancialAccountRecord>())
+            .map(ArchiveFinancialAccount.init).sorted { $0.id.uuidString < $1.id.uuidString }
+        let transactionAmendments = try context.fetch(FetchDescriptor<TransactionAmendmentRecord>())
+            .map(ArchiveTransactionAmendment.init).sorted { $0.id.uuidString < $1.id.uuidString }
+        let savingsGoals = try context.fetch(FetchDescriptor<SavingsGoalRecord>())
+            .map(ArchiveSavingsGoal.init).sorted { $0.id.uuidString < $1.id.uuidString }
+        let rolloverEvents = try context.fetch(FetchDescriptor<RolloverEventRecord>())
+            .map(ArchiveRolloverEvent.init).sorted { $0.id.uuidString < $1.id.uuidString }
+        let rolloverRules = try context.fetch(FetchDescriptor<RolloverRuleRecord>())
+            .map(ArchiveRolloverRule.init).sorted { $0.id.uuidString < $1.id.uuidString }
+        let reviewExplanations = try context.fetch(FetchDescriptor<ReviewExplanationRecord>())
+            .map(ArchiveReviewExplanation.init).sorted { $0.id.uuidString < $1.id.uuidString }
+        let completedReviews = try context.fetch(FetchDescriptor<CompletedReviewRecord>())
+            .map(ArchiveCompletedReview.init).sorted { $0.id.uuidString < $1.id.uuidString }
         let categoryRules = try context.fetch(FetchDescriptor<CategoryRuleRecord>())
             .map(ArchiveCategoryRule.init).sorted { $0.id.uuidString < $1.id.uuidString }
         let categoryCandidates = try context.fetch(FetchDescriptor<CategoryCandidateRecord>())
             .map(ArchiveCategoryCandidate.init).sorted { $0.id.uuidString < $1.id.uuidString }
         let categorySuggestions = try context.fetch(FetchDescriptor<CategorySuggestionRecord>())
             .map(ArchiveCategorySuggestion.init).sorted { $0.id.uuidString < $1.id.uuidString }
+
         return ArchivePayload(
             createdAt: now,
             appVersion: appVersion,
             schemaVersion: "2.0.0",
             settings: ArchiveSettings.capture(from: defaults),
-            categories: try context.fetch(FetchDescriptor<CategoryRecord>())
-                .map(ArchiveCategory.init).sorted { $0.id.uuidString < $1.id.uuidString },
-            commitments: try context.fetch(FetchDescriptor<CommitmentRecord>())
-                .map(ArchiveCommitment.init).sorted { $0.id.uuidString < $1.id.uuidString },
-            pauseIntervals: try context.fetch(FetchDescriptor<CommitmentPauseIntervalRecord>())
-                .map(ArchivePauseInterval.init).sorted { $0.id.uuidString < $1.id.uuidString },
-            workingAccounts: try context.fetch(FetchDescriptor<WorkingAccountRecord>())
-                .map(ArchiveWorkingAccount.init).sorted { $0.id.uuidString < $1.id.uuidString },
-            workingEntries: try context.fetch(FetchDescriptor<WorkingAccountEntryRecord>())
-                .map(ArchiveWorkingEntry.init).sorted { $0.id.uuidString < $1.id.uuidString },
-            completedSnapshots: try context.fetch(FetchDescriptor<CompletedAccountSnapshotRecord>())
-                .map(ArchiveCompletedSnapshot.init).sorted { $0.id.uuidString < $1.id.uuidString },
-            completedEntries: try context.fetch(FetchDescriptor<CompletedAccountEntrySnapshotRecord>())
-                .map(ArchiveCompletedEntry.init).sorted { $0.id.uuidString < $1.id.uuidString },
-            amendmentEvents: try context.fetch(FetchDescriptor<AmendmentEventRecord>())
-                .map(ArchiveAmendmentEvent.init).sorted { $0.id.uuidString < $1.id.uuidString },
-            financialCategories: try context.fetch(FetchDescriptor<FinancialCategoryRecord>())
-                .map(ArchiveFinancialCategory.init).sorted { $0.id.uuidString < $1.id.uuidString },
-            incomeSources: try context.fetch(FetchDescriptor<IncomeSourceRecord>())
-                .map(ArchiveIncomeSource.init).sorted { $0.id.uuidString < $1.id.uuidString },
-            expectedIncomeEvents: try context.fetch(FetchDescriptor<ExpectedIncomeEventRecord>())
-                .map(ArchiveExpectedIncomeEvent.init).sorted { $0.id.uuidString < $1.id.uuidString },
-            transactions: try context.fetch(FetchDescriptor<TransactionRecord>())
-                .map(ArchiveTransaction.init).sorted { $0.id.uuidString < $1.id.uuidString },
-            budgets: try context.fetch(FetchDescriptor<BudgetRecord>())
-                .map(ArchiveBudget.init).sorted { $0.id.uuidString < $1.id.uuidString },
-            budgetAllocations: try context.fetch(FetchDescriptor<BudgetAllocationRecord>())
-                .map(ArchiveBudgetAllocation.init).sorted { $0.id.uuidString < $1.id.uuidString },
-            financialAccounts: try context.fetch(FetchDescriptor<FinancialAccountRecord>())
-                .map(ArchiveFinancialAccount.init).sorted { $0.id.uuidString < $1.id.uuidString },
-            transactionAmendments: try context.fetch(FetchDescriptor<TransactionAmendmentRecord>())
-                .map(ArchiveTransactionAmendment.init).sorted { $0.id.uuidString < $1.id.uuidString },
-            savingsGoals: try context.fetch(FetchDescriptor<SavingsGoalRecord>())
-                .map(ArchiveSavingsGoal.init).sorted { $0.id.uuidString < $1.id.uuidString },
-            rolloverEvents: try context.fetch(FetchDescriptor<RolloverEventRecord>())
-                .map(ArchiveRolloverEvent.init).sorted { $0.id.uuidString < $1.id.uuidString },
-            rolloverRules: try context.fetch(FetchDescriptor<RolloverRuleRecord>())
-                .map(ArchiveRolloverRule.init).sorted { $0.id.uuidString < $1.id.uuidString },
-            reviewExplanations: try context.fetch(FetchDescriptor<ReviewExplanationRecord>())
-                .map(ArchiveReviewExplanation.init).sorted { $0.id.uuidString < $1.id.uuidString },
-            completedReviews: try context.fetch(FetchDescriptor<CompletedReviewRecord>())
-                .map(ArchiveCompletedReview.init).sorted { $0.id.uuidString < $1.id.uuidString },
+            categories: categories,
+            commitments: commitments,
+            pauseIntervals: pauseIntervals,
+            workingAccounts: workingAccounts,
+            workingEntries: workingEntries,
+            completedSnapshots: completedSnapshots,
+            completedEntries: completedEntries,
+            amendmentEvents: amendmentEvents,
+            financialCategories: financialCategories,
+            incomeSources: incomeSources,
+            expectedIncomeEvents: expectedIncomeEvents,
+            transactions: transactions,
+            budgets: budgets,
+            budgetAllocations: budgetAllocations,
+            financialAccounts: financialAccounts,
+            transactionAmendments: transactionAmendments,
+            savingsGoals: savingsGoals,
+            rolloverEvents: rolloverEvents,
+            rolloverRules: rolloverRules,
+            reviewExplanations: reviewExplanations,
+            completedReviews: completedReviews,
             categoryRules: categoryRules,
             categoryCandidates: categoryCandidates,
             categorySuggestions: categorySuggestions

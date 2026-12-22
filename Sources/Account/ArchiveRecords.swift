@@ -32,6 +32,9 @@ extension ArchiveFinancialCategory {
         record.canonicalKey = canonicalKey
         record.isArchived = isArchived
         record.sortOrder = sortOrder
+        record.colorTokenRawValue = colorTokenRawValue
+        record.symbolName = symbolName
+        record.summary = summary
         record.createdAt = createdAt
         record.updatedAt = updatedAt
     }

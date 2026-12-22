@@ -1,0 +1,77 @@
+name: Lint
+
+# SwiftLint (#395). This job is cheap on purpose: it runs on ubuntu-latest, so it never competes with
+# the macOS pool that build-and-test, thread-sanitizer and the fixture jobs queue for. It is not a
+# gate yet: the rule set is being settled against the existing code, so it reports and stays green
+# while that happens. Flipping it to a gate is the change that makes the baseline clean, not this one.
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lint-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  swiftlint:
+    name: swiftlint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SWIFTLINT_VERSION: '0.65.1'
+      SWIFTLINT_SHA256: 'c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0'
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Install the pinned SwiftLint
+        run: |
+          # Pinned by version and checksum, the way XcodeGen is pinned in .github/actions/setup-xcodegen:
+          # the archive is verified before anything is unpacked, so a moved or tampered release fails
+          # here rather than running.
+          set -euo pipefail
+          ARCHIVE="$RUNNER_TEMP/swiftlint.zip"
+          curl --fail --show-error --silent --location --retry 3 \
+            "https://github.com/realm/SwiftLint/releases/download/$SWIFTLINT_VERSION/portable_swiftlint.zip" \
+            --output "$ARCHIVE"
+          printf '%s  %s\n' "$SWIFTLINT_SHA256" "$ARCHIVE" | sha256sum --check --status
+          INSTALL="$(mktemp -d "$RUNNER_TEMP/swiftlint.XXXXXX")"
+          unzip -q "$ARCHIVE" -d "$INSTALL"
+          chmod +x "$INSTALL/swiftlint"
+          echo "$INSTALL" >> "$GITHUB_PATH"
+          "$INSTALL/swiftlint" version
+
+      - name: Lint
+        run: |
+          # Not --strict: a warning is a finding to look at, not a reason to stop a merge while the
+          # baseline is still being worked down. An error-level rule still fails the step, and the
+          # step is what a reader looks at.
+          set -o pipefail
+          swiftlint lint --reporter github-actions-logging 2>&1 | tee "$RUNNER_TEMP/swiftlint.log"
+
+      - name: Count the findings
+        if: always()
+        run: |
+          {
+            echo "## SwiftLint baseline"
+            echo ""
+            if [ -f "$RUNNER_TEMP/swiftlint.log" ]; then
+              echo "- Findings: $(grep -cE 'warning:|error:' "$RUNNER_TEMP/swiftlint.log" || true)"
+              echo ""
+              echo '```'
+              grep -E 'warning:|error:' "$RUNNER_TEMP/swiftlint.log" | sed -E 's/.*\[([A-Za-z]+)\]$/\1/' | sort | uniq -c | sort -rn | head -20 || true
+              echo '```'
+            else
+              echo "No lint log was written."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

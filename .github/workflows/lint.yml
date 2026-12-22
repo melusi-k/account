@@ -68,12 +68,13 @@ jobs:
             echo "## SwiftLint baseline"
             echo ""
             if [ -f "$RUNNER_TEMP/swiftlint.log" ]; then
-              # The reporter writes "Error: ... (rule_name)" and "Warning: ... (rule_name)", one per
-              # finding, so the count and the per-rule tally come from those lines and nothing else.
-              echo "- Findings: $(grep -cE '^(Error|Warning): ' "$RUNNER_TEMP/swiftlint.log" || true)"
+              # The github-actions-logging reporter emits workflow annotations ("::error file=...::..."),
+              # and the plain reporter emits "path:line:col: error: ...". Both are counted, so the
+              # summary cannot read zero while the annotations above show findings.
+              echo "- Findings: $(grep -cE '(::error |::warning |: error: |: warning: )' "$RUNNER_TEMP/swiftlint.log" || true)"
               echo ""
               echo '```'
-              grep -E '^(Error|Warning): ' "$RUNNER_TEMP/swiftlint.log" \
+              grep -E '(::error |::warning |: error: |: warning: )' "$RUNNER_TEMP/swiftlint.log" \
                 | sed -E 's/.*\(([a-z_]+)\)$/\1/' | sort | uniq -c | sort -rn | head -20 || true
               echo '```'
             else

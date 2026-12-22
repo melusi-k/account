@@ -1,0 +1,24 @@
+# Dependabot for account (#395).
+#
+# Only the GitHub Actions ecosystem is listed on purpose. The app has no Swift Package Manager
+# dependencies: project.yml declares the targets and XcodeGen generates the project, so there is
+# nothing for the `swift` ecosystem to watch. If a package is ever added to project.yml, add the
+# ecosystem here in the same change.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Africa/Johannesburg"
+    open-pull-requests-limit: 5
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "ci"
+    # No auto-merge: an action bump is reviewed like any other change, and the pinning rule below is
+    # what makes the reviewed SHA visible in the diff.

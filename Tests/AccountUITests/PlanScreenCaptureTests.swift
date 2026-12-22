@@ -74,7 +74,10 @@ final class PlanScreenCaptureTests: XCTestCase {
         let save = app.buttons["Save"].firstMatch
         XCTAssertTrue(scrollToFind(save, in: app), "The commitment form Save button was not reachable.")
         save.tap()
-        XCTAssertTrue(app.staticTexts["Rent"].firstMatch.waitForExistence(timeout: 30), "The commitment was not saved: no Rent row appeared.")
+        // #285 draws the due line above the list, so the row this save adds can start below the
+        // fold; scroll to it instead of asserting it is already on screen.
+        let savedRent = app.staticTexts["Rent"].firstMatch
+        XCTAssertTrue(scrollToFind(savedRent, in: app), "The commitment was not saved: no Rent row appeared. \(app.debugDescription)")
 
         // The same period, now with a plan figure and a commitment in it.
         openPlan(app)

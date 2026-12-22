@@ -76,8 +76,12 @@ final class CommitmentJourneyUITests: XCTestCase {
 
         app.buttons["Save"].firstMatch.tap()
 
-        // The sheet dismisses and the new commitment is listed.
-        XCTAssertTrue(app.staticTexts["Rent"].waitForExistence(timeout: 15))
+        // The sheet dismisses and the new commitment is listed. #285 draws the due line above the
+        // list, so the row this save adds can start below the fold; scroll to it instead of
+        // asserting it is already on screen.
+        let rentRow = app.staticTexts["Rent"].firstMatch
+        for _ in 0..<8 where !(rentRow.exists && rentRow.isHittable) { app.swipeUp() }
+        XCTAssertTrue(rentRow.waitForExistence(timeout: 15))
         XCTAssertFalse(app.staticTexts["No commitments yet"].exists)
     }
 

@@ -14,38 +14,47 @@ import SwiftUI
 /// It schedules nothing and notifies nothing; that stays the digest's job.
 
 /// One occurrence the week still owes an answer for.
-struct DueOccurrence: Equatable, Sendable {
+struct DueOccurrence: Equatable, Identifiable, Sendable {
     let commitmentID: UUID
     let name: String
     let date: CivilDate
-    /// Nil when the commitment carries no amount. The line then omits the figure rather than showing
-    /// a zero the person never entered.
-    let amount: DecimalAmount?
-    /// True when the date has passed with nothing recorded against it and it was not skipped.
+    /// What this occurrence still needs, not what the commitment was for: a part-paid bill shows the
+    /// remainder. Nil when the commitment carries no amount, and the line then omits the figure rather
+    /// than showing a zero the person never entered.
+    let outstanding: DecimalAmount?
+    /// True when the date has passed with nothing recorded against it and it was not skipped. Only the
+    /// weekly digest asks for these; the Commitments line is upcoming only.
     let isBehind: Bool
+
+    /// Stable across a refresh: the commitment and the day it falls on, which is what makes two
+    /// instalments of one bill two rows rather than one row drawn twice.
+    var id: String { "\(commitmentID.uuidString)-\(date.iso8601)" }
 }
 
 /// What the Commitments line says. Nil when the week has nothing to show, so the line disappears
 /// instead of reading "0 due".
 struct DueThisWeekSummary: Equatable, Sendable {
+    /// The first occurrence in the window: the one the line names and the list opens on.
     let next: DueOccurrence
+    /// How many occurrences the window holds, counting the first.
     let dueCount: Int
-    let behindCount: Int
 
-    /// The single line. A behind occurrence leads, because that is the one still owed an answer;
-    /// otherwise the nearest upcoming one does. The count follows only when there is more than one.
+    /// The occurrences after the first one. The line counts occurrences, so two instalments of one
+    /// bill read as two, not as one commitment.
+    var moreCount: Int { max(0, dueCount - 1) }
+
+    /// The single line. The nearest occurrence leads, because the surface is upcoming only: overdue
+    /// stays in the behind experience and is never named here. The count follows only when the window
+    /// holds more than one occurrence.
     var line: String {
         var parts: [String] = []
-        parts.append(next.isBehind ? "Overdue: \(next.name)" : "Next: \(next.name)")
-        if let amount = next.amount {
+        parts.append("Next: \(next.name)")
+        if let amount = next.outstanding {
             parts.append("\(amount.currencyCode) \(amount.canonicalValue)")
         }
         parts.append(Self.shortDate(next.date))
-        if behindCount > 1 || dueCount > 1 {
-            var counts: [String] = []
-            if behindCount > 0 { counts.append("\(behindCount) behind") }
-            if dueCount > 0 { counts.append("\(dueCount) due this week") }
-            parts.append(counts.joined(separator: ", "))
+        if moreCount > 0 {
+            parts.append("and \(moreCount) more")
         }
         return parts.joined(separator: " · ")
     }
@@ -64,27 +73,64 @@ enum DueThisWeekReader {
     /// outside the main actor, so both readers can name it without an isolation hop.
     static let horizonDays = 7
 
-    /// Every occurrence from `today` through the next seven local days that is neither paid nor
-    /// skipped, plus the ones already behind in this accounting period.
+    /// The last date in the window. The window counts today, so seven dates end six days from now:
+    /// `today + 7` would be an eighth date, which is the off-by-one this constant exists to prevent.
+    static let lastDayOffset = horizonDays - 1
+
+    /// Every occurrence the window still owes an answer for, once-off commitments included.
+    ///
+    /// The surface is upcoming only. `includingBehind` is for the weekly digest, which reports what is
+    /// behind as its own figure and must keep doing so; nothing else should pass it, because an overdue
+    /// occurrence belongs to the behind experience rather than to a line that says what is next.
     @MainActor
     static func occurrences(
         in context: ModelContext,
         from today: CivilDate,
-        accountingDay: Int
+        accountingDay: Int,
+        includingBehind: Bool = false
     ) throws -> [DueOccurrence] {
         let period = try AccountingCalendarEngine.period(containing: today, accountingDay: accountingDay)
         let payments = try CommitmentPayments.linkedPayments(in: period, in: context)
-        let last = today.addingDays(horizonDays) ?? today
+        let last = today.addingDays(lastDayOffset) ?? today
         let commitments = try context.fetch(FetchDescriptor<CommitmentRecord>())
 
         var found: [DueOccurrence] = []
-        for record in commitments {
-            guard record.kindRawValue == CommitmentKind.recurring.rawValue, !record.isEnded else { continue }
+        for record in commitments where !record.isEnded {
+            let recordPayments = payments[record.id] ?? []
+
+            // A once-off commitment has exactly one occurrence: its due date. The recurring ledger
+            // returns nothing for it, which is why the line used to ignore once-off commitments
+            // entirely.
+            if record.kindRawValue == CommitmentKind.onceOff.rawValue {
+                // The record stores the once-off date as ISO text; there is no parsed property on it.
+                guard let iso = record.dueDateISO, let due = try? CivilDate(iso8601: iso) else { continue }
+                let isBehind = due < today
+                if isBehind {
+                    guard includingBehind, due >= period.startDate else { continue }
+                } else {
+                    guard due <= last else { continue }
+                }
+                let amount = CommitmentOccurrenceLedger.commitmentAmount(of: record)
+                let settled = recordPayments
+                    .filter { amount == nil || $0.amount.currencyCode == amount?.currencyCode }
+                    .reduce(Decimal(0)) { $0 + $1.settledAmount }
+                if let amount, settled >= amount.decimalValue { continue }
+                found.append(DueOccurrence(
+                    commitmentID: record.id,
+                    name: record.name,
+                    date: due,
+                    outstanding: outstanding(amount, settled: settled),
+                    isBehind: isBehind
+                ))
+                continue
+            }
+
+            guard record.kindRawValue == CommitmentKind.recurring.rawValue else { continue }
             let pauses = try CommitmentManagement.storedPauseValues(for: record.id, in: context)
             let states = try CommitmentOccurrenceLedger.states(
                 for: record,
                 pauses: pauses,
-                payments: payments[record.id] ?? [],
+                payments: recordPayments,
                 from: period.startDate,
                 count: 31
             )
@@ -93,7 +139,7 @@ enum DueThisWeekReader {
                 if isBehind {
                     // An occurrence from an earlier period was answered by that period's account, so
                     // calling it behind again would be a second verdict on a closed month.
-                    guard state.date >= period.startDate else { continue }
+                    guard includingBehind, state.date >= period.startDate else { continue }
                 } else {
                     guard state.date <= last else { continue }
                 }
@@ -101,7 +147,7 @@ enum DueThisWeekReader {
                     commitmentID: record.id,
                     name: record.name,
                     date: state.date,
-                    amount: state.amount,
+                    outstanding: outstanding(state.amount, settled: state.settled),
                     isBehind: isBehind
                 ))
             }
@@ -109,32 +155,54 @@ enum DueThisWeekReader {
         return found
     }
 
-    /// The line for a week, or nil when there is nothing to say. A behind occurrence leads; otherwise
-    /// the nearest date does. Ties break by name, then by commitment id, so the line is deterministic.
+    /// What an occurrence still needs, as an amount in the commitment's own currency. Nil when the
+    /// commitment carries no amount: an unknown amount is omitted, never shown as zero.
+    static func outstanding(_ amount: DecimalAmount?, settled: Decimal) -> DecimalAmount? {
+        guard let amount else { return nil }
+        let remaining = amount.decimalValue - settled
+        guard remaining > 0 else { return nil }
+        return try? DecimalAmount(
+            value: NSDecimalNumber(decimal: remaining).stringValue,
+            currencyCode: amount.currencyCode
+        )
+    }
+
+    /// The line for a week, or nil when there is nothing to say.
+    ///
+    /// Order is due date ascending, then the larger outstanding amount first when the two amounts are
+    /// in the same currency, then name, then commitment id. Two amounts in different currencies are not
+    /// compared here: without a conversion in hand the alphabetical order is the deterministic answer,
+    /// and a guessed ordering would put one bill above another for no reason the person could see.
     static func summary(from occurrences: [DueOccurrence]) -> DueThisWeekSummary? {
-        guard !occurrences.isEmpty else { return nil }
-        let ordered = occurrences.sorted { lhs, rhs in
-            if lhs.isBehind != rhs.isBehind { return lhs.isBehind }
+        let ordered = orderedUpcoming(occurrences)
+        guard let next = ordered.first else { return nil }
+        return DueThisWeekSummary(next: next, dueCount: ordered.count)
+    }
+
+    /// The occurrences the line counts and the list shows, in the one order both use.
+    static func orderedUpcoming(_ occurrences: [DueOccurrence]) -> [DueOccurrence] {
+        let upcoming = occurrences.filter { !$0.isBehind }
+        return upcoming.sorted { lhs, rhs in
             if lhs.date != rhs.date { return lhs.date < rhs.date }
+            if let left = lhs.outstanding, let right = rhs.outstanding,
+               left.currencyCode == right.currencyCode,
+               left.decimalValue != right.decimalValue {
+                return left.decimalValue > right.decimalValue
+            }
             if lhs.name != rhs.name { return lhs.name < rhs.name }
             return lhs.commitmentID.uuidString < rhs.commitmentID.uuidString
         }
-        guard let next = ordered.first else { return nil }
-        return DueThisWeekSummary(
-            next: next,
-            dueCount: occurrences.filter { !$0.isBehind }.count,
-            behindCount: occurrences.filter(\.isBehind).count
-        )
     }
 }
 
 /// #285 — the one line at the top of Commitments. It is a row, not a banner: it scrolls away with the
-/// list, it never covers a commitment, and tapping it opens the commitment it names.
+/// list, it never covers a commitment, and tapping it opens the list of everything the window holds.
 struct DueThisWeekLine: View {
     let summary: DueThisWeekSummary
+    let occurrences: [DueOccurrence]
 
     var body: some View {
-        NavigationLink(destination: CommitmentDetailView(commitmentID: summary.next.commitmentID)) {
+        NavigationLink(destination: DueThisWeekListView(occurrences: occurrences)) {
             HStack(spacing: 10) {
                 Image(systemName: summary.next.isBehind ? "exclamationmark.circle" : "calendar")
                     .foregroundStyle(summary.next.isBehind ? Color.orange : Color.secondary)
@@ -149,5 +217,34 @@ struct DueThisWeekLine: View {
             .contentShape(Rectangle())
         }
         .accessibilityIdentifier("DueThisWeekLine")
+    }
+}
+
+/// #285 — every occurrence the window holds, in the order the line uses. One row per occurrence, so two
+/// instalments of one bill are two rows, and a part-paid one shows what it still needs rather than what
+/// the commitment was for.
+struct DueThisWeekListView: View {
+    let occurrences: [DueOccurrence]
+
+    var body: some View {
+        List {
+            ForEach(DueThisWeekReader.orderedUpcoming(occurrences)) { occurrence in
+                NavigationLink(destination: CommitmentDetailView(commitmentID: occurrence.commitmentID)) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(occurrence.name)
+                        HStack(spacing: 6) {
+                            Text(DueThisWeekSummary.shortDate(occurrence.date))
+                            if let amount = occurrence.outstanding {
+                                Text("\(amount.currencyCode) \(amount.canonicalValue)")
+                            }
+                        }
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Due this week")
+        .accessibilityIdentifier("DueThisWeekList")
     }
 }

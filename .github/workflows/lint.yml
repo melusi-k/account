@@ -1,0 +1,87 @@
+name: Lint
+
+# SwiftLint (#395). This job is cheap on purpose: it runs on ubuntu-latest, so it never competes with
+# the macOS pool that build-and-test, thread-sanitizer and the fixture jobs queue for. It is not a
+# gate yet: the rule set is being settled against the existing code, so it reports and stays green
+# while that happens. Flipping it to a gate is the change that makes the baseline clean, not this one.
+#
+# SwiftLint runs from its published image, pinned by digest, rather than from the release archives.
+# The archives are not usable here: `portable_swiftlint.zip` is a universal macOS binary ("Exec
+# format error" on Linux), and the Linux binary in `SwiftLintBinary.artifactbundle.zip` links
+# libxml2.so.2, which this image neither carries nor offers as an installable package (libxml2 and
+# libxml2t64 are both unavailable in its apt sources). The image carries the binary and its runtime.
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lint-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  swiftlint:
+    name: swiftlint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # ghcr.io/realm/swiftlint:0.65.1, pinned by digest so a moved tag cannot change what runs.
+      SWIFTLINT_IMAGE: 'ghcr.io/realm/swiftlint@sha256:f47e083201e47a136cda5ae847595bfe00226c444ca226fa74fa5dc648a9b057'
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Lint
+        run: |
+          # Findings are reported, not enforced, while the baseline is being worked down: SwiftLint
+          # exits non-zero on any violation, so its status is read and recorded rather than obeyed.
+          # What does fail the job is SwiftLint not running at all, which is the case this check exists
+          # to catch.
+          set +e
+          docker run --rm \
+            --volume "$GITHUB_WORKSPACE:/work" \
+            --workdir /work \
+            --entrypoint swiftlint \
+            "$SWIFTLINT_IMAGE" \
+            lint --reporter github-actions-logging 2>&1 | tee "$RUNNER_TEMP/swiftlint.log"
+          STATUS="${PIPESTATUS[0]}"
+          if ! grep -q "Linting '" "$RUNNER_TEMP/swiftlint.log"; then
+            echo "SwiftLint did not run: see the log above." >&2
+            exit 1
+          fi
+          echo "SwiftLint exited $STATUS. Its findings are reported above and counted below; this job does not gate yet."
+          exit 0
+
+      - name: Count the findings
+        if: always()
+        run: |
+          {
+            echo "## SwiftLint baseline"
+            echo ""
+            if [ -f "$RUNNER_TEMP/swiftlint.log" ]; then
+              # The github-actions-logging reporter emits workflow annotations ("::error file=...::..."),
+              # and the plain reporter emits "path:line:col: error: ...". Both are counted, so the
+              # summary cannot read zero while the annotations above show findings.
+              # The github-actions-logging reporter writes exactly one line per finding, so the
+              # counts below are the baseline itself: GitHub only shows the first 10 error and 10
+              # warning annotations per step, which is why the annotation list looks shorter.
+              echo "- Errors: $(grep -c '::error ' "$RUNNER_TEMP/swiftlint.log" || true)"
+              echo "- Warnings: $(grep -c '::warning ' "$RUNNER_TEMP/swiftlint.log" || true)"
+              echo ""
+              echo '```'
+              grep -E '(::error |::warning |: error: |: warning: )' "$RUNNER_TEMP/swiftlint.log" \
+                | sed -E 's/.*\(([a-z_]+)\)$/\1/' | sort | uniq -c | sort -rn | head -20 || true
+              echo '```'
+            else
+              echo "No lint log was written."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

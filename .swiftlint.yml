@@ -1,0 +1,46 @@
+# SwiftLint for account (#395).
+#
+# The job that runs this is deliberately not a gate yet. It reports the baseline while the rule set
+# is settled; the rules below are ones this repository already follows, so a clean run means nothing
+# new slipped in. A rule that would fire on code the owner has accepted is disabled here with the
+# reason, rather than quietly satisfied by a list of exclusions.
+disabled_rules:
+  # 643 lines in Sources and Tests are longer than 120 characters today, the longest 585. The width
+  # this codebase wants is a formatting decision, not a lint job's, so this stays off until that pass.
+  - line_length
+  # Work is tracked in GitHub issues. Policing TODO comments in lint adds noise and finds nothing.
+  - todo
+  # review-rules already refuses trailing whitespace in a patch (`git diff --check`), which is the
+  # place where it can actually stop a commit.
+  - trailing_whitespace
+
+opt_in_rules:
+  - empty_count
+  - explicit_init
+  - redundant_nil_coalescing
+  - unneeded_parentheses_in_closure_argument
+  - yoda_condition
+
+force_cast: error
+force_try: error
+
+identifier_name:
+  min_length:
+    warning: 2
+  excluded:
+    - id
+
+type_name:
+  min_length: 3
+
+file_length:
+  warning: 600
+  error: 1200
+
+function_body_length:
+  warning: 120
+  error: 300
+
+excluded:
+  - .build
+  - account.xcodeproj

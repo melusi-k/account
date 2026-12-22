@@ -59,6 +59,12 @@ jobs:
           esac
           chmod +x "$SWIFTLINT"
           echo "$(dirname "$SWIFTLINT")" >> "$GITHUB_PATH"
+          # The Linux build links libxml2, which this image does not carry by default: without it the
+          # binary fails with "error while loading shared libraries: libxml2.so.2".
+          if ! ldconfig -p | grep -q 'libxml2\.so\.2'; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends libxml2
+          fi
           "$SWIFTLINT" version
 
       - name: Lint

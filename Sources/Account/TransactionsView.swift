@@ -34,6 +34,9 @@ struct TransactionsView: View {
     var body: some View {
         List {
             navigationSection
+            if let failure = readFailure {
+                CouldNotLoadSection(subject: "These movements", reason: failure)
+            }
             totalsSection
             filterSection
             movementsSection
@@ -154,8 +157,7 @@ struct TransactionsView: View {
 
     @ViewBuilder
     private var totalsSection: some View {
-        if let period = currentPeriod {
-            let actuals = (try? TransactionManagement.actuals(in: period, in: modelContext)) ?? TransactionActuals()
+        if let period = currentPeriod, let actuals = actualsState.value {
             Section {
                 LabeledContent("Period", value: "\(period.startDate.iso8601) to \(period.endDate.iso8601)")
                 if actuals.income.isEmpty {
@@ -214,13 +216,14 @@ struct TransactionsView: View {
     @ViewBuilder
     private var movementsSection: some View {
         Section {
-            let rows = filteredRows
-            if rows.isEmpty {
-                Text("Nothing recorded for this filter.")
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(rows) { row in
-                rowView(row)
+            if let rows = rowsState.value {
+                if rows.isEmpty {
+                    Text("Nothing recorded for this filter.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(rows) { row in
+                    rowView(row)
+                }
             }
         } header: {
             Text("Movements")
@@ -357,24 +360,45 @@ struct TransactionsView: View {
         }
     }
 
-    private var categories: [FinancialCategoryRecord] {
-        (try? FinancialCategoryManagement.all(in: modelContext)) ?? []
+    /// Each read keeps its outcome, so a failure is shown as a failure instead of an empty register
+    /// (#393).
+    private var categoriesState: LoadState<[FinancialCategoryRecord]> {
+        StoreRead.load { try FinancialCategoryManagement.all(in: modelContext) }
     }
 
-    private var accounts: [FinancialAccountRecord] {
-        (try? FinancialAccountManagement.active(in: modelContext)) ?? []
+    private var categories: [FinancialCategoryRecord] { categoriesState.value ?? [] }
+
+    private var accountsState: LoadState<[FinancialAccountRecord]> {
+        StoreRead.load { try FinancialAccountManagement.active(in: modelContext) }
     }
 
-    private var filteredRows: [TransactionRecord] {
-        guard let period = currentPeriod else { return [] }
-        return (try? TransactionManagement.transactions(
-            in: period,
-            kind: kindFilter,
-            categoryID: categoryFilter,
-            accountID: accountFilter,
-            searchText: searchText,
-            in: modelContext
-        )) ?? []
+    private var accounts: [FinancialAccountRecord] { accountsState.value ?? [] }
+
+    private var rowsState: LoadState<[TransactionRecord]> {
+        guard let period = currentPeriod else { return .loaded([]) }
+        return StoreRead.load {
+            try TransactionManagement.transactions(
+                in: period,
+                kind: kindFilter,
+                categoryID: categoryFilter,
+                accountID: accountFilter,
+                searchText: searchText,
+                in: modelContext
+            )
+        }
+    }
+
+    private var filteredRows: [TransactionRecord] { rowsState.value ?? [] }
+
+    private var actualsState: LoadState<TransactionActuals> {
+        guard let period = currentPeriod else { return .loaded(TransactionActuals()) }
+        return StoreRead.load { try TransactionManagement.actuals(in: period, in: modelContext) }
+    }
+
+    /// The first read on this screen that failed. The screen re-reads on every render, so there is
+    /// nothing to press to try again: leaving and returning is the retry.
+    private var readFailure: String? {
+        actualsState.failure ?? rowsState.failure ?? categoriesState.failure ?? accountsState.failure
     }
 
     private var preferredCurrency: String {

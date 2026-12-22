@@ -101,7 +101,7 @@ struct CategoryIntelligenceSchemaMigrationTests {
         let imported = try #require(movements.first { $0.importBatchID != nil })
         #expect(imported.importBatchID == written.batchID, "the import batch link survived the climb")
         #expect(imported.sourceRecordNumber == 7, "the source row number survived the climb")
-        #expect(imported.amountCanonical == "285.5")
+        #expect(imported.amountCanonical == "285.50", "the stored amount is kept as written, not re-formatted")
         #expect(imported.categoryID == written.categoryID)
         #expect(try context.fetch(FetchDescriptor<FinancialCategoryRecord>()).count == 1)
         #expect(try context.fetch(FetchDescriptor<FinancialAccountRecord>()).count == 1)

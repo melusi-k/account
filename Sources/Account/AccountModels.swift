@@ -1942,12 +1942,189 @@ enum AccountSchemaV11: VersionedSchema {
 
 /// Category Intelligence Stage 2 (#262): the durable records the later stages learn from and review.
 ///
-/// V12 adds three record types and nothing else, so the V11 to V12 stage is lightweight. It does not
-/// change any existing record's shape beyond the defaulted category metadata fields, and it does not
-/// touch transaction validation: a suggestion proposes a category for a movement that is still
-/// written through `TransactionManagement`.
+/// V12 shipped in v0.2.1325 and is frozen from here on. Every entry below is a copy that existed at
+/// V12, never a live class, for the reason the alias further down spells out: a shipped store records
+/// the model set of the version that wrote it, and a live class changes shape the moment it gains a
+/// field. Twenty-two of V12's entities are unchanged since the copy named here, so those copies are
+/// reused; the three Category Intelligence records were introduced at V12 and are copied here.
 enum AccountSchemaV12: VersionedSchema {
     static let versionIdentifier = Schema.Version(12, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        [
+            AccountSchemaV6.CategoryRecord.self,
+            AccountSchemaV6.CommitmentRecord.self,
+            AccountSchemaV6.CommitmentPauseIntervalRecord.self,
+            AccountSchemaV6.WorkingAccountRecord.self,
+            AccountSchemaV6.WorkingAccountEntryRecord.self,
+            AccountSchemaV6.CompletedAccountSnapshotRecord.self,
+            AccountSchemaV6.CompletedAccountEntrySnapshotRecord.self,
+            AccountSchemaV6.AmendmentEventRecord.self,
+            AccountSchemaV6.FinancialCategoryRecord.self,
+            AccountSchemaV6.IncomeSourceRecord.self,
+            AccountSchemaV6.ExpectedIncomeEventRecord.self,
+            AccountSchemaV11.TransactionRecord.self,
+            AccountSchemaV6.BudgetRecord.self,
+            AccountSchemaV6.BudgetAllocationRecord.self,
+            AccountSchemaV6.TransactionAmendmentRecord.self,
+            AccountSchemaV6.FinancialAccountRecord.self,
+            AccountSchemaV7.ReviewExplanationRecord.self,
+            AccountSchemaV7.CompletedReviewRecord.self,
+            AccountSchemaV8.SavingsGoalRecord.self,
+            AccountSchemaV9.RolloverEventRecord.self,
+            AccountSchemaV10.RolloverRuleRecord.self,
+            AccountSchemaV11.ImportBatchRecord.self,
+            CategoryRuleRecord.self,
+            CategoryCandidateRecord.self,
+            CategorySuggestionRecord.self
+        ]
+    }
+
+    // MARK: Category Intelligence records (from Sources/Account/CategoryIntelligenceModels.swift,
+    // frozen at version 12)
+    //
+    // V12 is where these three arrived, so it holds the copies: a store written by a V12 build
+    // records these shapes, and the live classes must be free to grow without changing them.
+
+    @Model
+    final class CategoryRuleRecord {
+        @Attribute(.unique) var id: UUID
+        var scopeRawValue: String
+        var accountID: UUID?
+        var transactionKindRawValue: String
+        var matchPattern: String
+        var targetCategoryID: UUID
+        var isEnabled: Bool
+        var provenanceRawValue: String
+        var evidenceJSON: String?
+        var isSuppressed: Bool
+        var createdAt: Date
+        var updatedAt: Date
+
+        init(
+            id: UUID,
+            scopeRawValue: String,
+            accountID: UUID?,
+            transactionKindRawValue: String,
+            matchPattern: String,
+            targetCategoryID: UUID,
+            isEnabled: Bool,
+            provenanceRawValue: String,
+            evidenceJSON: String?,
+            isSuppressed: Bool,
+            createdAt: Date,
+            updatedAt: Date
+        ) {
+            self.id = id
+            self.scopeRawValue = scopeRawValue
+            self.accountID = accountID
+            self.transactionKindRawValue = transactionKindRawValue
+            self.matchPattern = matchPattern
+            self.targetCategoryID = targetCategoryID
+            self.isEnabled = isEnabled
+            self.provenanceRawValue = provenanceRawValue
+            self.evidenceJSON = evidenceJSON
+            self.isSuppressed = isSuppressed
+            self.createdAt = createdAt
+            self.updatedAt = updatedAt
+        }
+    }
+
+    @Model
+    final class CategoryCandidateRecord {
+        @Attribute(.unique) var id: UUID
+        var transactionKindRawValue: String
+        var amountCanonical: String
+        var currencyCode: String
+        var dateISO: String
+        var descriptionText: String
+        var accountID: UUID?
+        var sourceContextJSON: String?
+        var committedTransactionID: UUID?
+        var createdAt: Date
+        var updatedAt: Date
+
+        init(
+            id: UUID,
+            transactionKindRawValue: String,
+            amountCanonical: String,
+            currencyCode: String,
+            dateISO: String,
+            descriptionText: String,
+            accountID: UUID?,
+            sourceContextJSON: String?,
+            committedTransactionID: UUID?,
+            createdAt: Date,
+            updatedAt: Date
+        ) {
+            self.id = id
+            self.transactionKindRawValue = transactionKindRawValue
+            self.amountCanonical = amountCanonical
+            self.currencyCode = currencyCode
+            self.dateISO = dateISO
+            self.descriptionText = descriptionText
+            self.accountID = accountID
+            self.sourceContextJSON = sourceContextJSON
+            self.committedTransactionID = committedTransactionID
+            self.createdAt = createdAt
+            self.updatedAt = updatedAt
+        }
+    }
+
+    @Model
+    final class CategorySuggestionRecord {
+        @Attribute(.unique) var id: UUID
+        var candidateID: UUID
+        var proposedCategoryID: UUID?
+        var proposedNewCategoryName: String?
+        var evidenceJSON: String?
+        var confidenceBandRawValue: String
+        var statusRawValue: String
+        var operationID: UUID
+        var committedTransactionID: UUID?
+        var outcomeErrorText: String?
+        var createdAt: Date
+        var updatedAt: Date
+
+        init(
+            id: UUID,
+            candidateID: UUID,
+            proposedCategoryID: UUID?,
+            proposedNewCategoryName: String?,
+            evidenceJSON: String?,
+            confidenceBandRawValue: String,
+            statusRawValue: String,
+            operationID: UUID,
+            committedTransactionID: UUID?,
+            outcomeErrorText: String?,
+            createdAt: Date,
+            updatedAt: Date
+        ) {
+            self.id = id
+            self.candidateID = candidateID
+            self.proposedCategoryID = proposedCategoryID
+            self.proposedNewCategoryName = proposedNewCategoryName
+            self.evidenceJSON = evidenceJSON
+            self.confidenceBandRawValue = confidenceBandRawValue
+            self.statusRawValue = statusRawValue
+            self.operationID = operationID
+            self.committedTransactionID = committedTransactionID
+            self.outcomeErrorText = outcomeErrorText
+            self.createdAt = createdAt
+            self.updatedAt = updatedAt
+        }
+    }
+}
+
+/// Category Intelligence Stage 2 (#262) part B: the category metadata fields, and the version every
+/// container opens from here.
+///
+/// V13 adds three defaulted fields to `FinancialCategoryRecord` and nothing else, so the V12 to V13
+/// stage is lightweight. It exists because V12 shipped: a V12 store was written against the shape
+/// `FinancialCategoryRecord` had before these fields, and adding them under V12 would change the model
+/// set of a version already in the wild, which is how v0.2.1139 failed to open a v0.2.1123 store.
+enum AccountSchemaV13: VersionedSchema {
+    static let versionIdentifier = Schema.Version(13, 0, 0)
 
     static var models: [any PersistentModel.Type] {
         [
@@ -1983,10 +2160,10 @@ enum AccountSchemaV12: VersionedSchema {
 /// The schema every container opens, and the only name call sites use. A later Stage 6 record set
 /// moves this alias forward instead of renaming call sites again.
 ///
-/// This stays at the newest version, which is twelve: the frozen copies exist so an older store can
+/// This stays at the newest version, which is thirteen: the frozen copies exist so an older store can
 /// climb to the version the app builds today, never so the app can open at an older one. Rolling it
 /// back would leave a store written by today's build unable to open at all.
-typealias AccountCurrentSchema = AccountSchemaV12
+typealias AccountCurrentSchema = AccountSchemaV13
 
 enum AccountMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
@@ -1994,14 +2171,15 @@ enum AccountMigrationPlan: SchemaMigrationPlan {
             AccountSchemaV1.self, AccountSchemaV2.self, AccountSchemaV3.self,
             AccountSchemaV4.self, AccountSchemaV5.self, AccountSchemaV6.self, AccountSchemaV7.self,
             AccountSchemaV8.self, AccountSchemaV9.self, AccountSchemaV10.self, AccountSchemaV11.self,
-            AccountSchemaV12.self
+            AccountSchemaV12.self, AccountSchemaV13.self
         ]
     }
 
     static var stages: [MigrationStage] {
         [
             migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7,
-            migrateV7toV8, migrateV8toV9, migrateV9toV10, migrateV10toV11, migrateV11toV12
+            migrateV7toV8, migrateV8toV9, migrateV9toV10, migrateV10toV11, migrateV11toV12,
+            migrateV12toV13
         ]
     }
 
@@ -2074,6 +2252,14 @@ enum AccountMigrationPlan: SchemaMigrationPlan {
     static let migrateV11toV12 = MigrationStage.lightweight(
         fromVersion: AccountSchemaV11.self,
         toVersion: AccountSchemaV12.self
+    )
+
+    /// Lightweight for the same reason as V1 to V2: V13 adds three defaulted fields to one record and
+    /// no record types, so the store climbs without a custom stage. The version is still new, because
+    /// V12 shipped and a shipped version's model set must not change under it.
+    static let migrateV12toV13 = MigrationStage.lightweight(
+        fromVersion: AccountSchemaV12.self,
+        toVersion: AccountSchemaV13.self
     )
 
 

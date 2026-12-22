@@ -58,7 +58,10 @@ struct AddExpectedIncomeIntent: AppIntent {
             primary: UserDefaults.standard.string(forKey: Self.primaryCurrencyKey) ?? "",
             firstSourceCurrency: activeRecords.first?.expectedCurrencyCode
         )
-        let decimal = try DecimalAmount(value: Self.canonicalAmountText(amount), currencyCode: currency)
+        let decimal = try DecimalAmount(
+            value: Self.canonicalAmountText(amount, currencyCode: currency),
+            currencyCode: currency
+        )
         let accountingDay = UserDefaults.standard.object(forKey: FirstLaunchSetup.accountingDayKey) as? Int ?? 1
 
         _ = try IncomeManagement.createEvent(
@@ -105,10 +108,18 @@ struct AddExpectedIncomeIntent: AppIntent {
         return "ZAR"
     }
 
-    /// The amount as `DecimalAmount` takes it. Two fraction digits, which is what a spoken amount
-    /// carries; a currency with no minor units rounds through the same text.
-    static func canonicalAmountText(_ amount: Double) -> String {
-        String(format: "%.2f", amount)
+    /// The amount as `DecimalAmount` takes it, in the currency's own minor units.
+    ///
+    /// Siri and Shortcuts hand a spoken number over as a `Double`: AppIntents has no `Decimal`
+    /// parameter type, so the binary value is confined to this one boundary. It becomes a `Decimal`
+    /// here, is rounded once to the currency's minor units (0 for JPY, 3 for KWD, 2 for ZAR), and is
+    /// handed on as text, which is what `DecimalAmount` validates. Nothing after this point is a
+    /// binary float, and nothing rounds to a hardcoded two places.
+    static func canonicalAmountText(_ amount: Double, currencyCode: String) -> String {
+        var value = Decimal(amount)
+        var rounded = Decimal()
+        NSDecimalRound(&rounded, &value, ISO4217.minorUnit(for: currencyCode) ?? 2, .plain)
+        return NSDecimalNumber(decimal: rounded).stringValue
     }
 
     /// The key `IncomeView` writes the app's primary currency under.

@@ -136,6 +136,20 @@ enum ArchiveImporter {
             if let completedReviews = payload.completedReviews {
                 try reconcile(completedReviews, in: context, id: \.id, localID: \CompletedReviewRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
             }
+            // #262: the Category Intelligence records, which an archive written before format 10 does
+            // not carry. A rule's initialiser is where its scope is enforced, so it is built through
+            // the throwing reconcile and a rule that cannot be built fails the whole restore rather
+            // than being dropped on its own.
+            if let categoryRules = payload.categoryRules {
+                try reconcileThrowing(categoryRules, in: context, id: \.id, localID: \CategoryRuleRecord.id) { try $0.makeRecord() } update: { $0.apply(to: $1) }
+            }
+            // Candidates before suggestions: a suggestion names the candidate it is about.
+            if let categoryCandidates = payload.categoryCandidates {
+                try reconcile(categoryCandidates, in: context, id: \.id, localID: \CategoryCandidateRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
+            }
+            if let categorySuggestions = payload.categorySuggestions {
+                try reconcile(categorySuggestions, in: context, id: \.id, localID: \CategorySuggestionRecord.id) { $0.makeRecord() } update: { $0.apply(to: $1) }
+            }
             // The amendment audit comes after the movements it describes, and a backup written before
             // the amendment path existed carries no opinion about it.
             if let transactionAmendments = payload.transactionAmendments {
@@ -189,6 +203,34 @@ enum ArchiveImporter {
                 update(item, existing)
             } else {
                 context.insert(make(item))
+            }
+        }
+    }
+
+    /// `reconcile` for a record whose initialiser validates: the same matching and deletion, with a
+    /// `make` that can refuse. One record that cannot be built rolls the whole restore back, which is
+    /// the behaviour an archive with an unreadable record should have.
+    @MainActor
+    private static func reconcileThrowing<DTO, Rec: PersistentModel>(
+        _ items: [DTO],
+        in context: ModelContext,
+        id: KeyPath<DTO, UUID>,
+        localID: KeyPath<Rec, UUID>,
+        make: (DTO) throws -> Rec,
+        update: (DTO, Rec) -> Void
+    ) throws {
+        let locals = try context.fetch(FetchDescriptor<Rec>())
+        var byID: [UUID: Rec] = [:]
+        for record in locals { byID[record[keyPath: localID]] = record }
+        let incoming = Set(items.map { $0[keyPath: id] })
+        for record in locals where !incoming.contains(record[keyPath: localID]) {
+            context.delete(record)
+        }
+        for item in items {
+            if let existing = byID[item[keyPath: id]] {
+                update(item, existing)
+            } else {
+                context.insert(try make(item))
             }
         }
     }

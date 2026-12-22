@@ -4,6 +4,12 @@ name: Screen capture
 # light and dark, published on a branch so the images can be looked at without a device. This is a
 # dispatch, not a gate: it never runs on a pull request and cannot fail one.
 
+# The Xcode these jobs use is named here instead of inherited from whatever the image defaults to,
+# so an image update cannot move the toolchain under a build. macos-26 carries Xcode 26.6
+# (actions/runner-images, images/macos/macos-26-arm64-Readme.md).
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app
+
 on:
   # Nightly at 04:00 SAST (02:00 UTC), plus a manual dispatch when a UI change needs visual proof.
   # Not on every merge: this job competes for the same macOS pool as the release job, and a merge
@@ -30,11 +36,11 @@ permissions:
 jobs:
   capture:
     name: capture
-    runs-on: macos-latest
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
         with:
           fetch-depth: 0
 
@@ -145,7 +151,7 @@ jobs:
 
       - name: Upload the capture result bundle
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: capture-result-${{ github.run_number }}
           path: |

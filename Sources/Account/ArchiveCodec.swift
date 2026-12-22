@@ -365,7 +365,16 @@ enum ArchiveExporter {
         appVersion: String? = nil,
         now: Date = .now
     ) throws -> ArchivePayload {
-        ArchivePayload(
+        // #262: the last three families are built here rather than inside the payload expression.
+        // With them inline the whole call exceeded what the type checker will solve in reasonable
+        // time, and the compiler says so rather than guessing.
+        let categoryRules = try context.fetch(FetchDescriptor<CategoryRuleRecord>())
+            .map(ArchiveCategoryRule.init).sorted { $0.id.uuidString < $1.id.uuidString }
+        let categoryCandidates = try context.fetch(FetchDescriptor<CategoryCandidateRecord>())
+            .map(ArchiveCategoryCandidate.init).sorted { $0.id.uuidString < $1.id.uuidString }
+        let categorySuggestions = try context.fetch(FetchDescriptor<CategorySuggestionRecord>())
+            .map(ArchiveCategorySuggestion.init).sorted { $0.id.uuidString < $1.id.uuidString }
+        return ArchivePayload(
             createdAt: now,
             appVersion: appVersion,
             schemaVersion: "2.0.0",
@@ -412,12 +421,9 @@ enum ArchiveExporter {
                 .map(ArchiveReviewExplanation.init).sorted { $0.id.uuidString < $1.id.uuidString },
             completedReviews: try context.fetch(FetchDescriptor<CompletedReviewRecord>())
                 .map(ArchiveCompletedReview.init).sorted { $0.id.uuidString < $1.id.uuidString },
-            categoryRules: try context.fetch(FetchDescriptor<CategoryRuleRecord>())
-                .map(ArchiveCategoryRule.init).sorted { $0.id.uuidString < $1.id.uuidString },
-            categoryCandidates: try context.fetch(FetchDescriptor<CategoryCandidateRecord>())
-                .map(ArchiveCategoryCandidate.init).sorted { $0.id.uuidString < $1.id.uuidString },
-            categorySuggestions: try context.fetch(FetchDescriptor<CategorySuggestionRecord>())
-                .map(ArchiveCategorySuggestion.init).sorted { $0.id.uuidString < $1.id.uuidString }
+            categoryRules: categoryRules,
+            categoryCandidates: categoryCandidates,
+            categorySuggestions: categorySuggestions
         )
     }
 }

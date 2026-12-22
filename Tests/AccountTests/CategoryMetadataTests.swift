@@ -27,7 +27,7 @@ struct CategoryMetadataTests {
 
     @Test func aCategoryWithoutMetadataDrawsTheDefaults() throws {
         let context = try seeded(try makeContainer())
-        let groceries = try #require(try FinancialCategoryManagement.all(in: context).first { $0.canonicalKey == "expense.variable.groceries" })
+        let groceries = try #require(try FinancialCategoryManagement.all(in: context).first { $0.canonicalKey == "groceries" })
 
         #expect(groceries.colorTokenRawValue == nil)
         #expect(groceries.symbolName == nil)
@@ -38,7 +38,7 @@ struct CategoryMetadataTests {
 
     @Test func settingMetadataStoresTheValidatedValues() throws {
         let context = try seeded(try makeContainer())
-        let groceries = try #require(try FinancialCategoryManagement.all(in: context).first { $0.canonicalKey == "expense.variable.groceries" })
+        let groceries = try #require(try FinancialCategoryManagement.all(in: context).first { $0.canonicalKey == "groceries" })
 
         try FinancialCategoryManagement.setMetadata(
             id: groceries.id,
@@ -59,7 +59,7 @@ struct CategoryMetadataTests {
 
     @Test func clearingMetadataGoesBackToTheDefaults() throws {
         let context = try seeded(try makeContainer())
-        let groceries = try #require(try FinancialCategoryManagement.all(in: context).first { $0.canonicalKey == "expense.variable.groceries" })
+        let groceries = try #require(try FinancialCategoryManagement.all(in: context).first { $0.canonicalKey == "groceries" })
         try FinancialCategoryManagement.setMetadata(
             id: groceries.id, colorToken: "amber", symbolName: "fork.knife", summary: "Food", in: context, now: t0
         )
@@ -76,7 +76,7 @@ struct CategoryMetadataTests {
 
     @Test func anUnknownColourTokenIsRejected() throws {
         let context = try seeded(try makeContainer())
-        let groceries = try #require(try FinancialCategoryManagement.all(in: context).first { $0.canonicalKey == "expense.variable.groceries" })
+        let groceries = try #require(try FinancialCategoryManagement.all(in: context).first { $0.canonicalKey == "groceries" })
 
         #expect(throws: FinancialCategoryError.unknownColorToken("chartreuse")) {
             try FinancialCategoryManagement.setMetadata(
@@ -88,7 +88,7 @@ struct CategoryMetadataTests {
 
     @Test func anUnknownSymbolIsRejectedAndNothingIsWritten() throws {
         let context = try seeded(try makeContainer())
-        let groceries = try #require(try FinancialCategoryManagement.all(in: context).first { $0.canonicalKey == "expense.variable.groceries" })
+        let groceries = try #require(try FinancialCategoryManagement.all(in: context).first { $0.canonicalKey == "groceries" })
 
         #expect(throws: FinancialCategoryError.unknownSymbolName("definitely.not.a.symbol")) {
             try FinancialCategoryManagement.setMetadata(
@@ -102,7 +102,7 @@ struct CategoryMetadataTests {
 
     @Test func anOverlongSummaryIsRejected() throws {
         let context = try seeded(try makeContainer())
-        let groceries = try #require(try FinancialCategoryManagement.all(in: context).first { $0.canonicalKey == "expense.variable.groceries" })
+        let groceries = try #require(try FinancialCategoryManagement.all(in: context).first { $0.canonicalKey == "groceries" })
         let long = String(repeating: "a", count: FinancialCategoryMetadata.maximumSummaryLength + 1)
 
         #expect(throws: FinancialCategoryError.summaryTooLong(max: FinancialCategoryMetadata.maximumSummaryLength)) {
@@ -114,7 +114,7 @@ struct CategoryMetadataTests {
 
     @Test func metadataSurvivesAnArchiveRoundTrip() throws {
         let context = try seeded(try makeContainer())
-        let groceries = try #require(try FinancialCategoryManagement.all(in: context).first { $0.canonicalKey == "expense.variable.groceries" })
+        let groceries = try #require(try FinancialCategoryManagement.all(in: context).first { $0.canonicalKey == "groceries" })
         try FinancialCategoryManagement.setMetadata(
             id: groceries.id, colorToken: "violet", symbolName: "book", summary: "Books and courses", in: context, now: t0
         )

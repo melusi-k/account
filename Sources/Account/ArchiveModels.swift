@@ -54,6 +54,101 @@ struct ArchiveFinancialCategory: Codable, Hashable, Sendable {
     }
 }
 
+/// #262 — a learned or stated category rule. The scope is stored as written: an account-scoped rule
+/// keeps its account, and a user-wide one keeps none, so a restore cannot widen a rule's reach.
+struct ArchiveCategoryRule: Codable, Hashable, Sendable {
+    var id: UUID
+    var scopeRawValue: String
+    var accountID: UUID?
+    var transactionKindRawValue: String
+    var matchPattern: String
+    var targetCategoryID: UUID
+    var isEnabled: Bool
+    var provenanceRawValue: String
+    var evidenceJSON: String?
+    var isSuppressed: Bool
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(_ record: CategoryRuleRecord) {
+        id = record.id
+        scopeRawValue = record.scopeRawValue
+        accountID = record.accountID
+        transactionKindRawValue = record.transactionKindRawValue
+        matchPattern = record.matchPattern
+        targetCategoryID = record.targetCategoryID
+        isEnabled = record.isEnabled
+        provenanceRawValue = record.provenanceRawValue
+        evidenceJSON = record.evidenceJSON
+        isSuppressed = record.isSuppressed
+        createdAt = record.createdAt
+        updatedAt = record.updatedAt
+    }
+}
+
+/// #262 — a movement read but not yet written. It travels so a review can be resumed on another
+/// device, and `committedTransactionID` says whether it has since become a real movement.
+struct ArchiveCategoryCandidate: Codable, Hashable, Sendable {
+    var id: UUID
+    var transactionKindRawValue: String
+    var amountCanonical: String
+    var currencyCode: String
+    var dateISO: String
+    var descriptionText: String
+    var accountID: UUID?
+    var sourceContextJSON: String?
+    var committedTransactionID: UUID?
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(_ record: CategoryCandidateRecord) {
+        id = record.id
+        transactionKindRawValue = record.transactionKindRawValue
+        amountCanonical = record.amountCanonical
+        currencyCode = record.currencyCode
+        dateISO = record.dateISO
+        descriptionText = record.descriptionText
+        accountID = record.accountID
+        sourceContextJSON = record.sourceContextJSON
+        committedTransactionID = record.committedTransactionID
+        createdAt = record.createdAt
+        updatedAt = record.updatedAt
+    }
+}
+
+/// #262 — a proposed category and the person's decision about it. `operationID` travels with it,
+/// because a retry is matched on that identity and a restore that dropped it would let the same
+/// decision be applied twice.
+struct ArchiveCategorySuggestion: Codable, Hashable, Sendable {
+    var id: UUID
+    var candidateID: UUID
+    var proposedCategoryID: UUID?
+    var proposedNewCategoryName: String?
+    var evidenceJSON: String?
+    var confidenceBandRawValue: String
+    var statusRawValue: String
+    var operationID: UUID
+    var committedTransactionID: UUID?
+    var outcomeErrorText: String?
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(_ record: CategorySuggestionRecord) {
+        id = record.id
+        candidateID = record.candidateID
+        proposedCategoryID = record.proposedCategoryID
+        proposedNewCategoryName = record.proposedNewCategoryName
+        evidenceJSON = record.evidenceJSON
+        confidenceBandRawValue = record.confidenceBandRawValue
+        statusRawValue = record.statusRawValue
+        operationID = record.operationID
+        committedTransactionID = record.committedTransactionID
+        outcomeErrorText = record.outcomeErrorText
+        createdAt = record.createdAt
+        updatedAt = record.updatedAt
+    }
+}
+
 struct ArchiveIncomeSource: Codable, Hashable, Sendable {
     var id: UUID
     var name: String
@@ -533,6 +628,11 @@ struct ArchivePayload: Codable, Hashable, Sendable {
     /// Added in format 9 (FIN-12). Absent in an older archive, which stays readable and leaves every
     /// category on the default reset.
     var rolloverRules: [ArchiveRolloverRule]? = nil
+    /// Added in format 10 (#262). Absent in an older archive, which stays readable and restores with
+    /// no learned rules, no suggestions and no pending candidates.
+    var categoryRules: [ArchiveCategoryRule]? = nil
+    var categoryCandidates: [ArchiveCategoryCandidate]? = nil
+    var categorySuggestions: [ArchiveCategorySuggestion]? = nil
     /// Added in format 7 (FIN-10's review records). Absent in an older archive, which stays readable.
     var reviewExplanations: [ArchiveReviewExplanation]? = nil
     var completedReviews: [ArchiveCompletedReview]? = nil

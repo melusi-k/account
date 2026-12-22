@@ -67,6 +67,22 @@ struct FrankfurterRateProviderTests {
     }
 
     @Test
+    func aRateKeepsTheProvidersOwnDigits() async throws {
+        // The rate is decoded straight into a `Decimal`, so the provider's digits survive instead of
+        // being re-derived from a binary float.
+        let body = """
+        [{"date":"2026-12-03","base":"EUR","quote":"ZAR","rate":18.780612},
+         {"date":"2026-12-03","base":"EUR","quote":"USD","rate":1.0867}]
+        """
+        let (adapter, _) = provider(.body(body, 200))
+        let rates = try await adapter.latestRates(base: "EUR", quotes: ["ZAR", "USD"])
+        let zar = try #require(rates.first { $0.quote == "ZAR" })
+        #expect(zar.rate == (try decimal("18.780612")))
+        let usd = try #require(rates.first { $0.quote == "USD" })
+        #expect(usd.rate == (try decimal("1.0867")))
+    }
+
+    @Test
     func ecbRouteUsesTheProviderPathAndSortedQuotes() async throws {
         let (adapter, fetcher) = provider(.body(sampleBody, 200))
         _ = try await adapter.latestRates(base: "EUR", quotes: ["ZAR", "USD"])

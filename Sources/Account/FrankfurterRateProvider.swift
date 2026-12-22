@@ -111,7 +111,9 @@ struct FrankfurterRateProvider: ExchangeRateProviding {
         let date: String
         let base: String
         let quote: String
-        let rate: Double
+        /// The rate as the provider wrote it, decoded straight into a `Decimal`. A rate is money the
+        /// moment it is applied, so it never passes through a binary float (AGENTS.md).
+        let rate: Decimal
     }
 
     static func parse(_ data: Data, base: String, retrievedAt: Date, provider: String) throws -> [ExchangeRate] {
@@ -124,15 +126,13 @@ struct FrankfurterRateProvider: ExchangeRateProviding {
         var rates: [ExchangeRate] = []
         for row in rows {
             guard row.base == base, row.quote != row.base, ISO4217.isKnown(row.quote),
-                  row.rate.isFinite, row.rate > 0,
-                  let effective = effectiveDate(row.date),
-                  let value = Decimal(string: String(row.rate), locale: Locale(identifier: "en_US_POSIX")),
-                  value > 0 else { continue }
+                  !row.rate.isNaN, row.rate > 0,
+                  let effective = effectiveDate(row.date) else { continue }
             rates.append(
                 ExchangeRate(
                     base: row.base,
                     quote: row.quote,
-                    rate: value,
+                    rate: row.rate,
                     provider: provider,
                     effectiveAt: effective,
                     retrievedAt: retrievedAt,

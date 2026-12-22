@@ -68,10 +68,13 @@ jobs:
             echo "## SwiftLint baseline"
             echo ""
             if [ -f "$RUNNER_TEMP/swiftlint.log" ]; then
-              echo "- Findings: $(grep -cE 'warning:|error:' "$RUNNER_TEMP/swiftlint.log" || true)"
+              # The reporter writes "Error: ... (rule_name)" and "Warning: ... (rule_name)", one per
+              # finding, so the count and the per-rule tally come from those lines and nothing else.
+              echo "- Findings: $(grep -cE '^(Error|Warning): ' "$RUNNER_TEMP/swiftlint.log" || true)"
               echo ""
               echo '```'
-              grep -E 'warning:|error:' "$RUNNER_TEMP/swiftlint.log" | sed -E 's/.*\[([A-Za-z]+)\]$/\1/' | sort | uniq -c | sort -rn | head -20 || true
+              grep -E '^(Error|Warning): ' "$RUNNER_TEMP/swiftlint.log" \
+                | sed -E 's/.*\(([a-z_]+)\)$/\1/' | sort | uniq -c | sort -rn | head -20 || true
               echo '```'
             else
               echo "No lint log was written."

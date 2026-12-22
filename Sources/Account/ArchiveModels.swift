@@ -659,7 +659,10 @@ struct ArchivePayload: Codable, Hashable, Sendable {
             rolloverEvents: (rolloverEvents ?? []).count,
             rolloverRules: (rolloverRules ?? []).count,
             reviewExplanations: (reviewExplanations ?? []).count,
-            completedReviews: (completedReviews ?? []).count
+            completedReviews: (completedReviews ?? []).count,
+            categoryRules: (categoryRules ?? []).count,
+            categoryCandidates: (categoryCandidates ?? []).count,
+            categorySuggestions: (categorySuggestions ?? []).count
         )
     }
 }
@@ -686,6 +689,10 @@ struct ArchiveCounts: Hashable, Sendable {
     var rolloverRules: Int = 0
     var reviewExplanations: Int = 0
     var completedReviews: Int = 0
+    /// #262, format 10. Defaulted so a caller that predates them still builds.
+    var categoryRules: Int = 0
+    var categoryCandidates: Int = 0
+    var categorySuggestions: Int = 0
 }
 
 

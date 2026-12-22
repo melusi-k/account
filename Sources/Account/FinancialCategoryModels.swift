@@ -27,6 +27,12 @@ final class FinancialCategoryRecord {
     var canonicalKey: String?
     var isArchived: Bool
     var sortOrder: Int
+    /// #262: the presentation a category carries. All three are optional so a store written before
+    /// they existed opens without a migration of its own; nil means "use the default", which is what
+    /// the picker and the archive both read.
+    var colorTokenRawValue: String? = nil
+    var symbolName: String? = nil
+    var summary: String? = nil
     var createdAt: Date
     var updatedAt: Date
 
@@ -38,6 +44,9 @@ final class FinancialCategoryRecord {
         canonicalKey: String? = nil,
         isArchived: Bool = false,
         sortOrder: Int,
+        colorTokenRawValue: String? = nil,
+        symbolName: String? = nil,
+        summary: String? = nil,
         createdAt: Date = .now,
         updatedAt: Date = .now
     ) {
@@ -48,6 +57,9 @@ final class FinancialCategoryRecord {
         self.canonicalKey = canonicalKey
         self.isArchived = isArchived
         self.sortOrder = sortOrder
+        self.colorTokenRawValue = colorTokenRawValue
+        self.symbolName = symbolName
+        self.summary = summary
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
@@ -61,6 +73,17 @@ final class FinancialCategoryRecord {
     }
 
     var isDefault: Bool { canonicalKey != nil }
+
+    /// #262: the token the picker draws. An unset or unrecognised value falls back to the default
+    /// rather than failing to draw, because a category restored from an older archive has neither.
+    var colorToken: FinancialCategoryMetadata.ColorToken {
+        FinancialCategoryMetadata.colorToken(rawValue: colorTokenRawValue) ?? FinancialCategoryMetadata.defaultColorToken
+    }
+
+    /// The symbol the picker draws, with the same fallback rule as the token.
+    var displaySymbolName: String {
+        FinancialCategoryMetadata.symbolName(rawValue: symbolName) ?? FinancialCategoryMetadata.defaultSymbolName
+    }
 }
 
 // MARK: - Kinds, natures and uses
@@ -109,6 +132,12 @@ enum FinancialCategoryError: Error, Equatable {
     case defaultCategoryIsArchiveOnly
     case categoriesFromDifferentGroups
     case unsavedChangesMustBeSaved
+    /// #262: a colour token that is not one of the design system's tokens.
+    case unknownColorToken(String)
+    /// #262: a symbol that is not one of the symbols the app ships.
+    case unknownSymbolName(String)
+    /// #262: a summary longer than the field the picker and the archive both store.
+    case summaryTooLong(max: Int)
 }
 
 // MARK: - Rules
@@ -528,6 +557,123 @@ enum FinancialCategoryManagement {
         }
         if let clash {
             throw FinancialCategoryError.duplicateName(clash.name)
+        }
+    }
+}
+
+// MARK: - Metadata (#262)
+
+/// #262 — the presentation a financial category carries: a colour token, a symbol and an optional
+/// summary. The token and the symbol are fixed sets rather than free values, because a colour here is
+/// a design token the app already ships and a symbol has to be one the app ships too; an edited
+/// archive or a record from another device must not be able to put an arbitrary name or colour into
+/// the picker.
+///
+/// A category created before these fields existed carries nil for all three and draws with
+/// `defaultColorToken` and `defaultSymbolName`. Nothing is backfilled for it to render, and an archive
+/// written before format 10 restores to nil rather than to a value nobody chose.
+enum FinancialCategoryMetadata {
+    /// The tokens the picker can draw. These are the design system's category colours; a new one is
+    /// added here first, never supplied by a caller.
+    enum ColorToken: String, CaseIterable, Sendable {
+        case slate
+        case sky
+        case mint
+        case amber
+        case rose
+        case violet
+        case teal
+        case sand
+    }
+
+    static let defaultColorToken = ColorToken.slate
+    static let defaultSymbolName = "tag"
+    static let maximumSummaryLength = 140
+
+    /// The symbols a category may carry. Small on purpose: every one is a symbol the app already
+    /// draws, and `symbolName(rawValue:)` treats anything else as unset.
+    static let symbolNames: [String] = [
+        "tag", "house", "cart", "car", "fork.knife", "bolt", "drop", "flame",
+        "heart", "cross.case", "graduationcap", "book", "banknote", "creditcard",
+        "piggybank", "gift", "airplane", "wifi", "phone", "pawprint"
+    ]
+
+    static func colorToken(rawValue: String?) -> ColorToken? {
+        guard let rawValue, !rawValue.isEmpty else { return nil }
+        return ColorToken(rawValue: rawValue)
+    }
+
+    static func symbolName(rawValue: String?) -> String? {
+        guard let rawValue, symbolNames.contains(rawValue) else { return nil }
+        return rawValue
+    }
+
+    /// Validates the three fields together, so a caller cannot store a token while the symbol beside
+    /// it goes unchecked. Nil and the empty string both mean "not set", which keeps the default.
+    static func validated(
+        colorToken: String?,
+        symbolName: String?,
+        summary: String?
+    ) throws -> (colorToken: String?, symbolName: String?, summary: String?) {
+        let token = colorToken?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let symbol = symbolName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = summary?.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let resolvedToken: String?
+        if let token, !token.isEmpty {
+            guard ColorToken(rawValue: token) != nil else { throw FinancialCategoryError.unknownColorToken(token) }
+            resolvedToken = token
+        } else {
+            resolvedToken = nil
+        }
+
+        let resolvedSymbol: String?
+        if let symbol, !symbol.isEmpty {
+            guard symbolNames.contains(symbol) else { throw FinancialCategoryError.unknownSymbolName(symbol) }
+            resolvedSymbol = symbol
+        } else {
+            resolvedSymbol = nil
+        }
+
+        let resolvedSummary: String?
+        if let text, !text.isEmpty {
+            guard text.count <= maximumSummaryLength else {
+                throw FinancialCategoryError.summaryTooLong(max: maximumSummaryLength)
+            }
+            resolvedSummary = text
+        } else {
+            resolvedSummary = nil
+        }
+
+        return (resolvedToken, resolvedSymbol, resolvedSummary)
+    }
+}
+
+extension FinancialCategoryManagement {
+    /// #262: sets the presentation fields on one category. Validated as a set, so a bad symbol cannot
+    /// land beside a good token, and a value that is cleared goes back to nil, which is the default.
+    @MainActor
+    static func setMetadata(
+        id: UUID,
+        colorToken: String?,
+        symbolName: String?,
+        summary: String?,
+        in context: ModelContext,
+        now: Date = .now
+    ) throws {
+        guard let record = try record(id: id, in: context) else {
+            throw FinancialCategoryError.categoryNotFound
+        }
+        let validated = try FinancialCategoryMetadata.validated(
+            colorToken: colorToken,
+            symbolName: symbolName,
+            summary: summary
+        )
+        try context.transaction {
+            record.colorTokenRawValue = validated.colorToken
+            record.symbolName = validated.symbolName
+            record.summary = validated.summary
+            record.updatedAt = now
         }
     }
 }

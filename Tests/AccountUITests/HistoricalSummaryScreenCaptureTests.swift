@@ -73,6 +73,18 @@ final class HistoricalSummaryScreenCaptureTests: XCTestCase {
         let refusal = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "not like-for-like")).firstMatch
         XCTAssertTrue(scrollToSee(refusal, in: app, limit: 10), "The screen did not refuse the cross-currency comparison. \(app.debugDescription)")
 
+        // The newest period states the totals it was closed with, each with the count behind it.
+        let incomeLine = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Income in ZAR")).firstMatch
+        XCTAssertTrue(scrollToSee(incomeLine, in: app, limit: 10), "The period with frozen totals did not state its income. \(app.debugDescription)")
+        let allocatedLine = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Allocated in ZAR")).firstMatch
+        XCTAssertTrue(scrollToSee(allocatedLine, in: app, limit: 10), "The period with frozen totals did not state its allocation. \(app.debugDescription)")
+        let countedLine = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "from 3 records")).firstMatch
+        XCTAssertTrue(scrollToSee(countedLine, in: app, limit: 10), "No total stated how many records it rests on. \(app.debugDescription)")
+
+        // And the older periods say the totals are not recorded, which is not the same as zero.
+        let notRecorded = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "totals are not recorded")).firstMatch
+        XCTAssertTrue(scrollToSee(notRecorded, in: app, limit: 12), "The periods completed before totals were frozen did not say so. \(app.debugDescription)")
+
         // And the part that stops silence being read as zero.
         let notStated = app.staticTexts["Not stated for past periods"].firstMatch
         XCTAssertTrue(scrollToSee(notStated, in: app, limit: 12), "The screen did not say what a completed record cannot answer. \(app.debugDescription)")

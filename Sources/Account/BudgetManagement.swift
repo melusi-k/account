@@ -1,6 +1,16 @@
 import Foundation
 import SwiftData
 
+/// A budget's allocated totals with the row counts they rest on (#89). Both come from one read of
+/// the allocations, so a stated total and its count cannot come from different reads.
+struct AllocationTotals: Equatable, Sendable {
+    var totals: [String: Decimal] = [:]
+    var counts: [String: Int] = [:]
+    /// Allocation rows whose amount could not be read. While one exists the totals leave money out
+    /// and the period states no allocation rather than a figure that is quietly smaller.
+    var unreadableRowCount: Int = 0
+}
+
 /// FIN-05 (issue #80): the lifecycle of a period's budget and its category allocations, and the
 /// figures the plan is judged by. Every operation is atomic and leaves the store consistent; the
 /// caller owns the `ModelContext`. Three rules run through all of it:
@@ -219,12 +229,27 @@ enum BudgetManagement {
 
     /// Total allocations for the budget, per currency (section 7: "Allocated").
     static func allocatedTotals(budgetID: UUID, in context: ModelContext) throws -> [String: Decimal] {
-        var totals: [String: Decimal] = [:]
+        try allocatedTotalsWithCounts(budgetID: budgetID, in: context).totals
+    }
+
+    /// The allocated totals and how many allocation rows each one rests on, from one read of the
+    /// budget's allocations, so a stated allocation and its count can never disagree (#89). A row
+    /// whose amount cannot be read is counted rather than dropped in silence: while one exists the
+    /// totals leave money out and are not a total.
+    static func allocatedTotalsWithCounts(
+        budgetID: UUID,
+        in context: ModelContext
+    ) throws -> AllocationTotals {
+        var result = AllocationTotals()
         for allocation in try allocations(forBudgetID: budgetID, in: context) {
-            guard let amount = allocation.amount else { continue }
-            totals[amount.currencyCode, default: 0] += amount.decimalValue
+            guard let amount = allocation.amount else {
+                result.unreadableRowCount += 1
+                continue
+            }
+            result.totals[amount.currencyCode, default: 0] += amount.decimalValue
+            result.counts[amount.currencyCode, default: 0] += 1
         }
-        return totals
+        return result
     }
 
     /// What the period's commitments consume of the plan (rule 4.8, contract C3). FIN-06 counts

@@ -2469,6 +2469,7 @@ enum AccountSchemaV13: VersionedSchema {
     }
 
     // MARK: IncomeSourceRecord (from Sources/Account/AccountModels.swift)
+    @Model
     final class IncomeSourceRecord {
             @Attribute(.unique) var id: UUID
             var name: String
@@ -2517,6 +2518,7 @@ enum AccountSchemaV13: VersionedSchema {
         }
 
     // MARK: ExpectedIncomeEventRecord (from Sources/Account/AccountModels.swift)
+    @Model
     final class ExpectedIncomeEventRecord {
             @Attribute(.unique) var id: UUID
             var sourceID: UUID?
@@ -2562,6 +2564,7 @@ enum AccountSchemaV13: VersionedSchema {
         }
 
     // MARK: TransactionRecord (from Sources/Account/AccountModels.swift)
+    @Model
     final class TransactionRecord {
             @Attribute(.unique) var id: UUID
             var kindRawValue: String
@@ -2627,6 +2630,7 @@ enum AccountSchemaV13: VersionedSchema {
         }
 
     // MARK: BudgetRecord (from Sources/Account/AccountModels.swift)
+    @Model
     final class BudgetRecord {
             @Attribute(.unique) var id: UUID
             var periodStartISO: String
@@ -2672,6 +2676,7 @@ enum AccountSchemaV13: VersionedSchema {
         }
 
     // MARK: BudgetAllocationRecord (from Sources/Account/AccountModels.swift)
+    @Model
     final class BudgetAllocationRecord {
             @Attribute(.unique) var id: UUID
             var budgetID: UUID
@@ -2708,6 +2713,7 @@ enum AccountSchemaV13: VersionedSchema {
         }
 
     // MARK: TransactionAmendmentRecord (from Sources/Account/AccountModels.swift)
+    @Model
     final class TransactionAmendmentRecord {
             @Attribute(.unique) var id: UUID
             /// The movement corrected. For a removed movement this is the id it had.
@@ -2765,6 +2771,7 @@ enum AccountSchemaV13: VersionedSchema {
         }
 
     // MARK: FinancialAccountRecord (from Sources/Account/AccountModels.swift)
+    @Model
     final class FinancialAccountRecord {
             @Attribute(.unique) var id: UUID
             var name: String
@@ -2813,6 +2820,7 @@ enum AccountSchemaV13: VersionedSchema {
         }
 
     // MARK: ReviewExplanationRecord (from Sources/Account/AccountModels.swift)
+    @Model
     final class ReviewExplanationRecord {
             @Attribute(.unique) var id: UUID
             @Attribute(.unique) var explanationKey: String
@@ -2847,6 +2855,7 @@ enum AccountSchemaV13: VersionedSchema {
         }
 
     // MARK: CompletedReviewRecord (from Sources/Account/AccountModels.swift)
+    @Model
     final class CompletedReviewRecord {
             @Attribute(.unique) var id: UUID
             @Attribute(.unique) var snapshotID: UUID
@@ -2879,6 +2888,7 @@ enum AccountSchemaV13: VersionedSchema {
         }
 
     // MARK: SavingsGoalRecord (from Sources/Account/AccountModels.swift)
+    @Model
     final class SavingsGoalRecord {
             @Attribute(.unique) var id: UUID
             var name: String
@@ -2911,6 +2921,7 @@ enum AccountSchemaV13: VersionedSchema {
         }
 
     // MARK: RolloverEventRecord (from Sources/Account/AccountModels.swift)
+    @Model
     final class RolloverEventRecord {
             @Attribute(.unique) var id: UUID
             var categoryID: UUID
@@ -2940,6 +2951,7 @@ enum AccountSchemaV13: VersionedSchema {
         }
 
     // MARK: RolloverRuleRecord (from Sources/Account/AccountModels.swift)
+    @Model
     final class RolloverRuleRecord {
             @Attribute(.unique) var id: UUID
             /// One rule per category.
@@ -3003,6 +3015,7 @@ enum AccountSchemaV13: VersionedSchema {
     }
 
     // MARK: CategoryRuleRecord (from Sources/Account/AccountModels.swift)
+    @Model
     final class CategoryRuleRecord {
             @Attribute(.unique) var id: UUID
             var scopeRawValue: String
@@ -3047,6 +3060,7 @@ enum AccountSchemaV13: VersionedSchema {
         }
 
     // MARK: CategoryCandidateRecord (from Sources/Account/AccountModels.swift)
+    @Model
     final class CategoryCandidateRecord {
             @Attribute(.unique) var id: UUID
             var transactionKindRawValue: String
@@ -3088,6 +3102,7 @@ enum AccountSchemaV13: VersionedSchema {
         }
 
     // MARK: CategorySuggestionRecord (from Sources/Account/AccountModels.swift)
+    @Model
     final class CategorySuggestionRecord {
             @Attribute(.unique) var id: UUID
             var candidateID: UUID

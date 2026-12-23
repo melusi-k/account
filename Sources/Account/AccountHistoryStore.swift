@@ -124,7 +124,7 @@ enum AccountHistoryStore {
         // no rows, and the screen says "not recorded" rather than a figure that leaves records out.
         let frozenTotalsJSON = try FrozenPeriodTotalsBuilder.totals(
             period: reviewPeriod,
-            primaryCurrency: conversionPlan?.targetCurrency,
+            primaryCurrency: conversion?.targetCurrency,
             in: context
         ).canonicalJSON()
 

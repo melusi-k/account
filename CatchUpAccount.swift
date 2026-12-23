@@ -10,8 +10,8 @@ import Foundation
 /// What it does fix follows the existing walkthrough rather than inventing a second path: only
 /// unanswered commitments appear, in the walkthrough's own order; progress is counted from the
 /// period, never defaulted; a catch-up holds only unanswered entries, so
-/// `MonthlyAccountEngine.resumeIndex` already lands on the first thing left to answer; and
-/// completion stays `AccountHistoryStore.complete`, so a snapshot cannot differ because of the
+/// MonthlyAccountEngine.resumeIndex already lands on the first thing left to answer; and
+/// completion stays AccountHistoryStore.complete, so a snapshot cannot differ because of the
 /// route taken (AC-024, Decision 16).
 struct CatchUpPlan: Equatable, Sendable {
 
@@ -41,7 +41,7 @@ struct CatchUpPlan: Equatable, Sendable {
     var progressText: String { "\(answeredCount) of \(totalEntryCount) answered" }
 
     /// Whether there is nothing left to ask. Completion itself still runs through
-    /// `AccountHistoryStore.complete`, which re-checks every entry against the store.
+    /// AccountHistoryStore.complete, which re-checks every entry against the store.
     var canComplete: Bool { totalEntryCount > 0 && unanswered.isEmpty }
 }
 

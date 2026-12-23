@@ -126,6 +126,11 @@ jobs:
           run_pass light "${ONLY[@]}" "${PLAN[@]}" "${COMMIT[@]}" "${MONTHLY[@]}"
           if [[ "$TOUR" == "true" ]]; then
             run_pass dark -only-testing:AccountUITests/ScreenCaptureUITests/testCaptureDarkAppearance
+          else
+            # Every screen captured by a targeted dispatch is captured in both appearances, not just
+            # the tour: a screen that is only ever photographed light has not been looked at in the
+            # appearance half the phone's day is spent in.
+            run_pass dark "${COMMIT[@]}"
           fi
 
       - name: Name the failing test when the capture fails

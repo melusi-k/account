@@ -11,7 +11,29 @@ enum ArchiveEncryption {
     static let currentFormatVersion = 1
     /// OWASP 2023 guidance for PBKDF2-HMAC-SHA256. Tests inject a smaller value.
     static let defaultIterations = 600_000
-    static let maximumIterations = 10_000_000
+    /// The most work this app will do for a passphrase, whoever asked for it.
+    ///
+    /// The iteration count is read from the file's own header, so with no ceiling a crafted backup
+    /// could ask for ten million rounds and freeze the app on import: a denial of service delivered
+    /// as a file (#387). Two million is more than three times the default, so every archive this app
+    /// has written still opens, while a header asking for more is refused before any work starts.
+    static let maximumIterations = 2_000_000
+
+    /// The shortest passphrase a new backup may be wrapped with (#387).
+    ///
+    /// Length is the only strength signal a phone can judge honestly. It does not score a passphrase
+    /// or pretend a symbol makes a short one strong; it refuses the shortest ones and says what would
+    /// be better.
+    static let minimumPassphraseLength = 10
+
+    /// What is wrong with a passphrase chosen for a new backup, or nil when it is acceptable.
+    static func passphraseProblem(_ passphrase: String) -> String? {
+        let trimmed = passphrase.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= minimumPassphraseLength else {
+            return "Use at least \(minimumPassphraseLength) characters. A longer phrase you can remember is stronger than a short one with symbols in it."
+        }
+        return nil
+    }
 
     struct Sealed {
         var data: Data

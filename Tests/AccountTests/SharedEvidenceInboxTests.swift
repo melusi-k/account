@@ -142,6 +142,51 @@ struct SharedEvidenceInboxTests {
         #expect(pending[0].contentTypeIdentifier == UTType.jpeg.identifier)
     }
 
+    // MARK: The inbox is a hand-off, not a holding area
+
+    @Test func aFileLeftBehindByAnUnfinishedShareIsGoneAtTheNextLaunch() throws {
+        let inbox = temporaryInbox()
+        _ = try inbox.store(data: Data("statement".utf8), contentType: .pdf, originalName: "statement.pdf")
+
+        // Nothing is importing it, so the sweep at launch takes it.
+        let removed = try inbox.sweep()
+
+        #expect(removed == 1)
+        #expect(inbox.pending().isEmpty)
+    }
+
+    @Test func aFileBeingImportedSurvivesTheSweep() throws {
+        let inbox = temporaryInbox()
+        let stored = try inbox.store(data: Data("statement".utf8), contentType: .pdf, originalName: nil)
+
+        let keptRemoved = try inbox.sweep(keeping: [stored.id])
+        #expect(keptRemoved == 0)
+        #expect(inbox.pending().count == 1)
+
+        // Once the import is over, the next sweep takes it if it was never attached.
+        #expect(try inbox.sweep() == 1)
+        #expect(inbox.pending().isEmpty)
+    }
+
+    @Test func theSweepCountsWhatItRemovedAndIsSafeToRepeat() throws {
+        let inbox = temporaryInbox()
+        _ = try inbox.store(data: Data("one".utf8), contentType: .png, originalName: nil)
+        _ = try inbox.store(data: Data("two".utf8), contentType: .pdf, originalName: nil)
+
+        #expect(try inbox.sweep() == 2)
+        #expect(try inbox.sweep() == 0)
+    }
+
+    @Test func theSweepAlsoTakesAFileEvidenceCannotHold() throws {
+        let inbox = temporaryInbox()
+        // A file the app did not write, of a type evidence cannot hold: still not left in the group.
+        try FileManager.default.createDirectory(at: inbox.root, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: inbox.root.appending(path: "stray.json"))
+
+        #expect(try inbox.sweep() == 1)
+        #expect(inbox.pending().isEmpty)
+    }
+
     // MARK: Attaching the same bytes twice
 
     @Test func attachingTheSameBytesTwiceDoesNotDoubleStore() throws {

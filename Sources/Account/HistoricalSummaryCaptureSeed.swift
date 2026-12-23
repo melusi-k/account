@@ -65,7 +65,7 @@ enum HistoricalSummaryCaptureSeed {
                 ("Insurance", "Insurance", nil, nil, .kept)
             ]
         )
-        try period(
+        let december = try period(
             context,
             start: "2026-12-01",
             end: "2026-12-31",
@@ -77,16 +77,27 @@ enum HistoricalSummaryCaptureSeed {
                 ("Streaming", "Subscriptions", "20", "USD", .kept)
             ]
         )
+        december.frozenTotalsCanonicalJSON = try frozenTotals(
+            start: "2026-12-01",
+            end: "2026-12-31",
+            rows: [
+                (.income, "ZAR", "9500", 1),
+                (.income, "USD", "20", 1),
+                (.expense, "ZAR", "11200", 3),
+                (.allocation, "ZAR", "12000", 3)
+            ]
+        )
         try context.save()
     }
 
+    @discardableResult
     private static func period(
         _ context: ModelContext,
         start: String,
         end: String,
         completedAt: Date,
         entries: [(name: String, category: String, amount: String?, currency: String?, answer: AccountAnswer)]
-    ) throws {
+    ) throws -> CompletedAccountSnapshotRecord {
         let snapshot = CompletedAccountSnapshotRecord(
             periodStartDateISO: start,
             periodEndDateISO: end,
@@ -111,6 +122,29 @@ enum HistoricalSummaryCaptureSeed {
                 snapshotFormatVersion: 1
             ))
         }
+        return snapshot
+    }
+
+    /// The totals a period was closed with (#89 slice 2). The newest period carries them so the
+    /// capture shows both states on one screen: December states its income, expense and allocation
+    /// with the record count behind each, and the two older periods say the totals are not recorded.
+    private static func frozenTotals(
+        start: String,
+        end: String,
+        rows: [(FrozenPeriodTotalsV1.Kind, String, String, Int)]
+    ) throws -> String {
+        try FrozenPeriodTotalsV1(
+            periodStartISO: start,
+            periodEndISO: end,
+            rows: rows.map {
+                FrozenPeriodTotalsV1.Row(
+                    kind: $0.0,
+                    currencyCode: $0.1,
+                    amountCanonical: $0.2,
+                    recordCount: $0.3
+                )
+            }
+        ).canonicalJSON()
     }
 }
 #endif

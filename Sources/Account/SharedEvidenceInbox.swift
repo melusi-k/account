@@ -130,6 +130,23 @@ struct SharedEvidenceInbox: Sendable {
         try FileManager.default.removeItem(at: file.url)
     }
 
+    /// Discards everything not named as in use, and says how many files went.
+    ///
+    /// This is what keeps the inbox a hand-off rather than a holding area: nothing survives a launch
+    /// unless an import is using it at that moment, and an import cannot outlive the process. The
+    /// count is returned so the caller can record it; the names are not kept anywhere.
+    @discardableResult
+    func sweep(keeping identifiers: Set<String> = []) throws -> Int {
+        let fileManager = FileManager.default
+        guard let names = try? fileManager.contentsOfDirectory(atPath: root.path) else { return 0 }
+        var removed = 0
+        for name in names where !identifiers.contains(name) {
+            try? fileManager.removeItem(at: root.appending(path: name))
+            removed += 1
+        }
+        return removed
+    }
+
     /// Empties the inbox. Called when a share is abandoned, never when it succeeded.
     func removeAll() throws {
         guard FileManager.default.fileExists(atPath: root.path) else { return }

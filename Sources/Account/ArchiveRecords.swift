@@ -349,6 +349,7 @@ extension ArchiveCompletedSnapshot {
         record.sourceWorkingAccountID = sourceWorkingAccountID
         record.snapshotFormatVersion = snapshotFormatVersion
         record.totalSummaryCanonicalJSON = totalSummaryCanonicalJSON
+        record.frozenTotalsCanonicalJSON = frozenTotalsCanonicalJSON
     }
 
     func makeRecord() -> CompletedAccountSnapshotRecord {

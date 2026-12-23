@@ -64,6 +64,10 @@ jobs:
           REPO="$GITHUB_REPOSITORY"
           WORKFLOW="build-and-test.yml"
           SUMMARY="$GITHUB_STEP_SUMMARY"
+          # How long a release run may sit queued before the head it belongs to is recorded as owing
+          # a release. The queue cancels a job it cannot place after about fifteen minutes, but a run
+          # can also sit queued without ever being attempted, and that is the case this covers.
+          QUEUE_GRACE_MINUTES=45
           # A dispatch from any branch is read-only, and so is a dry run. Only main's own event and
           # a dispatch that explicitly says dry_run false may write.
           if [[ "$GITHUB_REF" != "refs/heads/main" ]] ||
@@ -242,7 +246,7 @@ jobs:
           for SHA in $UNRELEASED; do
             SHORT="${SHA:0:7}"
             RUNS="$(gh api "repos/$REPO/actions/workflows/$WORKFLOW/runs?head_sha=$SHA&per_page=30")"
-            read -r RUN_ID STATUS CONCLUSION RUN_URL < <(jq -r '[.workflow_runs[] | select(.event=="push")] | sort_by(.created_at) | last | [(.id // ""), (.status // ""), (.conclusion // ""), (.html_url // "")] | @tsv' <<<"$RUNS")
+            read -r RUN_ID STATUS CONCLUSION RUN_URL CREATED_AT < <(jq -r '[.workflow_runs[] | select(.event=="push")] | sort_by(.created_at) | last | [(.id // ""), (.status // ""), (.conclusion // ""), (.html_url // ""), (.created_at // "")] | @tsv' <<<"$RUNS")
 
             if [[ -z "$RUN_ID" ]]; then
               say "$SHORT has no push run, so it cannot have published a release"
@@ -251,6 +255,21 @@ jobs:
             fi
 
             if [[ "$STATUS" != "completed" ]]; then
+              # A run that never starts never finishes, so a head can sit unreleased with nothing in
+              # the open to show it. That is the gap the release-on-merge policy exists to prevent, so
+              # a main-branch run still queued after the grace period is recorded as debt instead of
+              # being waited on forever. Recording only: nothing here re-runs or re-queues anything.
+              if [[ "$STATUS" == "queued" && -n "$CREATED_AT" ]]; then
+                QUEUED_SECONDS=$(( $(date -u +%s) - $(date -u -d "$CREATED_AT" +%s) ))
+                QUEUED_MINUTES=$(( QUEUED_SECONDS / 60 ))
+                if (( QUEUED_MINUTES >= QUEUE_GRACE_MINUTES )); then
+                  say "$SHORT has been queued for ${QUEUED_MINUTES}m without acquiring a machine"
+                  record_debt "$SHA" "the release run was queued for ${QUEUED_MINUTES} minutes without acquiring a machine"
+                  continue
+                fi
+                say "$SHORT is queued (${QUEUED_MINUTES}m of ${QUEUE_GRACE_MINUTES}m grace) at $RUN_URL, not owed yet"
+                continue
+              fi
               say "$SHORT is still being verified by $RUN_URL, not owed yet"
               continue
             fi

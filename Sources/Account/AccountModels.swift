@@ -2137,32 +2137,88 @@ enum AccountSchemaV13: VersionedSchema {
 
     static var models: [any PersistentModel.Type] {
         [
-            AccountSchemaV12.CategoryRecord.self,
-            AccountSchemaV12.CommitmentRecord.self,
-            AccountSchemaV12.CommitmentPauseIntervalRecord.self,
-            AccountSchemaV12.WorkingAccountRecord.self,
-            AccountSchemaV12.WorkingAccountEntryRecord.self,
-            AccountSchemaV12.CompletedAccountSnapshotRecord.self,
-            AccountSchemaV12.CompletedAccountEntrySnapshotRecord.self,
-            AccountSchemaV12.AmendmentEventRecord.self,
+            CategoryRecord.self,
+            CommitmentRecord.self,
+            CommitmentPauseIntervalRecord.self,
+            WorkingAccountRecord.self,
+            WorkingAccountEntryRecord.self,
+            CompletedAccountSnapshotRecord.self,
+            CompletedAccountEntrySnapshotRecord.self,
+            AmendmentEventRecord.self,
             FinancialCategoryRecord.self,
-            AccountSchemaV12.IncomeSourceRecord.self,
-            AccountSchemaV12.ExpectedIncomeEventRecord.self,
-            AccountSchemaV12.TransactionRecord.self,
-            AccountSchemaV12.BudgetRecord.self,
-            AccountSchemaV12.BudgetAllocationRecord.self,
-            AccountSchemaV12.TransactionAmendmentRecord.self,
-            AccountSchemaV12.FinancialAccountRecord.self,
-            AccountSchemaV12.ReviewExplanationRecord.self,
-            AccountSchemaV12.CompletedReviewRecord.self,
-            AccountSchemaV12.SavingsGoalRecord.self,
-            AccountSchemaV12.RolloverEventRecord.self,
-            AccountSchemaV12.RolloverRuleRecord.self,
-            AccountSchemaV12.ImportBatchRecord.self,
-            AccountSchemaV12.CategoryRuleRecord.self,
-            AccountSchemaV12.CategoryCandidateRecord.self,
-            AccountSchemaV12.CategorySuggestionRecord.self
+            IncomeSourceRecord.self,
+            ExpectedIncomeEventRecord.self,
+            TransactionRecord.self,
+            BudgetRecord.self,
+            BudgetAllocationRecord.self,
+            TransactionAmendmentRecord.self,
+            FinancialAccountRecord.self,
+            ReviewExplanationRecord.self,
+            CompletedReviewRecord.self,
+            SavingsGoalRecord.self,
+            RolloverEventRecord.self,
+            RolloverRuleRecord.self,
+            ImportBatchRecord.self,
+            CategoryRuleRecord.self,
+            CategoryCandidateRecord.self,
+            CategorySuggestionRecord.self
         ]
+    }
+
+    // MARK: Frozen at version 13
+    //
+    // V13 shipped: v0.2.1376 carries it, so a build on the owner's phone has written a V13 store.
+    // #89 adds a field to `CompletedAccountSnapshotRecord`, and adding it to the live class while
+    // V13 still pointed at the live class would change the model set of a version already in the
+    // wild — the v0.2.1139 failure exactly. So the one record V14 changes is frozen here in its V13
+    // shape, and V13's list above resolves `CompletedAccountSnapshotRecord` to this copy rather than
+    // to the live class. Nothing else in V13's set changed, so nothing else is copied.
+
+    @Model
+    final class CompletedAccountSnapshotRecord {
+        @Attribute(.unique) var id: UUID
+        var calendarIdentity: String
+        var periodLineageKey: String
+        @Attribute(.unique) var versionKey: String
+        var periodStartDateISO: String
+        var periodEndDateISO: String
+        var versionNumber: Int
+        var parentSnapshotID: UUID?
+        var completedAt: Date
+        var sourceWorkingAccountID: UUID
+        var snapshotFormatVersion: Int
+        var totalSummaryCanonicalJSON: String?
+
+        init(
+            id: UUID = UUID(),
+            calendarIdentity: String = "primary",
+            periodStartDateISO: String,
+            periodEndDateISO: String,
+            versionNumber: Int,
+            parentSnapshotID: UUID? = nil,
+            completedAt: Date = .now,
+            sourceWorkingAccountID: UUID,
+            snapshotFormatVersion: Int = 1,
+            totalSummaryCanonicalJSON: String? = nil
+        ) {
+            self.id = id
+            self.calendarIdentity = calendarIdentity
+            self.periodStartDateISO = periodStartDateISO
+            self.periodEndDateISO = periodEndDateISO
+            let lineageKey = WorkingAccountRecord.makePeriodLineageKey(
+                calendarIdentity: calendarIdentity,
+                startDateISO: periodStartDateISO,
+                endDateISO: periodEndDateISO
+            )
+            self.periodLineageKey = lineageKey
+            self.versionNumber = versionNumber
+            self.versionKey = "\(lineageKey)|v\(versionNumber)"
+            self.parentSnapshotID = parentSnapshotID
+            self.completedAt = completedAt
+            self.sourceWorkingAccountID = sourceWorkingAccountID
+            self.snapshotFormatVersion = snapshotFormatVersion
+            self.totalSummaryCanonicalJSON = totalSummaryCanonicalJSON
+        }
     }
 
     // MARK: FinancialCategoryRecord (from Sources/Account/FinancialCategoryModels.swift, frozen at

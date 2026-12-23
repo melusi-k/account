@@ -32,6 +32,9 @@ struct HistoricalPeriodPresentation: Equatable, Identifiable, Sendable {
     /// The number of entries in the version, stated once so the category rows and the counts cannot
     /// be read as coming from different populations.
     let entryCountLine: String
+    /// #89 slice 2: the totals the period was completed with, one line per kind and currency, or one
+    /// line saying they are not recorded for this period.
+    var totalsLines: [String] = []
 }
 
 /// The whole screen's content.
@@ -42,8 +45,7 @@ struct HistoricalSummaryPresentation: Equatable, Sendable {
     /// What slice 1 cannot state, said plainly rather than left as an empty space. Slice 2 is gated on
     /// the owner's decision to freeze income, expense and allocation totals into the snapshot.
     static let notStatedLines: [String] = [
-        "Income and expenses are not shown for a past period. The completed record holds commitments only, and a past period is never recomputed from the live register.",
-        "Allocations are not shown for the same reason.",
+        "Income, expenses and allocations are stated only where the period froze them. A period completed before that says so, and nothing is ever recomputed from the live register to fill the gap.",
         "Amounts in different currencies are never added together. Each currency is its own line, and two periods are compared only when they hold the same currencies."
     ]
 
@@ -95,7 +97,8 @@ struct HistoricalSummaryPresentation: Equatable, Sendable {
                 previous: previous,
                 formatAmount: formatAmount
             ),
-            entryCountLine: entryCountLine(for: period)
+            entryCountLine: entryCountLine(for: period),
+            totalsLines: totalsLines(for: period, formatAmount: formatAmount)
         )
     }
 
@@ -123,6 +126,39 @@ struct HistoricalSummaryPresentation: Equatable, Sendable {
         return period.currencyCodes.map { code in
             "Committed in \(code): \(formatAmount(period.committedByCurrency[code] ?? 0, code))"
         }
+    }
+
+    /// FIN-14 slice 2 (#89). One line per kind and currency, each stating what the figure rests on,
+    /// or one line saying the period carries no totals. A period completed before totals were frozen
+    /// is not given a zero in their place (contract rule 4).
+    static func totalsLines(
+        for period: HistoricalPeriodSummary,
+        formatAmount: (Decimal, String) -> String
+    ) -> [String] {
+        guard let totals = period.frozenTotals else {
+            return ["Income, expense and allocation totals are not recorded for this period. It was completed before they were frozen, and they are never recomputed from the live register."]
+        }
+        let codes = totals.currencyCodes
+        guard !codes.isEmpty else {
+            return ["No income, expense or allocation totals were recorded when this period was completed."]
+        }
+        var lines: [String] = []
+        for code in codes {
+            for kind in FrozenPeriodTotalsV1.Kind.allCases {
+                guard let row = totals.row(kind, currencyCode: code) else { continue }
+                let value = try? DecimalAmount(value: row.amountCanonical, currencyCode: code)
+                let amountText = value.map { formatAmount($0.decimalValue, code) } ?? row.amountCanonical
+                let label: String
+                switch kind {
+                case .income: label = "Income"
+                case .expense: label = "Expense"
+                case .allocation: label = "Allocated"
+                }
+                let records = row.recordCount == 1 ? "1 record" : "\(row.recordCount) records"
+                lines.append("\(label) in \(code): \(amountText), from \(records)")
+            }
+        }
+        return lines
     }
 
     /// The entries M3 had to leave out. Stated, never added as a zero.

@@ -117,6 +117,17 @@ enum AccountHistoryStore {
         )
         let reviewPayloadJSON = try MonthlyReviewManagement.payloadJSON(for: review)
 
+        // FIN-14 slice 2 (#89): the period's income, expense and allocation totals are frozen with it,
+        // so a screen states them from the period itself instead of reading the live register. Computed
+        // and encoded before the transaction opens, for the same reason as the diff above: nothing
+        // inside the transaction may throw on data. A kind whose records could not all be read carries
+        // no rows, and the screen says "not recorded" rather than a figure that leaves records out.
+        let frozenTotalsJSON = try FrozenPeriodTotalsBuilder.totals(
+            period: reviewPeriod,
+            primaryCurrency: conversionPlan?.targetCurrency,
+            in: context
+        ).canonicalJSON()
+
         // SwiftData transactions are context-wide. Refuse to commit unrelated pending
         // edits from another screen or operation; never save or roll them back implicitly.
         try requireCleanContext(context)
@@ -130,7 +141,8 @@ enum AccountHistoryStore {
                 parentSnapshotID: account.parentSnapshotID,
                 completedAt: now,
                 sourceWorkingAccountID: account.id,
-                totalSummaryCanonicalJSON: conversionPlan?.summaryJSON
+                totalSummaryCanonicalJSON: conversionPlan?.summaryJSON,
+                frozenTotalsCanonicalJSON: frozenTotalsJSON
             )
             context.insert(snapshot)
             context.insert(MonthlyReviewManagement.frozenRecord(

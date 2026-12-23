@@ -37,6 +37,10 @@ struct HistoricalPeriodSummary: Equatable, Sendable, Identifiable {
     let entriesWithoutAmount: Int
     /// M4: the same amounts grouped by the frozen category label.
     let categories: [HistoricalCategoryAmount]
+    /// FIN-14 slice 2 (#89): the income, expense and allocation totals this period was completed
+    /// with, or nil when it was completed before totals were frozen. Nil is "not recorded", never
+    /// zero, and the screen says so.
+    var frozenTotals: FrozenPeriodTotalsV1?
 
     var id: String { "\(periodStartISO)|\(versionNumber)" }
 
@@ -107,6 +111,14 @@ enum HistoricalSummaryEngine {
         return HistoricalSummary(periods: periods)
     }
 
+    /// The frozen totals, or nil when the period carries none or carries one this version cannot
+    /// read. A payload that cannot be decoded is not stated as a figure: the screen says the totals
+    /// are not recorded, which is true, rather than showing a number the record does not support.
+    static func frozenTotals(from json: String?) -> FrozenPeriodTotalsV1? {
+        guard let json, !json.isEmpty else { return nil }
+        return try? FrozenPeriodTotalsV1.decode(json)
+    }
+
     /// One period's figures, from its own frozen entries.
     static func summarise(
         snapshot: CompletedAccountSnapshotRecord,
@@ -156,7 +168,8 @@ enum HistoricalSummaryEngine {
             entryCount: records.count,
             committedByCurrency: committed,
             entriesWithoutAmount: withoutAmount,
-            categories: categories
+            categories: categories,
+            frozenTotals: frozenTotals(from: snapshot.frozenTotalsCanonicalJSON)
         )
     }
 }

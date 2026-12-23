@@ -464,6 +464,9 @@ struct ArchiveCompletedSnapshot: Codable, Hashable, Sendable {
     var sourceWorkingAccountID: UUID
     var snapshotFormatVersion: Int
     var totalSummaryCanonicalJSON: String?
+    /// #89: the totals this period was closed with, absent on a period completed before they were
+    /// frozen and on any file written before format 11.
+    var frozenTotalsCanonicalJSON: String? = nil
 
     init(_ record: CompletedAccountSnapshotRecord) {
         id = record.id
@@ -478,6 +481,7 @@ struct ArchiveCompletedSnapshot: Codable, Hashable, Sendable {
         sourceWorkingAccountID = record.sourceWorkingAccountID
         snapshotFormatVersion = record.snapshotFormatVersion
         totalSummaryCanonicalJSON = record.totalSummaryCanonicalJSON
+        frozenTotalsCanonicalJSON = record.frozenTotalsCanonicalJSON
     }
 }
 

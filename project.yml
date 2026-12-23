@@ -92,7 +92,7 @@ targets:
       # Shared with the app target: one inbox implementation and one set of evidence limits, so a
       # shared file is refused for the same reasons, in the same words, as one picked in the app.
       - path: Sources/Account/SharedEvidenceInbox.swift
-      - path: Sources/Account/PaymentEvidence.swift
+      - path: Sources/Account/PaymentEvidenceRules.swift
     info:
       path: Config/AccountShare-Info.plist
       properties:

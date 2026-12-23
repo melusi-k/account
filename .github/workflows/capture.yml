@@ -28,7 +28,7 @@ on:
           - commitments
           - historical
           - timings
-        default: all
+        default: historical
 
 permissions:
   contents: write

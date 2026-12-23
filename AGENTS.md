@@ -41,3 +41,10 @@
 - Do not commit signing credentials, provisioning profiles, secrets or user data.
 - Never change branch protection, rulesets, CODEOWNERS or merge policy without explicit authorisation.
 - Never merge a pull request without explicit owner authorisation.
+
+## Localisation
+- `Sources/Account/Localizable.xcstrings` is the one place user-facing copy lives once a view is converted. English is the source language and no translation ships yet.
+- View literals (`Text`, `Label`, `Button`, section headers) are extracted automatically: write the English sentence in the view and let the catalogue pick it up. Do not hand-write keys for them.
+- Anything that is not a plain view literal (computed strings, error reasons, dialog text built from values, copy used outside SwiftUI) gets an explicit key through `String(localized:)` or `LocalizedStringResource`, and the key states the whole sentence, placeholders included.
+- Never build a sentence by concatenating fragments or by joining formatted values with English words. Put the whole sentence in the catalogue with placeholders and let the formatter supply each value.
+- Money, dates and numbers keep going through the app's own formatters (`Decimal.FormatStyle.Currency`, `CivilDate` formatting). A localised sentence must not assume an English word order around them.

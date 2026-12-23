@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 
 /// #89 (FIN-14 slice 2): the totals a completed period was closed with, frozen onto the period.
 ///

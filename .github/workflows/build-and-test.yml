@@ -1,5 +1,11 @@
 name: iOS CI
 
+# The Xcode these jobs use is named here instead of inherited from whatever the image defaults to,
+# so an image update cannot move the toolchain under a build. macos-26 carries Xcode 26.6
+# (actions/runner-images, images/macos/macos-26-arm64-Readme.md).
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app
+
 on:
   push:
     branches:
@@ -43,11 +49,11 @@ concurrency:
 jobs:
   build-and-test:
     name: build-and-test
-    runs-on: macos-latest
+    runs-on: macos-26
     timeout-minutes: 90
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
         with:
           fetch-depth: 0
 
@@ -121,6 +127,7 @@ jobs:
             -project account.xcodeproj \
             -scheme Account \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
+            -enableCodeCoverage YES \
             CODE_SIGNING_ALLOWED=NO
           xcodebuild test-without-building \
             -project account.xcodeproj \
@@ -140,6 +147,7 @@ jobs:
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
             -only-testing:AccountTests \
             -resultBundlePath "$RUNNER_TEMP/AccountTestsUnit.xcresult" \
+            -enableCodeCoverage YES \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/tests-unit.log"
 
       - name: Run the UI suite (AccountUITests, reported but not gating)
@@ -190,7 +198,7 @@ jobs:
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: account-test-results
           path: |
@@ -200,13 +208,74 @@ jobs:
             ${{ runner.temp }}/tests-ui.log
           if-no-files-found: ignore
 
+      - name: Report coverage
+        if: always()
+        run: |
+          # Reported, not gated: no threshold fails a build while the baseline is being worked up.
+          # The run of record is the unit suite above; the UI suite is not measured here.
+          set -uo pipefail
+          RESULT="$RUNNER_TEMP/AccountTestsUnit.xcresult"
+          if [ ! -d "$RESULT" ]; then
+            echo "No unit-test result bundle, so there is no coverage to report." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if ! xcrun xccov view --report --json "$RESULT" > "$RUNNER_TEMP/coverage.json" 2> "$RUNNER_TEMP/coverage.err"; then
+            {
+              echo "## Coverage"
+              echo ""
+              echo "xcrun xccov could not read the unit-test result bundle:"
+              echo ""
+              echo '```'
+              cat "$RUNNER_TEMP/coverage.err"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          xcrun xccov view --report "$RESULT" > "$RUNNER_TEMP/coverage.txt" || true
+          {
+            echo "## Coverage"
+            echo ""
+            python3 - "$RUNNER_TEMP/coverage.json" <<'PYTHON'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as handle:
+              report = json.load(handle)
+          print(f"- Line coverage: {report.get('lineCoverage', 0) * 100:.1f}%")
+          targets = report.get("targets", [])
+          if targets:
+              print("")
+              print("| target | line coverage |")
+              print("| --- | --- |")
+              for target in targets:
+                  print(f"| {target.get('name', 'unknown')} | {target.get('lineCoverage', 0) * 100:.1f}% |")
+          PYTHON
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the coverage report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: account-coverage
+          path: |
+            ${{ runner.temp }}/coverage.json
+            ${{ runner.temp }}/coverage.txt
+          if-no-files-found: ignore
+
   thread-sanitizer:
     name: thread-sanitizer
-    runs-on: macos-latest
+    # Waits for build-and-test instead of queueing beside it. This repo's macOS capacity is roughly
+    # one machine per half hour, so two macOS jobs starting together mean the second one sits in the
+    # queue until it is cancelled ("not acquired by Runner of type hosted"): thread-sanitizer lost
+    # that race six times in a row on 2026-12-22 while build-and-test held the only machine. Running
+    # it after build-and-test costs wall-clock time but it actually gets a runner. Nothing about what
+    # it checks changes: same job, same flags, same tests.
+    needs: build-and-test
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
 
       - name: Set up pinned XcodeGen
         uses: ./.github/actions/setup-xcodegen
@@ -283,7 +352,7 @@ jobs:
 
       - name: Upload sanitizer results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: account-thread-sanitizer-results
           path: |
@@ -297,7 +366,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
         with:
           fetch-depth: 0
 
@@ -359,14 +428,14 @@ jobs:
     needs:
       - build-and-test
       - thread-sanitizer
-    runs-on: macos-latest
+    runs-on: macos-26
     timeout-minutes: 45
     outputs:
       marketing_version: ${{ steps.version.outputs.marketing_version }}
       build_number: ${{ steps.version.outputs.build_number }}
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
 
       - name: Generate iOS app icon
         run: bash scripts/generate-app-icon.sh
@@ -457,7 +526,7 @@ jobs:
           EOF
 
       - name: Upload Sideloadly IPA
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: account-sideloadly-unsigned-ipa
           path: |
@@ -542,7 +611,7 @@ jobs:
 
       - name: Download validated IPA artifact
         if: steps.tip.outputs.publishable == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: account-sideloadly-unsigned-ipa
           path: release-assets

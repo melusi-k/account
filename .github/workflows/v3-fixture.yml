@@ -10,6 +10,12 @@ name: v3 store fixture
 # scratch, after the first one turned out to be the app's own seeded store with no transaction rows in
 # it; the row count below is what stops that from being committed again.
 
+# The Xcode these jobs use is named here instead of inherited from whatever the image defaults to,
+# so an image update cannot move the toolchain under a build. macos-26 carries Xcode 26.6
+# (actions/runner-images, images/macos/macos-26-arm64-Readme.md).
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app
+
 on:
   push:
     branches:
@@ -30,11 +36,11 @@ jobs:
     # workflow_dispatch is deliberately not offered: it only fires when the workflow is already on the
     # default branch, which is the one place this must not run.
     if: github.ref == 'refs/heads/store-v3-schema'
-    runs-on: macos-latest
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - name: Check out the branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
         with:
           path: current
 
@@ -50,7 +56,7 @@ jobs:
 
       - name: Check out the published tag
         if: steps.check.outputs.present == 'false'
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
         with:
           ref: v0.2.594
           path: v3

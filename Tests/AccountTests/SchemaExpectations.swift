@@ -5,13 +5,17 @@ import Testing
 /// The schema version, the schema list and the stage list, asserted in one place so that a stage's
 /// bump edits this file instead of every test that happens to mention a version.
 ///
-/// A version is added when the record set changes, not when a field is added. Two versions that
-/// listed the same record set would compute the same schema checksum, and SwiftData refuses a
-/// migration plan whose stages share a checksum; the shipped versions each list their own frozen
-/// record types and the current one lists the live types, so no two of them share a record set. A
-/// field with a default is an implicit lightweight migration inside the version that adds it, which
-/// is why FIN-07's description field added no version of its own, while the FIN-07 amendment record
-/// and the FIN-19 account record each did.
+/// A version is added whenever the shape of a shipped version would otherwise change, and that
+/// includes a field added to a live model a shipped version still points at. Two versions that listed
+/// the same record set would compute the same schema checksum, and SwiftData refuses a migration plan
+/// whose stages share a checksum; the shipped versions each list their own frozen record types and the
+/// current one lists the live types, so no two of them share a record set.
+///
+/// A defaulted field is an implicit lightweight migration inside the version that adds it, which is
+/// why the stage itself needs no custom code. That says nothing about the version number: a field added
+/// under a version that already shipped still needs a new version, because the shipped build's store
+/// was written against the old shape and the plan recognises it by that shape. V13 exists for exactly
+/// that reason: three defaulted fields on `FinancialCategoryRecord`, no new record type.
 ///
 /// Nothing here is a literal count. The version count and the stage count are read off `recordSets`,
 /// so the next stage adds one line to the list and edits nothing else in this file or in any test that
@@ -31,11 +35,12 @@ enum SchemaExpectations {
         AccountSchemaV9.self,
         AccountSchemaV10.self,
         AccountSchemaV11.self,
-        AccountSchemaV12.self
+        AccountSchemaV12.self,
+        AccountSchemaV13.self
     ]
 
     /// The version every container opens.
-    static let currentVersionIdentifier = Schema.Version(12, 0, 0)
+    static let currentVersionIdentifier = Schema.Version(13, 0, 0)
 
     static var schemaCount: Int { recordSets.count }
     static var stageCount: Int { recordSets.count - 1 }

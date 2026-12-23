@@ -43,6 +43,10 @@ enum CategoryIntelligenceError: Error, Equatable {
     case accountRequiredForAccountScope
     case accountNotAllowedForUserScope
     case patternRequired
+    /// A restored rule named a scope this build does not know.
+    case scopeUnknown(String)
+    /// A restored rule named a provenance this build does not know.
+    case provenanceUnknown(String)
 }
 
 /// A learned or stated rule: when a movement looks like this, file it under that category.

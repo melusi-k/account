@@ -32,6 +32,9 @@ extension ArchiveFinancialCategory {
         record.canonicalKey = canonicalKey
         record.isArchived = isArchived
         record.sortOrder = sortOrder
+        record.colorTokenRawValue = colorTokenRawValue
+        record.symbolName = symbolName
+        record.summary = summary
         record.createdAt = createdAt
         record.updatedAt = updatedAt
     }
@@ -528,6 +531,117 @@ extension ArchiveCompletedReview {
             completedAt: completedAt,
             reviewFormatVersion: reviewFormatVersion,
             payloadJSON: payloadJSON
+        )
+        return record
+    }
+}
+
+// MARK: - Category Intelligence (#262)
+
+extension ArchiveCategoryRule {
+    func apply(to record: CategoryRuleRecord) {
+        record.scopeRawValue = scopeRawValue
+        record.accountID = accountID
+        record.transactionKindRawValue = transactionKindRawValue
+        record.matchPattern = matchPattern
+        record.targetCategoryID = targetCategoryID
+        record.isEnabled = isEnabled
+        record.provenanceRawValue = provenanceRawValue
+        record.evidenceJSON = evidenceJSON
+        record.isSuppressed = isSuppressed
+        record.createdAt = createdAt
+        record.updatedAt = updatedAt
+    }
+
+    /// The record's initialiser is the place scope is enforced, so it is built through it and then
+    /// given the fields the initialiser does not take. A rule whose scope and account disagree throws
+    /// here rather than being stored in a shape nothing can read back.
+    func makeRecord() throws -> CategoryRuleRecord {
+        guard let scope = CategoryRuleScope(rawValue: scopeRawValue) else {
+            throw CategoryIntelligenceError.scopeUnknown(scopeRawValue)
+        }
+        guard let provenance = CategoryRuleProvenance(rawValue: provenanceRawValue) else {
+            throw CategoryIntelligenceError.provenanceUnknown(provenanceRawValue)
+        }
+        let record = try CategoryRuleRecord(
+            id: id,
+            scope: scope,
+            accountID: accountID,
+            transactionKindRawValue: transactionKindRawValue,
+            matchPattern: matchPattern,
+            targetCategoryID: targetCategoryID,
+            isEnabled: isEnabled,
+            provenance: provenance,
+            evidenceJSON: evidenceJSON,
+            isSuppressed: isSuppressed,
+            createdAt: createdAt,
+            updatedAt: updatedAt
+        )
+        return record
+    }
+}
+
+extension ArchiveCategoryCandidate {
+    func apply(to record: CategoryCandidateRecord) {
+        record.transactionKindRawValue = transactionKindRawValue
+        record.amountCanonical = amountCanonical
+        record.currencyCode = currencyCode
+        record.dateISO = dateISO
+        record.descriptionText = descriptionText
+        record.accountID = accountID
+        record.sourceContextJSON = sourceContextJSON
+        record.committedTransactionID = committedTransactionID
+        record.createdAt = createdAt
+        record.updatedAt = updatedAt
+    }
+
+    func makeRecord() -> CategoryCandidateRecord {
+        let record = CategoryCandidateRecord(
+            id: id,
+            transactionKindRawValue: transactionKindRawValue,
+            amountCanonical: amountCanonical,
+            currencyCode: currencyCode,
+            dateISO: dateISO,
+            descriptionText: descriptionText,
+            accountID: accountID,
+            sourceContextJSON: sourceContextJSON,
+            committedTransactionID: committedTransactionID,
+            createdAt: createdAt,
+            updatedAt: updatedAt
+        )
+        return record
+    }
+}
+
+extension ArchiveCategorySuggestion {
+    func apply(to record: CategorySuggestionRecord) {
+        record.candidateID = candidateID
+        record.proposedCategoryID = proposedCategoryID
+        record.proposedNewCategoryName = proposedNewCategoryName
+        record.evidenceJSON = evidenceJSON
+        record.confidenceBandRawValue = confidenceBandRawValue
+        record.statusRawValue = statusRawValue
+        record.operationID = operationID
+        record.committedTransactionID = committedTransactionID
+        record.outcomeErrorText = outcomeErrorText
+        record.createdAt = createdAt
+        record.updatedAt = updatedAt
+    }
+
+    func makeRecord() -> CategorySuggestionRecord {
+        let record = CategorySuggestionRecord(
+            id: id,
+            candidateID: candidateID,
+            proposedCategoryID: proposedCategoryID,
+            proposedNewCategoryName: proposedNewCategoryName,
+            evidenceJSON: evidenceJSON,
+            confidenceBandRawValue: confidenceBandRawValue,
+            status: CategorySuggestionStatus(rawValue: statusRawValue) ?? .pending,
+            operationID: operationID,
+            committedTransactionID: committedTransactionID,
+            outcomeErrorText: outcomeErrorText,
+            createdAt: createdAt,
+            updatedAt: updatedAt
         )
         return record
     }

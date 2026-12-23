@@ -2468,51 +2468,6 @@ enum AccountSchemaV13: VersionedSchema {
         }
     }
 
-    // MARK: FinancialCategoryRecord (from Sources/Account/AccountModels.swift)
-    final class FinancialCategoryRecord {
-            @Attribute(.unique) var id: UUID
-            var name: String
-            var kindRawValue: String
-            var expenseNatureRawValue: String?
-            var canonicalKey: String?
-            var isArchived: Bool
-            var sortOrder: Int
-            var createdAt: Date
-            var updatedAt: Date
-
-            init(
-                id: UUID = UUID(),
-                name: String,
-                kindRawValue: String,
-                expenseNatureRawValue: String? = nil,
-                canonicalKey: String? = nil,
-                isArchived: Bool = false,
-                sortOrder: Int,
-                createdAt: Date = .now,
-                updatedAt: Date = .now
-            ) {
-                self.id = id
-                self.name = name
-                self.kindRawValue = kindRawValue
-                self.expenseNatureRawValue = expenseNatureRawValue
-                self.canonicalKey = canonicalKey
-                self.isArchived = isArchived
-                self.sortOrder = sortOrder
-                self.createdAt = createdAt
-                self.updatedAt = updatedAt
-            }
-
-            var kind: FinancialCategoryKind? {
-                FinancialCategoryKind(rawValue: kindRawValue)
-            }
-
-            var expenseNature: FinancialCategoryExpenseNature? {
-                expenseNatureRawValue.flatMap(FinancialCategoryExpenseNature.init(rawValue:))
-            }
-
-            var isDefault: Bool { canonicalKey != nil }
-        }
-
     // MARK: IncomeSourceRecord (from Sources/Account/AccountModels.swift)
     final class IncomeSourceRecord {
             @Attribute(.unique) var id: UUID

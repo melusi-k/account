@@ -209,6 +209,13 @@ final class CompletedAccountSnapshotRecord {
     var sourceWorkingAccountID: UUID
     var snapshotFormatVersion: Int
     var totalSummaryCanonicalJSON: String?
+    /// #89 (slice 2): the income, expense and allocation totals this period was closed with, frozen
+    /// onto the period so a later month's numbers cannot change what an earlier one said. One
+    /// canonical, versioned payload rather than a column per figure, because the contract forbids
+    /// cross-currency arithmetic: a period can hold rows in more than one currency, and each row
+    /// carries its own code. Nil on a period completed before V14 recorded them, which reads as
+    /// "not recorded" rather than as zero.
+    var frozenTotalsCanonicalJSON: String? = nil
 
     init(
         id: UUID = UUID(),
@@ -220,7 +227,8 @@ final class CompletedAccountSnapshotRecord {
         completedAt: Date = .now,
         sourceWorkingAccountID: UUID,
         snapshotFormatVersion: Int = 1,
-        totalSummaryCanonicalJSON: String? = nil
+        totalSummaryCanonicalJSON: String? = nil,
+        frozenTotalsCanonicalJSON: String? = nil
     ) {
         self.id = id
         self.calendarIdentity = calendarIdentity
@@ -239,6 +247,7 @@ final class CompletedAccountSnapshotRecord {
         self.sourceWorkingAccountID = sourceWorkingAccountID
         self.snapshotFormatVersion = snapshotFormatVersion
         self.totalSummaryCanonicalJSON = totalSummaryCanonicalJSON
+        self.frozenTotalsCanonicalJSON = frozenTotalsCanonicalJSON
     }
 }
 
@@ -2155,15 +2164,1142 @@ enum AccountSchemaV13: VersionedSchema {
             CategorySuggestionRecord.self
         ]
     }
+
+    // MARK: Frozen copies of every entity version 13 lists (from the live definitions)
+    // MARK: CategoryRecord (from Sources/Account/AccountModels.swift)
+    @Model
+    final class CategoryRecord {
+        @Attribute(.unique) var id: UUID
+        var kindRawValue: String
+        var canonicalKey: String?
+        var name: String
+        var createdAt: Date
+        var updatedAt: Date
+
+        init(
+            id: UUID = UUID(),
+            kindRawValue: String,
+            canonicalKey: String? = nil,
+            name: String,
+            createdAt: Date = .now,
+            updatedAt: Date = .now
+        ) {
+            self.id = id
+            self.kindRawValue = kindRawValue
+            self.canonicalKey = canonicalKey
+            self.name = name
+            self.createdAt = createdAt
+            self.updatedAt = updatedAt
+        }
+    }
+
+    // MARK: CommitmentRecord (from Sources/Account/AccountModels.swift)
+    @Model
+    final class CommitmentRecord {
+        @Attribute(.unique) var id: UUID
+        var name: String
+        var categoryID: UUID
+        var kindRawValue: String
+        var dueDateISO: String?
+        var activationDateISO: String?
+        var recurrenceFrequencyRawValue: String?
+        var recurrenceInterval: Int?
+        var recurrenceAnchorISO: String?
+        var recurrenceAnchorDay: Int?
+        var recurrenceAnchorMonth: Int?
+        var amountCanonical: String?
+        var currencyCode: String?
+        var note: String?
+        var createdAt: Date
+        var updatedAt: Date
+        var effectiveEndDateISO: String?
+
+        init(
+            id: UUID = UUID(),
+            name: String,
+            categoryID: UUID,
+            kindRawValue: String,
+            dueDateISO: String? = nil,
+            activationDateISO: String? = nil,
+            recurrenceFrequencyRawValue: String? = nil,
+            recurrenceInterval: Int? = nil,
+            recurrenceAnchorISO: String? = nil,
+            recurrenceAnchorDay: Int? = nil,
+            recurrenceAnchorMonth: Int? = nil,
+            amountCanonical: String? = nil,
+            currencyCode: String? = nil,
+            note: String? = nil,
+            createdAt: Date = .now,
+            updatedAt: Date = .now,
+            effectiveEndDateISO: String? = nil
+        ) {
+            self.id = id
+            self.name = name
+            self.categoryID = categoryID
+            self.kindRawValue = kindRawValue
+            self.dueDateISO = dueDateISO
+            self.activationDateISO = activationDateISO
+            self.recurrenceFrequencyRawValue = recurrenceFrequencyRawValue
+            self.recurrenceInterval = recurrenceInterval
+            self.recurrenceAnchorISO = recurrenceAnchorISO
+            self.recurrenceAnchorDay = recurrenceAnchorDay
+            self.recurrenceAnchorMonth = recurrenceAnchorMonth
+            self.amountCanonical = amountCanonical
+            self.currencyCode = currencyCode
+            self.note = note
+            self.createdAt = createdAt
+            self.updatedAt = updatedAt
+            self.effectiveEndDateISO = effectiveEndDateISO
+        }
+
+        var isEnded: Bool { effectiveEndDateISO != nil }
+    }
+
+    // MARK: CommitmentPauseIntervalRecord (from Sources/Account/AccountModels.swift)
+    @Model
+    final class CommitmentPauseIntervalRecord {
+        @Attribute(.unique) var id: UUID
+        var commitmentID: UUID
+        var startDateISO: String
+        /// Exclusive end date; nil means the pause is currently open.
+        var endDateISO: String?
+        var createdAt: Date
+
+        init(
+            id: UUID = UUID(),
+            commitmentID: UUID,
+            startDateISO: String,
+            endDateISO: String? = nil,
+            createdAt: Date = .now
+        ) {
+            self.id = id
+            self.commitmentID = commitmentID
+            self.startDateISO = startDateISO
+            self.endDateISO = endDateISO
+            self.createdAt = createdAt
+        }
+    }
+
+    // MARK: WorkingAccountRecord (from Sources/Account/AccountModels.swift)
+    @Model
+    final class WorkingAccountRecord {
+        @Attribute(.unique) var id: UUID
+        var calendarIdentity: String
+        var periodLineageKey: String
+        @Attribute(.unique) var versionKey: String
+        var periodStartDateISO: String
+        var periodEndDateISO: String
+        var versionNumber: Int
+        var statusRawValue: String
+        var parentSnapshotID: UUID?
+        var startedAt: Date
+        var updatedAt: Date
+        var completedSnapshotID: UUID?
+
+        init(
+            id: UUID = UUID(),
+            calendarIdentity: String = "primary",
+            periodStartDateISO: String,
+            periodEndDateISO: String,
+            versionNumber: Int = 1,
+            statusRawValue: String = "inProgress",
+            parentSnapshotID: UUID? = nil,
+            startedAt: Date = .now,
+            updatedAt: Date = .now,
+            completedSnapshotID: UUID? = nil
+        ) {
+            self.id = id
+            self.calendarIdentity = calendarIdentity
+            self.periodStartDateISO = periodStartDateISO
+            self.periodEndDateISO = periodEndDateISO
+            let lineageKey = Self.makePeriodLineageKey(
+                calendarIdentity: calendarIdentity,
+                startDateISO: periodStartDateISO,
+                endDateISO: periodEndDateISO
+            )
+            self.periodLineageKey = lineageKey
+            self.versionNumber = versionNumber
+            self.versionKey = "\(lineageKey)|v\(versionNumber)"
+            self.statusRawValue = statusRawValue
+            self.parentSnapshotID = parentSnapshotID
+            self.startedAt = startedAt
+            self.updatedAt = updatedAt
+            self.completedSnapshotID = completedSnapshotID
+        }
+
+        static func makePeriodLineageKey(
+            calendarIdentity: String,
+            startDateISO: String,
+            endDateISO: String
+        ) -> String {
+            "\(calendarIdentity)|\(startDateISO)|\(endDateISO)"
+        }
+    }
+
+    // MARK: WorkingAccountEntryRecord (from Sources/Account/AccountModels.swift)
+    @Model
+    final class WorkingAccountEntryRecord {
+        @Attribute(.unique) var id: UUID
+        var workingAccountID: UUID
+        var commitmentID: UUID
+        @Attribute(.unique) var entryKey: String
+        var answerRawValue: String?
+        var note: String?
+        var lastSavedAt: Date?
+
+        init(
+            id: UUID = UUID(),
+            workingAccountID: UUID,
+            commitmentID: UUID,
+            answerRawValue: String? = nil,
+            note: String? = nil,
+            lastSavedAt: Date? = nil
+        ) {
+            self.id = id
+            self.workingAccountID = workingAccountID
+            self.commitmentID = commitmentID
+            self.entryKey = "\(workingAccountID.uuidString)|\(commitmentID.uuidString)"
+            self.answerRawValue = answerRawValue
+            self.note = note
+            self.lastSavedAt = lastSavedAt
+        }
+    }
+
+    // MARK: CompletedAccountEntrySnapshotRecord (from Sources/Account/AccountModels.swift)
+    @Model
+    final class CompletedAccountEntrySnapshotRecord {
+        @Attribute(.unique) var id: UUID
+        var snapshotID: UUID
+        var originalCommitmentID: UUID
+        var commitmentName: String
+        var commitmentKindRawValue: String
+        var categoryID: UUID
+        var categoryLabel: String
+        var dueDateISO: String?
+        var recurrenceFrequencyRawValue: String?
+        var recurrenceAnchorISO: String?
+        var eligibleOccurrenceDatesJSON: String
+        var amountCanonical: String?
+        var currencyCode: String?
+        var answerRawValue: String
+        var note: String?
+        var convertedAmountCanonical: String?
+        var targetCurrencyCode: String?
+        var conversionEvidenceJSON: String?
+        /// Whether the source commitment was ended at the moment this version completed.
+        /// The amendment view shows this frozen value, so ending a commitment AFTER
+        /// completion can never change what a historical entry displays.
+        var sourceWasEndedAtCompletion: Bool
+        var snapshotFormatVersion: Int
+
+        init(
+            id: UUID = UUID(),
+            snapshotID: UUID,
+            originalCommitmentID: UUID,
+            commitmentName: String,
+            commitmentKindRawValue: String,
+            categoryID: UUID,
+            categoryLabel: String,
+            dueDateISO: String? = nil,
+            recurrenceFrequencyRawValue: String? = nil,
+            recurrenceAnchorISO: String? = nil,
+            eligibleOccurrenceDatesJSON: String = "[]",
+            amountCanonical: String? = nil,
+            currencyCode: String? = nil,
+            answerRawValue: String,
+            note: String? = nil,
+            convertedAmountCanonical: String? = nil,
+            targetCurrencyCode: String? = nil,
+            conversionEvidenceJSON: String? = nil,
+            sourceWasEndedAtCompletion: Bool = false,
+            snapshotFormatVersion: Int = 1
+        ) {
+            self.id = id
+            self.snapshotID = snapshotID
+            self.originalCommitmentID = originalCommitmentID
+            self.commitmentName = commitmentName
+            self.commitmentKindRawValue = commitmentKindRawValue
+            self.categoryID = categoryID
+            self.categoryLabel = categoryLabel
+            self.dueDateISO = dueDateISO
+            self.recurrenceFrequencyRawValue = recurrenceFrequencyRawValue
+            self.recurrenceAnchorISO = recurrenceAnchorISO
+            self.eligibleOccurrenceDatesJSON = eligibleOccurrenceDatesJSON
+            self.amountCanonical = amountCanonical
+            self.currencyCode = currencyCode
+            self.answerRawValue = answerRawValue
+            self.note = note
+            self.convertedAmountCanonical = convertedAmountCanonical
+            self.targetCurrencyCode = targetCurrencyCode
+            self.conversionEvidenceJSON = conversionEvidenceJSON
+            self.sourceWasEndedAtCompletion = sourceWasEndedAtCompletion
+            self.snapshotFormatVersion = snapshotFormatVersion
+        }
+    }
+
+    // MARK: AmendmentEventRecord (from Sources/Account/AccountModels.swift)
+    @Model
+    final class AmendmentEventRecord {
+        @Attribute(.unique) var id: UUID
+        var periodLineageKey: String
+        var fromSnapshotID: UUID?
+        var toSnapshotID: UUID?
+        var workingAccountID: UUID
+        var occurredAt: Date
+        /// Versioned JSON containing typed/canonical before and after values.
+        var fieldChangesJSON: String
+
+        init(
+            id: UUID = UUID(),
+            periodLineageKey: String,
+            fromSnapshotID: UUID? = nil,
+            toSnapshotID: UUID? = nil,
+            workingAccountID: UUID,
+            occurredAt: Date = .now,
+            fieldChangesJSON: String
+        ) {
+            self.id = id
+            self.periodLineageKey = periodLineageKey
+            self.fromSnapshotID = fromSnapshotID
+            self.toSnapshotID = toSnapshotID
+            self.workingAccountID = workingAccountID
+            self.occurredAt = occurredAt
+            self.fieldChangesJSON = fieldChangesJSON
+        }
+    }
+
+    // MARK: IncomeSourceRecord (from Sources/Account/AccountModels.swift)
+    @Model
+    final class IncomeSourceRecord {
+            @Attribute(.unique) var id: UUID
+            var name: String
+            var expectedAmountCanonical: String?
+            var expectedCurrencyCode: String?
+            var frequencyRawValue: String
+            var nextExpectedDateISO: String?
+            var isEnded: Bool
+            var endedDateISO: String?
+            var createdAt: Date
+            var updatedAt: Date
+
+            init(
+                id: UUID = UUID(),
+                name: String,
+                expectedAmountCanonical: String? = nil,
+                expectedCurrencyCode: String? = nil,
+                frequencyRawValue: String,
+                nextExpectedDateISO: String? = nil,
+                isEnded: Bool = false,
+                endedDateISO: String? = nil,
+                createdAt: Date = .now,
+                updatedAt: Date = .now
+            ) {
+                self.id = id
+                self.name = name
+                self.expectedAmountCanonical = expectedAmountCanonical
+                self.expectedCurrencyCode = expectedCurrencyCode
+                self.frequencyRawValue = frequencyRawValue
+                self.nextExpectedDateISO = nextExpectedDateISO
+                self.isEnded = isEnded
+                self.endedDateISO = endedDateISO
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+            }
+
+            var frequency: IncomeFrequency? { IncomeFrequency(rawValue: frequencyRawValue) }
+
+            var expectedAmount: DecimalAmount? {
+                guard let expectedAmountCanonical, let expectedCurrencyCode else { return nil }
+                return try? DecimalAmount(value: expectedAmountCanonical, currencyCode: expectedCurrencyCode)
+            }
+
+            /// A source with no next expected date is paused: alive, with history, producing nothing new.
+            var isPaused: Bool { !isEnded && nextExpectedDateISO == nil }
+        }
+
+    // MARK: ExpectedIncomeEventRecord (from Sources/Account/AccountModels.swift)
+    @Model
+    final class ExpectedIncomeEventRecord {
+            @Attribute(.unique) var id: UUID
+            var sourceID: UUID?
+            var expectedDateISO: String
+            var periodStartISO: String
+            var periodEndISO: String
+            var expectedAmountCanonical: String?
+            var currencyCode: String?
+            var note: String?
+            var createdAt: Date
+            var updatedAt: Date
+
+            init(
+                id: UUID = UUID(),
+                sourceID: UUID? = nil,
+                expectedDateISO: String,
+                periodStartISO: String,
+                periodEndISO: String,
+                expectedAmountCanonical: String? = nil,
+                currencyCode: String? = nil,
+                note: String? = nil,
+                createdAt: Date = .now,
+                updatedAt: Date = .now
+            ) {
+                self.id = id
+                self.sourceID = sourceID
+                self.expectedDateISO = expectedDateISO
+                self.periodStartISO = periodStartISO
+                self.periodEndISO = periodEndISO
+                self.expectedAmountCanonical = expectedAmountCanonical
+                self.currencyCode = currencyCode
+                self.note = note
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+            }
+
+            var expectedDate: CivilDate? { try? CivilDate(iso8601: expectedDateISO) }
+
+            var expectedAmount: DecimalAmount? {
+                guard let expectedAmountCanonical, let currencyCode else { return nil }
+                return try? DecimalAmount(value: expectedAmountCanonical, currencyCode: currencyCode)
+            }
+        }
+
+    // MARK: TransactionRecord (from Sources/Account/AccountModels.swift)
+    @Model
+    final class TransactionRecord {
+            @Attribute(.unique) var id: UUID
+            var kindRawValue: String
+            var amountCanonical: String
+            var currencyCode: String
+            var dateISO: String
+            var periodStartISO: String
+            var periodEndISO: String
+            var accountID: UUID?
+            var categoryID: UUID?
+            var linkedExpectedEventID: UUID?
+            var linkedCommitmentID: UUID?
+            var linkedSavingsGoalID: UUID?
+            var linkedTransactionID: UUID?
+            var conversionEvidenceJSON: String?
+            var note: String?
+            var createdAt: Date
+            var updatedAt: Date
+
+            init(
+                id: UUID = UUID(),
+                kindRawValue: String,
+                amountCanonical: String,
+                currencyCode: String,
+                dateISO: String,
+                periodStartISO: String,
+                periodEndISO: String,
+                accountID: UUID? = nil,
+                categoryID: UUID? = nil,
+                linkedExpectedEventID: UUID? = nil,
+                linkedCommitmentID: UUID? = nil,
+                linkedSavingsGoalID: UUID? = nil,
+                linkedTransactionID: UUID? = nil,
+                conversionEvidenceJSON: String? = nil,
+                note: String? = nil,
+                createdAt: Date = .now,
+                updatedAt: Date = .now
+            ) {
+                self.id = id
+                self.kindRawValue = kindRawValue
+                self.amountCanonical = amountCanonical
+                self.currencyCode = currencyCode
+                self.dateISO = dateISO
+                self.periodStartISO = periodStartISO
+                self.periodEndISO = periodEndISO
+                self.accountID = accountID
+                self.categoryID = categoryID
+                self.linkedExpectedEventID = linkedExpectedEventID
+                self.linkedCommitmentID = linkedCommitmentID
+                self.linkedSavingsGoalID = linkedSavingsGoalID
+                self.linkedTransactionID = linkedTransactionID
+                self.conversionEvidenceJSON = conversionEvidenceJSON
+                self.note = note
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+            }
+
+            var kind: TransactionKind? { TransactionKind(rawValue: kindRawValue) }
+
+            var amount: DecimalAmount? { try? DecimalAmount(value: amountCanonical, currencyCode: currencyCode) }
+
+            var date: CivilDate? { try? CivilDate(iso8601: dateISO) }
+        }
+
+    // MARK: BudgetRecord (from Sources/Account/AccountModels.swift)
+    @Model
+    final class BudgetRecord {
+            @Attribute(.unique) var id: UUID
+            var periodStartISO: String
+            var periodEndISO: String
+            var statusRawValue: String
+            var completedAt: Date?
+            var completedSnapshotID: UUID?
+            var createdAt: Date
+            var updatedAt: Date
+
+            init(
+                id: UUID = UUID(),
+                periodStartISO: String,
+                periodEndISO: String,
+                statusRawValue: String = BudgetStatus.open.rawValue,
+                completedAt: Date? = nil,
+                completedSnapshotID: UUID? = nil,
+                createdAt: Date = .now,
+                updatedAt: Date = .now
+            ) {
+                self.id = id
+                self.periodStartISO = periodStartISO
+                self.periodEndISO = periodEndISO
+                self.statusRawValue = statusRawValue
+                self.completedAt = completedAt
+                self.completedSnapshotID = completedSnapshotID
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+            }
+
+            var status: BudgetStatus? { BudgetStatus(rawValue: statusRawValue) }
+
+            var isCompleted: Bool { statusRawValue == BudgetStatus.completed.rawValue }
+
+            var periodStart: CivilDate? { try? CivilDate(iso8601: periodStartISO) }
+
+            var periodEnd: CivilDate? { try? CivilDate(iso8601: periodEndISO) }
+
+            var period: AccountingPeriod? {
+                guard let periodStart, let periodEnd else { return nil }
+                return try? AccountingPeriod(startDate: periodStart, endDate: periodEnd)
+            }
+        }
+
+    // MARK: BudgetAllocationRecord (from Sources/Account/AccountModels.swift)
+    @Model
+    final class BudgetAllocationRecord {
+            @Attribute(.unique) var id: UUID
+            var budgetID: UUID
+            var categoryID: UUID
+            var amountCanonical: String
+            var currencyCode: String
+            var note: String?
+            var createdAt: Date
+            var updatedAt: Date
+
+            init(
+                id: UUID = UUID(),
+                budgetID: UUID,
+                categoryID: UUID,
+                amountCanonical: String,
+                currencyCode: String,
+                note: String? = nil,
+                createdAt: Date = .now,
+                updatedAt: Date = .now
+            ) {
+                self.id = id
+                self.budgetID = budgetID
+                self.categoryID = categoryID
+                self.amountCanonical = amountCanonical
+                self.currencyCode = currencyCode
+                self.note = note
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+            }
+
+            var amount: DecimalAmount? {
+                try? DecimalAmount(value: amountCanonical, currencyCode: currencyCode)
+            }
+        }
+
+    // MARK: TransactionAmendmentRecord (from Sources/Account/AccountModels.swift)
+    @Model
+    final class TransactionAmendmentRecord {
+            @Attribute(.unique) var id: UUID
+            /// The movement corrected. For a removed movement this is the id it had.
+            var transactionID: UUID
+            /// The period the correction belongs to: the period the movement was in when it was corrected.
+            var periodStartISO: String
+            var periodEndISO: String
+            var kindRawValue: String
+            /// Why the user corrected a closed period. Required, so an audit row always says why.
+            var reason: String
+            var occurredAt: Date
+            /// The movement as it stood, canonical JSON. Absent when the amendment added it.
+            var beforeJSON: String?
+            /// The movement as it stands, canonical JSON. Absent when the amendment removed it.
+            var afterJSON: String?
+            /// The field names that changed, sorted. Absent when nothing existed on one side.
+            var changedFieldsJSON: String?
+
+            init(
+                id: UUID = UUID(),
+                transactionID: UUID,
+                periodStartISO: String,
+                periodEndISO: String,
+                kindRawValue: String,
+                reason: String,
+                occurredAt: Date = .now,
+                beforeJSON: String? = nil,
+                afterJSON: String? = nil,
+                changedFieldsJSON: String? = nil
+            ) {
+                self.id = id
+                self.transactionID = transactionID
+                self.periodStartISO = periodStartISO
+                self.periodEndISO = periodEndISO
+                self.kindRawValue = kindRawValue
+                self.reason = reason
+                self.occurredAt = occurredAt
+                self.beforeJSON = beforeJSON
+                self.afterJSON = afterJSON
+                self.changedFieldsJSON = changedFieldsJSON
+            }
+
+            var kind: TransactionAmendmentKind? { TransactionAmendmentKind(rawValue: kindRawValue) }
+
+            var changedFields: [String] {
+                guard let json = changedFieldsJSON, let data = json.data(using: .utf8) else { return [] }
+                return (try? JSONDecoder().decode([String].self, from: data)) ?? []
+            }
+
+            var period: AccountingPeriod? {
+                guard let start = try? CivilDate(iso8601: periodStartISO),
+                      let end = try? CivilDate(iso8601: periodEndISO) else { return nil }
+                return try? AccountingPeriod(startDate: start, endDate: end)
+            }
+        }
+
+    // MARK: FinancialAccountRecord (from Sources/Account/AccountModels.swift)
+    @Model
+    final class FinancialAccountRecord {
+            @Attribute(.unique) var id: UUID
+            var name: String
+            var kindRawValue: String
+            var currencyCode: String
+            /// Absent means no opening balance was recorded: shown as unavailable, never as zero.
+            var openingBalanceCanonical: String?
+            var openingBalanceDateISO: String?
+            var isArchived: Bool
+            var createdAt: Date
+            var updatedAt: Date
+
+            init(
+                id: UUID = UUID(),
+                name: String,
+                kindRawValue: String,
+                currencyCode: String,
+                openingBalanceCanonical: String? = nil,
+                openingBalanceDateISO: String? = nil,
+                isArchived: Bool = false,
+                createdAt: Date = .now,
+                updatedAt: Date = .now
+            ) {
+                self.id = id
+                self.name = name
+                self.kindRawValue = kindRawValue
+                self.currencyCode = currencyCode
+                self.openingBalanceCanonical = openingBalanceCanonical
+                self.openingBalanceDateISO = openingBalanceDateISO
+                self.isArchived = isArchived
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+            }
+
+            var kind: FinancialAccountKind? { FinancialAccountKind(rawValue: kindRawValue) }
+
+            var openingBalance: DecimalAmount? {
+                guard let canonical = openingBalanceCanonical else { return nil }
+                return try? DecimalAmount(value: canonical, currencyCode: currencyCode)
+            }
+
+            var openingBalanceDate: CivilDate? {
+                guard let iso = openingBalanceDateISO else { return nil }
+                return try? CivilDate(iso8601: iso)
+            }
+        }
+
+    // MARK: ReviewExplanationRecord (from Sources/Account/AccountModels.swift)
+    @Model
+    final class ReviewExplanationRecord {
+            @Attribute(.unique) var id: UUID
+            @Attribute(.unique) var explanationKey: String
+            var periodLineageKey: String
+            var periodStartISO: String
+            var periodEndISO: String
+            var lineKey: String
+            var explanationText: String
+            var createdAt: Date
+            var updatedAt: Date
+
+            init(
+                id: UUID = UUID(),
+                periodLineageKey: String,
+                periodStartISO: String,
+                periodEndISO: String,
+                lineKey: String,
+                explanationText: String,
+                createdAt: Date = .now,
+                updatedAt: Date = .now
+            ) {
+                self.id = id
+                self.periodLineageKey = periodLineageKey
+                self.periodStartISO = periodStartISO
+                self.periodEndISO = periodEndISO
+                self.lineKey = lineKey
+                self.explanationKey = "\(periodLineageKey)|\(lineKey)"
+                self.explanationText = explanationText
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+            }
+        }
+
+    // MARK: CompletedReviewRecord (from Sources/Account/AccountModels.swift)
+    @Model
+    final class CompletedReviewRecord {
+            @Attribute(.unique) var id: UUID
+            @Attribute(.unique) var snapshotID: UUID
+            var periodLineageKey: String
+            var periodStartISO: String
+            var periodEndISO: String
+            var completedAt: Date
+            var reviewFormatVersion: Int
+            var payloadJSON: String
+
+            init(
+                id: UUID = UUID(),
+                snapshotID: UUID,
+                periodLineageKey: String,
+                periodStartISO: String,
+                periodEndISO: String,
+                completedAt: Date,
+                reviewFormatVersion: Int = 1,
+                payloadJSON: String
+            ) {
+                self.id = id
+                self.snapshotID = snapshotID
+                self.periodLineageKey = periodLineageKey
+                self.periodStartISO = periodStartISO
+                self.periodEndISO = periodEndISO
+                self.completedAt = completedAt
+                self.reviewFormatVersion = reviewFormatVersion
+                self.payloadJSON = payloadJSON
+            }
+        }
+
+    // MARK: SavingsGoalRecord (from Sources/Account/AccountModels.swift)
+    @Model
+    final class SavingsGoalRecord {
+            @Attribute(.unique) var id: UUID
+            var name: String
+            var targetAmountCanonical: String?
+            var currencyCode: String?
+            var targetDateISO: String?
+            var isArchived: Bool
+            var createdAt: Date
+            var updatedAt: Date
+
+            init(
+                id: UUID = UUID(),
+                name: String,
+                targetAmountCanonical: String? = nil,
+                currencyCode: String? = nil,
+                targetDateISO: String? = nil,
+                isArchived: Bool = false,
+                createdAt: Date = .now,
+                updatedAt: Date = .now
+            ) {
+                self.id = id
+                self.name = name
+                self.targetAmountCanonical = targetAmountCanonical
+                self.currencyCode = currencyCode
+                self.targetDateISO = targetDateISO
+                self.isArchived = isArchived
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+            }
+        }
+
+    // MARK: RolloverEventRecord (from Sources/Account/AccountModels.swift)
+    @Model
+    final class RolloverEventRecord {
+            @Attribute(.unique) var id: UUID
+            var categoryID: UUID
+            var fromPeriodStartISO: String
+            var toPeriodStartISO: String
+            var amountCanonical: String
+            var currencyCode: String
+            var createdAt: Date
+
+            init(
+                id: UUID = UUID(),
+                categoryID: UUID,
+                fromPeriodStartISO: String,
+                toPeriodStartISO: String,
+                amountCanonical: String,
+                currencyCode: String,
+                createdAt: Date = .now
+            ) {
+                self.id = id
+                self.categoryID = categoryID
+                self.fromPeriodStartISO = fromPeriodStartISO
+                self.toPeriodStartISO = toPeriodStartISO
+                self.amountCanonical = amountCanonical
+                self.currencyCode = currencyCode
+                self.createdAt = createdAt
+            }
+        }
+
+    // MARK: RolloverRuleRecord (from Sources/Account/AccountModels.swift)
+    @Model
+    final class RolloverRuleRecord {
+            @Attribute(.unique) var id: UUID
+            /// One rule per category.
+            @Attribute(.unique) var categoryID: UUID
+            /// A `RolloverRule` raw value.
+            var ruleRawValue: String
+            var updatedAt: Date
+
+            init(
+                id: UUID = UUID(),
+                categoryID: UUID,
+                rule: RolloverRule,
+                updatedAt: Date = .now
+            ) {
+                self.id = id
+                self.categoryID = categoryID
+                self.ruleRawValue = rule.rawValue
+                self.updatedAt = updatedAt
+            }
+        }
+
+    // MARK: ImportBatchRecord (from Sources/Account/AccountModels.swift)
+    @Model
+    final class ImportBatchRecord {
+        @Attribute(.unique) var id: UUID
+        /// SHA-256 of the bytes that were read, lower-case hex.
+        var fileSHA256: String
+        var fileByteCount: Int
+        /// The parser that read the file, so a later reader can tell which rules produced these rows.
+        var parserVersion: String
+        /// The bank adapter that shaped the rows, when one did. Nil for the generic CSV reader.
+        var adapterIdentifier: String?
+        /// Records the file held, header and skipped preamble included.
+        var rowCount: Int
+        /// Rows this batch added to the store.
+        var importedRowCount: Int
+        var accountID: UUID
+        var importedAt: Date
+
+        init(
+            id: UUID = UUID(),
+            fileSHA256: String,
+            fileByteCount: Int,
+            parserVersion: String,
+            adapterIdentifier: String? = nil,
+            rowCount: Int,
+            importedRowCount: Int,
+            accountID: UUID,
+            importedAt: Date = .now
+        ) {
+            self.id = id
+            self.fileSHA256 = fileSHA256
+            self.fileByteCount = fileByteCount
+            self.parserVersion = parserVersion
+            self.adapterIdentifier = adapterIdentifier
+            self.rowCount = rowCount
+            self.importedRowCount = importedRowCount
+            self.accountID = accountID
+            self.importedAt = importedAt
+        }
+    }
+
+    // MARK: CategoryRuleRecord (from Sources/Account/AccountModels.swift)
+    @Model
+    final class CategoryRuleRecord {
+            @Attribute(.unique) var id: UUID
+            var scopeRawValue: String
+            var accountID: UUID?
+            var transactionKindRawValue: String
+            var matchPattern: String
+            var targetCategoryID: UUID
+            var isEnabled: Bool
+            var provenanceRawValue: String
+            var evidenceJSON: String?
+            var isSuppressed: Bool
+            var createdAt: Date
+            var updatedAt: Date
+
+            init(
+                id: UUID,
+                scopeRawValue: String,
+                accountID: UUID?,
+                transactionKindRawValue: String,
+                matchPattern: String,
+                targetCategoryID: UUID,
+                isEnabled: Bool,
+                provenanceRawValue: String,
+                evidenceJSON: String?,
+                isSuppressed: Bool,
+                createdAt: Date,
+                updatedAt: Date
+            ) {
+                self.id = id
+                self.scopeRawValue = scopeRawValue
+                self.accountID = accountID
+                self.transactionKindRawValue = transactionKindRawValue
+                self.matchPattern = matchPattern
+                self.targetCategoryID = targetCategoryID
+                self.isEnabled = isEnabled
+                self.provenanceRawValue = provenanceRawValue
+                self.evidenceJSON = evidenceJSON
+                self.isSuppressed = isSuppressed
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+            }
+        }
+
+    // MARK: CategoryCandidateRecord (from Sources/Account/AccountModels.swift)
+    @Model
+    final class CategoryCandidateRecord {
+            @Attribute(.unique) var id: UUID
+            var transactionKindRawValue: String
+            var amountCanonical: String
+            var currencyCode: String
+            var dateISO: String
+            var descriptionText: String
+            var accountID: UUID?
+            var sourceContextJSON: String?
+            var committedTransactionID: UUID?
+            var createdAt: Date
+            var updatedAt: Date
+
+            init(
+                id: UUID,
+                transactionKindRawValue: String,
+                amountCanonical: String,
+                currencyCode: String,
+                dateISO: String,
+                descriptionText: String,
+                accountID: UUID?,
+                sourceContextJSON: String?,
+                committedTransactionID: UUID?,
+                createdAt: Date,
+                updatedAt: Date
+            ) {
+                self.id = id
+                self.transactionKindRawValue = transactionKindRawValue
+                self.amountCanonical = amountCanonical
+                self.currencyCode = currencyCode
+                self.dateISO = dateISO
+                self.descriptionText = descriptionText
+                self.accountID = accountID
+                self.sourceContextJSON = sourceContextJSON
+                self.committedTransactionID = committedTransactionID
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+            }
+        }
+
+    // MARK: CategorySuggestionRecord (from Sources/Account/AccountModels.swift)
+    @Model
+    final class CategorySuggestionRecord {
+            @Attribute(.unique) var id: UUID
+            var candidateID: UUID
+            var proposedCategoryID: UUID?
+            var proposedNewCategoryName: String?
+            var evidenceJSON: String?
+            var confidenceBandRawValue: String
+            var statusRawValue: String
+            var operationID: UUID
+            var committedTransactionID: UUID?
+            var outcomeErrorText: String?
+            var createdAt: Date
+            var updatedAt: Date
+
+            init(
+                id: UUID,
+                candidateID: UUID,
+                proposedCategoryID: UUID?,
+                proposedNewCategoryName: String?,
+                evidenceJSON: String?,
+                confidenceBandRawValue: String,
+                statusRawValue: String,
+                operationID: UUID,
+                committedTransactionID: UUID?,
+                outcomeErrorText: String?,
+                createdAt: Date,
+                updatedAt: Date
+            ) {
+                self.id = id
+                self.candidateID = candidateID
+                self.proposedCategoryID = proposedCategoryID
+                self.proposedNewCategoryName = proposedNewCategoryName
+                self.evidenceJSON = evidenceJSON
+                self.confidenceBandRawValue = confidenceBandRawValue
+                self.statusRawValue = statusRawValue
+                self.operationID = operationID
+                self.committedTransactionID = committedTransactionID
+                self.outcomeErrorText = outcomeErrorText
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+            }
+        }
+
+    // MARK: Frozen at version 13
+    //
+    // V13 shipped: v0.2.1376 carries it, so a build on the owner's phone has written a V13 store.
+    // #89 adds a field to `CompletedAccountSnapshotRecord`, and adding it to the live class while
+    // V13 still pointed at the live class would change the model set of a version already in the
+    // wild — the v0.2.1139 failure exactly. So the one record V14 changes is frozen here in its V13
+    // shape, and V13's list above resolves `CompletedAccountSnapshotRecord` to this copy rather than
+    // to the live class. Nothing else in V13's set changed, so nothing else is copied.
+
+    @Model
+    final class CompletedAccountSnapshotRecord {
+        @Attribute(.unique) var id: UUID
+        var calendarIdentity: String
+        var periodLineageKey: String
+        @Attribute(.unique) var versionKey: String
+        var periodStartDateISO: String
+        var periodEndDateISO: String
+        var versionNumber: Int
+        var parentSnapshotID: UUID?
+        var completedAt: Date
+        var sourceWorkingAccountID: UUID
+        var snapshotFormatVersion: Int
+        var totalSummaryCanonicalJSON: String?
+
+        init(
+            id: UUID = UUID(),
+            calendarIdentity: String = "primary",
+            periodStartDateISO: String,
+            periodEndDateISO: String,
+            versionNumber: Int,
+            parentSnapshotID: UUID? = nil,
+            completedAt: Date = .now,
+            sourceWorkingAccountID: UUID,
+            snapshotFormatVersion: Int = 1,
+            totalSummaryCanonicalJSON: String? = nil
+        ) {
+            self.id = id
+            self.calendarIdentity = calendarIdentity
+            self.periodStartDateISO = periodStartDateISO
+            self.periodEndDateISO = periodEndDateISO
+            let lineageKey = WorkingAccountRecord.makePeriodLineageKey(
+                calendarIdentity: calendarIdentity,
+                startDateISO: periodStartDateISO,
+                endDateISO: periodEndDateISO
+            )
+            self.periodLineageKey = lineageKey
+            self.versionNumber = versionNumber
+            self.versionKey = "\(lineageKey)|v\(versionNumber)"
+            self.parentSnapshotID = parentSnapshotID
+            self.completedAt = completedAt
+            self.sourceWorkingAccountID = sourceWorkingAccountID
+            self.snapshotFormatVersion = snapshotFormatVersion
+            self.totalSummaryCanonicalJSON = totalSummaryCanonicalJSON
+        }
+    }
+
+    // MARK: FinancialCategoryRecord (from Sources/Account/FinancialCategoryModels.swift, frozen at
+    // version 13)
+    //
+    // V13 is where a category gained its colour token, symbol and summary, so it holds this copy: a
+    // store written by a V13 build records that shape, and V14's fields must not change it.
+
+    @Model
+    final class FinancialCategoryRecord {
+        @Attribute(.unique) var id: UUID
+        var name: String
+        var kindRawValue: String
+        var expenseNatureRawValue: String?
+        var canonicalKey: String?
+        var isArchived: Bool
+        var sortOrder: Int
+        var colorTokenRawValue: String?
+        var symbolName: String?
+        var summary: String?
+        var createdAt: Date
+        var updatedAt: Date
+
+        init(
+            id: UUID,
+            name: String,
+            kindRawValue: String,
+            expenseNatureRawValue: String?,
+            canonicalKey: String?,
+            isArchived: Bool,
+            sortOrder: Int,
+            colorTokenRawValue: String?,
+            symbolName: String?,
+            summary: String?,
+            createdAt: Date,
+            updatedAt: Date
+        ) {
+            self.id = id
+            self.name = name
+            self.kindRawValue = kindRawValue
+            self.expenseNatureRawValue = expenseNatureRawValue
+            self.canonicalKey = canonicalKey
+            self.isArchived = isArchived
+            self.sortOrder = sortOrder
+            self.colorTokenRawValue = colorTokenRawValue
+            self.symbolName = symbolName
+            self.summary = summary
+            self.createdAt = createdAt
+            self.updatedAt = updatedAt
+        }
+    }
+}
+
+/// #89 (FIN-14) storage half: the totals a completed period was closed with, frozen onto the period
+/// itself so a later month's numbers cannot change what an earlier one said.
+///
+/// V14 adds six defaulted fields to `CompletedAccountSnapshotRecord` and nothing else, so the stage is
+/// lightweight. The version is still new because V13 shipped: a V13 store was written against the shape
+/// the record had before these fields.
+enum AccountSchemaV14: VersionedSchema {
+    static let versionIdentifier = Schema.Version(14, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        [
+            CategoryRecord.self,
+            CommitmentRecord.self,
+            CommitmentPauseIntervalRecord.self,
+            WorkingAccountRecord.self,
+            WorkingAccountEntryRecord.self,
+            CompletedAccountSnapshotRecord.self,
+            CompletedAccountEntrySnapshotRecord.self,
+            AmendmentEventRecord.self,
+            FinancialCategoryRecord.self,
+            IncomeSourceRecord.self,
+            ExpectedIncomeEventRecord.self,
+            TransactionRecord.self,
+            BudgetRecord.self,
+            BudgetAllocationRecord.self,
+            TransactionAmendmentRecord.self,
+            FinancialAccountRecord.self,
+            ReviewExplanationRecord.self,
+            CompletedReviewRecord.self,
+            SavingsGoalRecord.self,
+            RolloverEventRecord.self,
+            RolloverRuleRecord.self,
+            ImportBatchRecord.self,
+            CategoryRuleRecord.self,
+            CategoryCandidateRecord.self,
+            CategorySuggestionRecord.self
+        ]
+    }
 }
 
 /// The schema every container opens, and the only name call sites use. A later Stage 6 record set
 /// moves this alias forward instead of renaming call sites again.
 ///
-/// This stays at the newest version, which is thirteen: the frozen copies exist so an older store can
+/// This stays at the newest version, which is fourteen: the frozen copies exist so an older store can
 /// climb to the version the app builds today, never so the app can open at an older one. Rolling it
 /// back would leave a store written by today's build unable to open at all.
-typealias AccountCurrentSchema = AccountSchemaV13
+typealias AccountCurrentSchema = AccountSchemaV14
 
 enum AccountMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
@@ -2171,7 +3307,7 @@ enum AccountMigrationPlan: SchemaMigrationPlan {
             AccountSchemaV1.self, AccountSchemaV2.self, AccountSchemaV3.self,
             AccountSchemaV4.self, AccountSchemaV5.self, AccountSchemaV6.self, AccountSchemaV7.self,
             AccountSchemaV8.self, AccountSchemaV9.self, AccountSchemaV10.self, AccountSchemaV11.self,
-            AccountSchemaV12.self, AccountSchemaV13.self
+            AccountSchemaV12.self, AccountSchemaV13.self, AccountSchemaV14.self
         ]
     }
 
@@ -2179,7 +3315,7 @@ enum AccountMigrationPlan: SchemaMigrationPlan {
         [
             migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7,
             migrateV7toV8, migrateV8toV9, migrateV9toV10, migrateV10toV11, migrateV11toV12,
-            migrateV12toV13
+            migrateV12toV13, migrateV13toV14
         ]
     }
 
@@ -2260,6 +3396,12 @@ enum AccountMigrationPlan: SchemaMigrationPlan {
     static let migrateV12toV13 = MigrationStage.lightweight(
         fromVersion: AccountSchemaV12.self,
         toVersion: AccountSchemaV13.self
+    )
+
+    /// Lightweight: V14 adds six defaulted totals to the completed snapshot and no record type.
+    static let migrateV13toV14 = MigrationStage.lightweight(
+        fromVersion: AccountSchemaV13.self,
+        toVersion: AccountSchemaV14.self
     )
 
 

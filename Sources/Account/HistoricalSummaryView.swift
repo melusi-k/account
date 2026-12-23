@@ -64,6 +64,9 @@ struct HistoricalSummaryView: View {
                 Text(withoutAmountLine)
                     .foregroundStyle(.secondary)
             }
+            ForEach(period.totalsLines, id: \.self) { line in
+                Text(line)
+            }
         } header: {
             Text(period.title)
         } footer: {

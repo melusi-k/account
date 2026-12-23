@@ -31,7 +31,9 @@ enum ArchiveCodec {
     /// version check, not the checksum.
     /// 10 adds the #262 Category Intelligence records: learned rules, pending candidates and the
     /// suggestions made about them.
-    static let currentFormatVersion = 10
+    /// 11 adds the #89 frozen period totals carried on each completed snapshot: the income, expense
+    /// and allocation totals a period was closed with, which no later screen recomputes.
+    static let currentFormatVersion = 11
 
     private struct File: Codable {
         var format: String

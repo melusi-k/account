@@ -93,7 +93,7 @@ struct BudgetArchiveTests {
         let decoded = try ArchiveCodec.decode(try ArchiveCodec.encode(payload))
         #expect(decoded.budgets?.map(\.id) == budgets.map(\.id))
         #expect(Set(decoded.budgetAllocations?.map(\.id) ?? []) == Set(lines.map(\.id)))
-        #expect(ArchiveCodec.currentFormatVersion == 10)
+        #expect(ArchiveCodec.currentFormatVersion == 11)
     }
 
     @Test func aPlanThatDoesNotHoldTogetherIsRejected() throws {

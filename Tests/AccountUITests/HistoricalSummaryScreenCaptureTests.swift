@@ -76,7 +76,9 @@ final class HistoricalSummaryScreenCaptureTests: XCTestCase {
         // And the part that stops silence being read as zero.
         let notStated = app.staticTexts["Not stated for past periods"].firstMatch
         XCTAssertTrue(scrollToSee(notStated, in: app, limit: 12), "The screen did not say what a completed record cannot answer. \(app.debugDescription)")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Income and expenses are not shown")).firstMatch.exists, "The not-stated section lost its income and expense sentence.")
+        // The section now says where those totals come from and that a period completed before they
+        // were frozen says so, which is what stops a missing figure being read as zero.
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Income, expenses and allocations are stated only where the period froze them")).firstMatch.exists, "The not-stated section lost its income, expense and allocation sentence.")
 
         shot(app, "historical-summary-not-stated")
     }

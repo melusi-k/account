@@ -80,6 +80,12 @@ struct TransactionActuals: Equatable {
     var expenseCount: Int = 0
     var refundCount: Int = 0
     var transferCount: Int = 0
+    /// How many rows each income total was summed from, per currency. Counted in the same pass as the
+    /// totals, so a stated total and the count it rests on can never disagree (#89).
+    var incomeRowCount: [String: Int] = [:]
+    /// How many rows each expense total rests on, per currency: the expenses plus the refunds that
+    /// offset them, because both move the net figure.
+    var expenseRowCount: [String: Int] = [:]
     /// Income rows the reader had to skip because their amount string does not parse. A receipt in
     /// this count is money the register recorded and the income total does not hold.
     var unreadableIncomeRowCount: Int = 0
@@ -456,15 +462,18 @@ enum TransactionManagement {
             switch kind {
             case .income:
                 totals.income[amount.currencyCode, default: 0] += amount.decimalValue
+                totals.incomeRowCount[amount.currencyCode, default: 0] += 1
             case .expense:
                 totals.expenseCount += 1
                 totals.expenses[amount.currencyCode, default: 0] += amount.decimalValue
+                totals.expenseRowCount[amount.currencyCode, default: 0] += 1
                 if let categoryID = row.categoryID {
                     totals.byCategory[categoryID, default: [:]][amount.currencyCode, default: 0] += amount.decimalValue
                 }
             case .refund:
                 totals.refundCount += 1
                 totals.expenses[amount.currencyCode, default: 0] -= amount.decimalValue
+                totals.expenseRowCount[amount.currencyCode, default: 0] += 1
                 if let categoryID = row.categoryID {
                     totals.byCategory[categoryID, default: [:]][amount.currencyCode, default: 0] -= amount.decimalValue
                 }

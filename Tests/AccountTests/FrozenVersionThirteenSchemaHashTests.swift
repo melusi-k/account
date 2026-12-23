@@ -12,16 +12,41 @@ import Testing
 @MainActor
 struct FrozenVersionThirteenSchemaHashTests {
     /// Recorded from the first run of this test and never edited again.
-    private static let recordedEntityHashes: [String: String] = [:]
+    private static let recordedEntityHashes: [String: String] = [
+        "AmendmentEventRecord": "3M+a0blC6rY5/6EaMqT+5596SAggcFN82Q8tgnNf3cA=",
+        "BudgetAllocationRecord": "HCVdpFzl64GKwrEisJKJV+I/SL+M5mTk+9l7pZB6UbE=",
+        "BudgetRecord": "04IMxwKwgmilB5HZBURWlithEqsua/4gt3agUPW7UG0=",
+        "CategoryCandidateRecord": "4gLXfME+y/IjXRoS0FIW1fivzYe9zSMTDHVvlkln5TM=",
+        "CategoryRecord": "tN91yziGrtqqU8CoiUEwvG1TzHJ7Vz5jiABZm4EQ+pk=",
+        "CategoryRuleRecord": "oejlfwe/fIr+6k+bLqCquXIwunSheGVo3kI9p4UoGKM=",
+        "CategorySuggestionRecord": "UGG2HWCGy46zCei5iJKo9jJ+tyMyp7DhaDJT4/4S1Gw=",
+        "CommitmentPauseIntervalRecord": "Aama+TKdFcke819zZSbUH6aq0jlr6xNWFNi4i8C1YTw=",
+        "CommitmentRecord": "EGI519Pr+pewC50zkDCEYGv09IMOJqnzCQ2imXSloD0=",
+        "CompletedAccountEntrySnapshotRecord": "nZfBQFoCH8RRISoaJeuDxz3PTKgArrhNXt7bGRlj90g=",
+        "CompletedAccountSnapshotRecord": "Yda8ezOdCfU+FnXp2NMzAduSIIYXU3JA2E3lKLzfYHk=",
+        "CompletedReviewRecord": "ZMuzbal5rbhJixxuUx1goyjSe8acR0v0Ic4y0/Fnid0=",
+        "ExpectedIncomeEventRecord": "GTDbSKDME1VcMqfJRYBGxuZCmLbbWtfPx0ysc2Ecu8w=",
+        "FinancialAccountRecord": "pvjJWF6I4D771Ggmerg6g4aB306wzezc5cE4Pg2UHRY=",
+        "FinancialCategoryRecord": "n+AOYkcTBk/YHVlY85Ois5cn7JhFd7umq26azoRVqhg=",
+        "ImportBatchRecord": "xsFxUik9v9AbaS4kZnoi8gflDqyAcVN/xtiKel88+po=",
+        "IncomeSourceRecord": "624Dg5gcyzwPNYAyXd1KxkB/etdHE7UUeirSNwgQtww=",
+        "ReviewExplanationRecord": "EkYEEbU0UyiKpczhFql04Y+2CB8exUQT/eOjjNbhWTs=",
+        "RolloverEventRecord": "+1eFCx+8mt43pmo3rxoQDEYpjlOXuqFqCX5K0ZUgLP4=",
+        "RolloverRuleRecord": "t+jf8RN+rBZy7H0udXK6mcYpvSJUs7X1Y1kHtXIV81A=",
+        "SavingsGoalRecord": "hevZutVhKSqDlprg1FUB/Am/O1mZXDuOWMOxuwWIVuc=",
+        "TransactionAmendmentRecord": "EqP/S/oTG5Q8XaJzTY4SbpDmkrNp/6pNXu+ElPxZyx0=",
+        "TransactionRecord": "TgurOF0C3Nt9WUfBAQrIJbIkce5DRRPhm++1K2KgpGs=",
+        "WorkingAccountEntryRecord": "5zd3jsGs16+501fwAVveHMsWeHNLu6NFvGbJk9PwdNQ=",
+        "WorkingAccountRecord": "NvMSf9PVBrh4AApKEcjuqoGa2JLFtg/g7Voz/H7NNg8=",
+    ]
 
     private func writeFrozenVersionThirteenStore(at storeURL: URL) throws {
         let container = try ModelContainer(
             for: Schema(versionedSchema: AccountSchemaV13.self),
             configurations: ModelConfiguration(url: storeURL)
         )
-        // Version 13 names version 12's frozen copies for twenty-four of its twenty-five entities, so
-        // the type to touch is the one copy version 13 holds itself: the category, which gained its
-        // presentation fields at this version.
+        // Version 13 holds frozen copies of all twenty-five entities it lists, so any of them can be
+        // touched here; the category is the one whose shape this version added.
         _ = try container.mainContext.fetch(FetchDescriptor<AccountSchemaV13.FinancialCategoryRecord>())
     }
 

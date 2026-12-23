@@ -28,6 +28,7 @@ targets:
     dependencies:
       - target: AccountWidgets
       - target: AccountWatch
+      - target: AccountShare
     entitlements:
       path: Config/Account.entitlements
       properties:
@@ -82,6 +83,37 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: account
         CODE_SIGNING_ALLOWED: NO
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) WIDGET_EXTENSION
+
+  AccountShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Sources/AccountShare
+      # Shared with the app target: one inbox implementation and one set of evidence limits, so a
+      # shared file is refused for the same reasons, in the same words, as one picked in the app.
+      - path: Sources/Account/SharedEvidenceInbox.swift
+      - path: Sources/Account/PaymentEvidenceRules.swift
+    info:
+      path: Config/AccountShare-Info.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsImageWithMaxCount: 3
+              NSExtensionActivationSupportsFileWithMaxCount: 3
+    entitlements:
+      path: Config/AccountShare.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.melusi.account
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.melusi.account.share
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: account
+        CODE_SIGNING_ALLOWED: NO
 
   AccountWatch:
     type: application

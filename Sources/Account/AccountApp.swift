@@ -5,6 +5,8 @@ import UIKit
 @main
 struct AccountApp: App {
     @State private var opener: DataStoreOpener
+    /// Used to sweep the Share Extension's inbox every time the app comes back to the foreground.
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         #if DEBUG
@@ -36,6 +38,8 @@ struct AccountApp: App {
             SharedSnapshotPublisher.publish(in: container.mainContext, accountingDay: day)
         }
         WatchSnapshotSender.shared.activate()
+        // #398: a file shared into the App Group that no import is using does not survive a launch.
+        SharedEvidenceInboxSweeper.sweep()
     }
 
     /// The store a UI-test launch should use, when one is named.
@@ -112,6 +116,13 @@ struct AccountApp: App {
                 DataStoreRecoveryView(error: error) {
                     opener.retry()
                 }
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // #398: the same rule on returning to the foreground, so a share that arrived while the
+            // app was suspended does not sit there for a whole session.
+            if phase == .active {
+                SharedEvidenceInboxSweeper.sweep()
             }
         }
     }

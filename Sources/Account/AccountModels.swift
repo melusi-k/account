@@ -209,6 +209,13 @@ final class CompletedAccountSnapshotRecord {
     var sourceWorkingAccountID: UUID
     var snapshotFormatVersion: Int
     var totalSummaryCanonicalJSON: String?
+    /// #89 (slice 2): the income, expense and allocation totals this period was closed with, frozen
+    /// onto the period so a later month's numbers cannot change what an earlier one said. One
+    /// canonical, versioned payload rather than a column per figure, because the contract forbids
+    /// cross-currency arithmetic: a period can hold rows in more than one currency, and each row
+    /// carries its own code. Nil on a period completed before V14 recorded them, which reads as
+    /// "not recorded" rather than as zero.
+    var frozenTotalsCanonicalJSON: String? = nil
 
     init(
         id: UUID = UUID(),
@@ -220,7 +227,8 @@ final class CompletedAccountSnapshotRecord {
         completedAt: Date = .now,
         sourceWorkingAccountID: UUID,
         snapshotFormatVersion: Int = 1,
-        totalSummaryCanonicalJSON: String? = nil
+        totalSummaryCanonicalJSON: String? = nil,
+        frozenTotalsCanonicalJSON: String? = nil
     ) {
         self.id = id
         self.calendarIdentity = calendarIdentity
@@ -239,6 +247,7 @@ final class CompletedAccountSnapshotRecord {
         self.sourceWorkingAccountID = sourceWorkingAccountID
         self.snapshotFormatVersion = snapshotFormatVersion
         self.totalSummaryCanonicalJSON = totalSummaryCanonicalJSON
+        self.frozenTotalsCanonicalJSON = frozenTotalsCanonicalJSON
     }
 }
 
@@ -2128,6 +2137,96 @@ enum AccountSchemaV13: VersionedSchema {
 
     static var models: [any PersistentModel.Type] {
         [
+            AccountSchemaV12.CategoryRecord.self,
+            AccountSchemaV12.CommitmentRecord.self,
+            AccountSchemaV12.CommitmentPauseIntervalRecord.self,
+            AccountSchemaV12.WorkingAccountRecord.self,
+            AccountSchemaV12.WorkingAccountEntryRecord.self,
+            AccountSchemaV12.CompletedAccountSnapshotRecord.self,
+            AccountSchemaV12.CompletedAccountEntrySnapshotRecord.self,
+            AccountSchemaV12.AmendmentEventRecord.self,
+            FinancialCategoryRecord.self,
+            AccountSchemaV12.IncomeSourceRecord.self,
+            AccountSchemaV12.ExpectedIncomeEventRecord.self,
+            AccountSchemaV12.TransactionRecord.self,
+            AccountSchemaV12.BudgetRecord.self,
+            AccountSchemaV12.BudgetAllocationRecord.self,
+            AccountSchemaV12.TransactionAmendmentRecord.self,
+            AccountSchemaV12.FinancialAccountRecord.self,
+            AccountSchemaV12.ReviewExplanationRecord.self,
+            AccountSchemaV12.CompletedReviewRecord.self,
+            AccountSchemaV12.SavingsGoalRecord.self,
+            AccountSchemaV12.RolloverEventRecord.self,
+            AccountSchemaV12.RolloverRuleRecord.self,
+            AccountSchemaV12.ImportBatchRecord.self,
+            AccountSchemaV12.CategoryRuleRecord.self,
+            AccountSchemaV12.CategoryCandidateRecord.self,
+            AccountSchemaV12.CategorySuggestionRecord.self
+        ]
+    }
+
+    // MARK: FinancialCategoryRecord (from Sources/Account/FinancialCategoryModels.swift, frozen at
+    // version 13)
+    //
+    // V13 is where a category gained its colour token, symbol and summary, so it holds this copy: a
+    // store written by a V13 build records that shape, and V14's fields must not change it.
+
+    @Model
+    final class FinancialCategoryRecord {
+        @Attribute(.unique) var id: UUID
+        var name: String
+        var kindRawValue: String
+        var expenseNatureRawValue: String?
+        var canonicalKey: String?
+        var isArchived: Bool
+        var sortOrder: Int
+        var colorTokenRawValue: String?
+        var symbolName: String?
+        var summary: String?
+        var createdAt: Date
+        var updatedAt: Date
+
+        init(
+            id: UUID,
+            name: String,
+            kindRawValue: String,
+            expenseNatureRawValue: String?,
+            canonicalKey: String?,
+            isArchived: Bool,
+            sortOrder: Int,
+            colorTokenRawValue: String?,
+            symbolName: String?,
+            summary: String?,
+            createdAt: Date,
+            updatedAt: Date
+        ) {
+            self.id = id
+            self.name = name
+            self.kindRawValue = kindRawValue
+            self.expenseNatureRawValue = expenseNatureRawValue
+            self.canonicalKey = canonicalKey
+            self.isArchived = isArchived
+            self.sortOrder = sortOrder
+            self.colorTokenRawValue = colorTokenRawValue
+            self.symbolName = symbolName
+            self.summary = summary
+            self.createdAt = createdAt
+            self.updatedAt = updatedAt
+        }
+    }
+}
+
+/// #89 (FIN-14) storage half: the totals a completed period was closed with, frozen onto the period
+/// itself so a later month's numbers cannot change what an earlier one said.
+///
+/// V14 adds six defaulted fields to `CompletedAccountSnapshotRecord` and nothing else, so the stage is
+/// lightweight. The version is still new because V13 shipped: a V13 store was written against the shape
+/// the record had before these fields.
+enum AccountSchemaV14: VersionedSchema {
+    static let versionIdentifier = Schema.Version(14, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        [
             CategoryRecord.self,
             CommitmentRecord.self,
             CommitmentPauseIntervalRecord.self,
@@ -2160,10 +2259,10 @@ enum AccountSchemaV13: VersionedSchema {
 /// The schema every container opens, and the only name call sites use. A later Stage 6 record set
 /// moves this alias forward instead of renaming call sites again.
 ///
-/// This stays at the newest version, which is thirteen: the frozen copies exist so an older store can
+/// This stays at the newest version, which is fourteen: the frozen copies exist so an older store can
 /// climb to the version the app builds today, never so the app can open at an older one. Rolling it
 /// back would leave a store written by today's build unable to open at all.
-typealias AccountCurrentSchema = AccountSchemaV13
+typealias AccountCurrentSchema = AccountSchemaV14
 
 enum AccountMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
@@ -2171,7 +2270,7 @@ enum AccountMigrationPlan: SchemaMigrationPlan {
             AccountSchemaV1.self, AccountSchemaV2.self, AccountSchemaV3.self,
             AccountSchemaV4.self, AccountSchemaV5.self, AccountSchemaV6.self, AccountSchemaV7.self,
             AccountSchemaV8.self, AccountSchemaV9.self, AccountSchemaV10.self, AccountSchemaV11.self,
-            AccountSchemaV12.self, AccountSchemaV13.self
+            AccountSchemaV12.self, AccountSchemaV13.self, AccountSchemaV14.self
         ]
     }
 
@@ -2179,7 +2278,7 @@ enum AccountMigrationPlan: SchemaMigrationPlan {
         [
             migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7,
             migrateV7toV8, migrateV8toV9, migrateV9toV10, migrateV10toV11, migrateV11toV12,
-            migrateV12toV13
+            migrateV12toV13, migrateV13toV14
         ]
     }
 
@@ -2260,6 +2359,12 @@ enum AccountMigrationPlan: SchemaMigrationPlan {
     static let migrateV12toV13 = MigrationStage.lightweight(
         fromVersion: AccountSchemaV12.self,
         toVersion: AccountSchemaV13.self
+    )
+
+    /// Lightweight: V14 adds six defaulted totals to the completed snapshot and no record type.
+    static let migrateV13toV14 = MigrationStage.lightweight(
+        fromVersion: AccountSchemaV13.self,
+        toVersion: AccountSchemaV14.self
     )
 
 

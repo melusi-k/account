@@ -99,6 +99,7 @@ struct AccountStatusWidgetView: View {
             HStack {
                 Text(snapshot.periodLabel)
                     .font(.headline)
+                    .privacySensitive()
                 Spacer()
                 Text(snapshot.progressText)
                     .font(.subheadline.monospacedDigit())
@@ -114,9 +115,13 @@ struct AccountStatusWidgetView: View {
                     HStack {
                         Image(systemName: item.isAnswered ? "checkmark.circle.fill" : "circle")
                             .foregroundStyle(item.isAnswered ? Color.green : Color.secondary)
-                        Text(item.name)
+                        // #383: the name is replaced by a placeholder when the person asked for
+                        // names to be hidden, and marked privacy-sensitive either way so the system
+                        // redacts it on a locked phone.
+                        Text(snapshot.displayName(for: item))
                             .font(.subheadline)
                             .lineLimit(1)
+                            .privacySensitive()
                         if item.isPaused {
                             Text("Paused")
                                 .font(.caption2)

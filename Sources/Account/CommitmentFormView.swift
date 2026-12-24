@@ -9,6 +9,7 @@ enum TypingDiagnostics {
     static let enabled = ProcessInfo.processInfo.arguments.contains("-diagTypingTrace")
     static var bodyEvaluations = 0
     static var amountFieldAppearances = 0
+    static var amountChanges = 0
 }
 
 /// Counts one evaluation of the form's content every time SwiftUI rebuilds it. A view's init runs
@@ -261,6 +262,7 @@ struct CommitmentFormView: View {
                     .focused($focusedField, equals: .amount)
                     .keyboardType(.decimalPad)
                     .onAppear { if TypingDiagnostics.enabled { TypingDiagnostics.amountFieldAppearances += 1 } }
+                    .onChange(of: amountText) { _, _ in if TypingDiagnostics.enabled { TypingDiagnostics.amountChanges += 1 } }
                 Picker("Currency", selection: $currencyCode) {
                     Text("Choose a currency").tag(String?.none)
                     ForEach(CurrencyPrecision.supportedCodes, id: \.self) { code in
@@ -280,6 +282,8 @@ struct CommitmentFormView: View {
                         .accessibilityIdentifier("DIAGBodies")
                     Text("amount appearances \(TypingDiagnostics.amountFieldAppearances)")
                         .accessibilityIdentifier("DIAGAmountAppearances")
+                    Text("amount changes \(TypingDiagnostics.amountChanges)")
+                        .accessibilityIdentifier("DIAGAmountChanges")
                 }
             }
         }

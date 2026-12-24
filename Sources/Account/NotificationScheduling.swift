@@ -39,6 +39,13 @@ enum ReminderNotificationKind {
 /// UNUserNotificationCenter is safe to call from any thread, hence @unchecked.
 struct LiveNotificationScheduler: NotificationScheduling, @unchecked Sendable {
     private let center = UNUserNotificationCenter.current()
+    /// Read when a reminder is built rather than captured at launch, so a change in Settings takes
+    /// effect at the next rebuild of the pending set (#383).
+    private let hidesNames: @Sendable () -> Bool
+
+    init(hidesNames: @escaping @Sendable () -> Bool = { PrivacyPreferences.hidesNames(in: .standard) }) {
+        self.hidesNames = hidesNames
+    }
 
     func authorizationState() async -> NotificationPermissionState {
         let settings = await center.notificationSettings()
@@ -85,12 +92,9 @@ struct LiveNotificationScheduler: NotificationScheduling, @unchecked Sendable {
 
     func scheduleDueReminder(_ candidate: DueReminderCandidate, at time: LocalTimeOfDay) async throws {
         let content = UNMutableNotificationContent()
-        content.title = "\(candidate.commitmentName) is due today"
-        if let amountText = candidate.amountText {
-            content.body = "\(amountText) due today. Mark it paid, part paid or skipped in account."
-        } else {
-            content.body = "Mark it paid, part paid or skipped in account."
-        }
+        let text = DueReminderCopy.text(for: candidate, hidesNames: hidesNames())
+        content.title = text.title
+        content.body = text.body
         content.sound = .default
         try await schedule(
             identifier: candidate.notificationIdentifier,

@@ -22,7 +22,8 @@ final class TypingLossDiagnosticsTests: XCTestCase {
         app.launchArguments = [
             "-hasCompletedFirstLaunchSetup", "NO",
             "-automaticBackupEnabled", "NO",
-            "-uiTestStoreName", "typing-diag-\(UUID().uuidString)"
+            "-uiTestStoreName", "typing-diag-\(UUID().uuidString)",
+            "-diagTypingTrace", "1"
         ]
         app.launch()
 
@@ -58,6 +59,7 @@ final class TypingLossDiagnosticsTests: XCTestCase {
         let amountField = app.textFields["Amount"].firstMatch
         XCTAssertTrue(scrollToFind(amountField, in: app), "The Amount field was never reached.")
         tapAndFocus(amountField, app: app, label: "amount")
+        print("DIAG t=\(stamp()) before amount typing \(counters(app))")
         for character in "5000" {
             let typed = type(String(character), into: amountField)
             let first = timedValue(of: amountField)
@@ -75,7 +77,7 @@ final class TypingLossDiagnosticsTests: XCTestCase {
             let second = timedValue(of: amountField)
             print("DIAG t=\(stamp()) amount fast attempt=\(attempt) before=\(before) typeTook=\(typed) immediate=\(first.value) settled=\(second.value) keyboard=\(app.keyboards.firstMatch.exists)")
         }
-        print("DIAG t=\(stamp()) amount final=\(value(of: amountField))")
+        print("DIAG t=\(stamp()) amount final=\(value(of: amountField)) after typing \(counters(app))")
         print("DIAG fields=\(app.textFields.count) amountPlaceholder=\(amountField.placeholderValue ?? "<nil>")")
     }
 
@@ -100,6 +102,17 @@ final class TypingLossDiagnosticsTests: XCTestCase {
     @MainActor
     private func stamp() -> String {
         String(format: "%.2f", Date().timeIntervalSince(started))
+    }
+
+    /// Reads the two counters the form draws under -diagTypingTrace: how many times the form's
+    /// content was rebuilt, and how many times the Amount field was created.
+    @MainActor
+    private func counters(_ app: XCUIApplication) -> String {
+        let bodies = app.staticTexts["DIAGBodies"].firstMatch
+        let appearances = app.staticTexts["DIAGAmountAppearances"].firstMatch
+        let bodiesLabel = bodies.exists ? bodies.label : "<none>"
+        let appearancesLabel = appearances.exists ? appearances.label : "<none>"
+        return "[\(bodiesLabel) / \(appearancesLabel)]"
     }
 
     @MainActor

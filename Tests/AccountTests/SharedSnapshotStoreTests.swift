@@ -115,31 +115,54 @@ struct SharedSnapshotStoreTests {
 
     // MARK: - #383: what the snapshot may show, and how it is protected
 
-    @Test func theSnapshotFileCarriesFileProtection() throws {
-        let (directory, cleanup) = try makeDirectory()
-        defer { cleanup() }
-        let store = SharedSnapshotStore(directory: directory)
-        try store.write(makeSnapshot(generatedAt: .now))
-        let path = directory.appendingPathComponent(SharedSnapshotStore.fileName).path
-        let attributes = try FileManager.default.attributesOfItem(atPath: path)
-        #expect(attributes[.protectionKey] as? FileProtectionType == DataProtection.level)
+    /// Records what the store asks the file system for.
+    ///
+    /// The protection attribute itself is not reported on the Simulator, so a test that read it back
+    /// would pass on a device and fail in CI. What can be checked everywhere is that the store asks
+    /// for it, and asks for it in the same call that creates the directory.
+    private final class RecordingFileManager: FileManager {
+        private(set) var createdDirectories: [(URL, [FileAttributeKey: Any])] = []
+        private(set) var attributeRequests: [(String, [FileAttributeKey: Any])] = []
+
+        override func createDirectory(
+            at url: URL,
+            withIntermediateDirectories createIntermediates: Bool,
+            attributes: [FileAttributeKey: Any]? = nil
+        ) throws {
+            createdDirectories.append((url, attributes ?? [:]))
+            try super.createDirectory(at: url, withIntermediateDirectories: createIntermediates, attributes: attributes)
+        }
+
+        override func setAttributes(_ attributes: [FileAttributeKey: Any], ofItemAtPath path: String) throws {
+            attributeRequests.append((path, attributes))
+            try super.setAttributes(attributes, ofItemAtPath: path)
+        }
     }
 
-    @Test func theSnapshotDirectoryIsCreatedProtectedOnAFreshInstall() throws {
-        // The fresh-install case: nothing exists, so the first publish makes the directory. It must
-        // be protected as it is made, not a moment later, which is the window #383 is about.
+    @Test func theSnapshotDirectoryIsProtectedAsItIsCreated() throws {
+        // The fresh-install case: nothing exists, so the first publish makes the directory. The
+        // attribute has to arrive with the creation, not in a pass afterwards, which is the window
+        // #383 is about.
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("snapshot-fresh-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
+        let fileManager = RecordingFileManager()
         let store = SharedSnapshotStore(directory: root)
-        try store.write(makeSnapshot(generatedAt: .now))
+        try store.write(makeSnapshot(generatedAt: .now), fileManager: fileManager)
 
-        let directoryAttributes = try FileManager.default.attributesOfItem(atPath: root.path)
-        #expect(directoryAttributes[.protectionKey] as? FileProtectionType == DataProtection.level)
-        let fileAttributes = try FileManager.default.attributesOfItem(
-            atPath: root.appendingPathComponent(SharedSnapshotStore.fileName).path
-        )
-        #expect(fileAttributes[.protectionKey] as? FileProtectionType == DataProtection.level)
+        let creation = try #require(fileManager.createdDirectories.first { $0.0.path == root.path })
+        #expect(creation.1[.protectionKey] as? FileProtectionType == DataProtection.level)
+
+        // The file is asked for the same class once it is written.
+        let filePath = root.appendingPathComponent(SharedSnapshotStore.fileName).path
+        let request = try #require(fileManager.attributeRequests.first { $0.0 == filePath })
+        #expect(request.1[.protectionKey] as? FileProtectionType == DataProtection.level)
+    }
+
+    @Test func theSnapshotWriteCarriesTheProtectionClass() {
+        // The write itself carries the class, so the bytes are protected as they are written.
+        #expect(DataProtection.writeOptions.contains(.completeFileProtectionUntilFirstUserAuthentication))
+        #expect(DataProtection.level == .completeUntilFirstUserAuthentication)
     }
 
     @Test func hiddenNamesReplaceTheRowNameWithAPlaceholder() {

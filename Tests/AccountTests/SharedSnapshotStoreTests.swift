@@ -112,4 +112,54 @@ struct SharedSnapshotStoreTests {
         #expect(json.contains("note") == false)
         #expect(json.contains("currency") == false)
     }
+
+    // MARK: - #383: what the snapshot may show, and how it is protected
+
+    @Test func theSnapshotFileCarriesFileProtection() throws {
+        let (directory, cleanup) = try makeDirectory()
+        defer { cleanup() }
+        let store = SharedSnapshotStore(directory: directory)
+        try store.write(makeSnapshot(generatedAt: .now))
+        let path = directory.appendingPathComponent(SharedSnapshotStore.fileName).path
+        let attributes = try FileManager.default.attributesOfItem(atPath: path)
+        #expect(attributes[.protectionKey] as? FileProtectionType == DataProtection.level)
+    }
+
+    @Test func theSnapshotDirectoryIsCreatedProtectedOnAFreshInstall() throws {
+        // The fresh-install case: nothing exists, so the first publish makes the directory. It must
+        // be protected as it is made, not a moment later, which is the window #383 is about.
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("snapshot-fresh-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = SharedSnapshotStore(directory: root)
+        try store.write(makeSnapshot(generatedAt: .now))
+
+        let directoryAttributes = try FileManager.default.attributesOfItem(atPath: root.path)
+        #expect(directoryAttributes[.protectionKey] as? FileProtectionType == DataProtection.level)
+        let fileAttributes = try FileManager.default.attributesOfItem(
+            atPath: root.appendingPathComponent(SharedSnapshotStore.fileName).path
+        )
+        #expect(fileAttributes[.protectionKey] as? FileProtectionType == DataProtection.level)
+    }
+
+    @Test func hiddenNamesReplaceTheRowNameWithAPlaceholder() {
+        let entry = SharedSnapshotEntry(id: UUID(), name: "Rent", isAnswered: false)
+        var snapshot = makeSnapshot(generatedAt: .now)
+        snapshot.hidesNames = false
+        #expect(snapshot.displayName(for: entry) == "Rent")
+        snapshot.hidesNames = true
+        #expect(snapshot.displayName(for: entry) == "A commitment")
+    }
+
+    @Test func aSnapshotWrittenBeforeTheSettingExistedDecodesAsShowingNames() throws {
+        // The field is new, so an older file has no `hidesNames`. It must decode, and it must not
+        // claim names were hidden when nothing hid them.
+        let legacy = """
+        {"periodLabel":"December account","isInProgress":true,"isCompleted":false,"answeredCount":1,
+         "totalCount":2,"entries":[],"generatedAt":1760000000}
+        """
+        let snapshot = try JSONDecoder.snapshot.decode(SharedAccountSnapshot.self, from: Data(legacy.utf8))
+        #expect(snapshot.hidesNames == false)
+        #expect(snapshot.periodLabel == "December account")
+    }
 }

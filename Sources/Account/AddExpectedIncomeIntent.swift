@@ -10,6 +10,10 @@ import SwiftData
 /// refuses a new expectation.
 ///
 /// Nothing here needs a screen, so it runs without bringing the app forward.
+///
+/// The amount arrives as text (#392). AppIntents has no `Decimal` parameter type, and a `Double`
+/// would put a binary float in the money path, so the parameter is a `String` and the text is read
+/// once, in the currency's own minor units, before anything is written.
 struct AddExpectedIncomeIntent: AppIntent {
     static let title: LocalizedStringResource = "Add expected income"
     static let description = IntentDescription(

@@ -78,6 +78,23 @@ final class TypingLossDiagnosticsTests: XCTestCase {
             print("DIAG t=\(stamp()) amount fast attempt=\(attempt) before=\(before) typeTook=\(typed) immediate=\(first.value) settled=\(second.value) keyboard=\(app.keyboards.firstMatch.exists)")
         }
         print("DIAG t=\(stamp()) amount final=\(value(of: amountField)) after typing \(counters(app))")
+
+        // 5. The same two characters, once the instant the keyboard is there and once after it has
+        //    settled. If the loss belongs to a keyboard that is still appearing, the first burst of
+        //    each round loses characters and the second does not. The change counter says whether
+        //    the app saw the characters at all or saw them and then lost them.
+        for round in 1...4 {
+            let before = value(of: amountField)
+            amountField.tap()
+            let keyboardReady = app.keyboards.firstMatch.waitForExistence(timeout: 10)
+            let typed = type("55", into: amountField)
+            let immediate = timedValue(of: amountField)
+            print("DIAG t=\(stamp()) round=\(round) immediate-burst keyboardReady=\(keyboardReady) before=\(before) typeTook=\(typed) value=\(immediate.value) counters=\(counters(app))")
+            pause(1.5)
+            let settledBefore = value(of: amountField)
+            let typedSettled = type("66", into: amountField)
+            print("DIAG t=\(stamp()) round=\(round) settled-burst before=\(settledBefore) typeTook=\(typedSettled) value=\(value(of: amountField)) counters=\(counters(app))")
+        }
         print("DIAG fields=\(app.textFields.count) amountPlaceholder=\(amountField.placeholderValue ?? "<nil>")")
     }
 
@@ -110,9 +127,11 @@ final class TypingLossDiagnosticsTests: XCTestCase {
     private func counters(_ app: XCUIApplication) -> String {
         let bodies = app.staticTexts["DIAGBodies"].firstMatch
         let appearances = app.staticTexts["DIAGAmountAppearances"].firstMatch
+        let changes = app.staticTexts["DIAGAmountChanges"].firstMatch
         let bodiesLabel = bodies.exists ? bodies.label : "<none>"
         let appearancesLabel = appearances.exists ? appearances.label : "<none>"
-        return "[\(bodiesLabel) / \(appearancesLabel)]"
+        let changesLabel = changes.exists ? changes.label : "<none>"
+        return "[\(bodiesLabel) / \(appearancesLabel) / \(changesLabel)]"
     }
 
     @MainActor

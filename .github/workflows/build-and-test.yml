@@ -158,15 +158,15 @@ jobs:
           # family is open (see the CI debt issue #225 for the #197 family,
           # CommitmentJourneyUITests.testEachFieldKeepsItsOwnText and
           # ReminderAndAccessibilityUITests.swift:471). Restore the gate when those are fixed.
-          # ScreenCaptureUITests is skipped on purpose: it exists to take screenshots, not to gate
-          # a pull request, and the screen-capture workflow runs it by name.
+          # On this diagnostics branch the UI step runs only TypingLossDiagnosticsTests, so the
+          # typing observations come from the same environment a pull request uses without waiting
+          # for the whole suite. Nothing here merges.
           set -o pipefail
           xcodebuild test-without-building \
             -project account.xcodeproj \
             -scheme Account \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
-            -only-testing:AccountUITests \
-            -skip-testing:AccountUITests/ScreenCaptureUITests \
+            -only-testing:AccountUITests/TypingLossDiagnosticsTests \
             -resultBundlePath "$RUNNER_TEMP/AccountUITests.xcresult" \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/tests-ui.log"
 

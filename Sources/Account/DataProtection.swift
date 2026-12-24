@@ -11,6 +11,10 @@ import Foundation
 enum DataProtection {
     static let level: FileProtectionType = .completeUntilFirstUserAuthentication
 
+    /// How the app writes a file that holds names: the same class, carried by the write itself so
+    /// the bytes are protected as they are written rather than in a pass afterwards.
+    static let writeOptions: Data.WritingOptions = [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+
     /// Applies the level to an item that exists.
     static func protect(_ url: URL, fileManager: FileManager = .default) {
         try? fileManager.setAttributes([.protectionKey: level], ofItemAtPath: url.path)

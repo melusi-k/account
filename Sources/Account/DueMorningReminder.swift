@@ -27,6 +27,29 @@ struct DueReminderCandidate: Equatable, Identifiable, Sendable {
     }
 }
 
+/// What a due-morning reminder says. Split out from the scheduler so the wording, and what it is
+/// allowed to reveal, is testable without the system notification centre (#383).
+enum DueReminderCopy {
+    /// The reminder for one occurrence.
+    ///
+    /// With names hidden it says a commitment is due and nothing else: no name, no amount, no
+    /// currency. The rest of the wording is unchanged, because the reminder's tone is a product
+    /// decision and hiding a name is not a reason to change it.
+    static func text(for candidate: DueReminderCandidate, hidesNames: Bool) -> (title: String, body: String) {
+        guard !hidesNames else {
+            return (
+                title: "A commitment is due today",
+                body: "Mark it paid, part paid or skipped in account."
+            )
+        }
+        let title = "\(candidate.commitmentName) is due today"
+        guard let amountText = candidate.amountText else {
+            return (title: title, body: "Mark it paid, part paid or skipped in account.")
+        }
+        return (title: title, body: "\(amountText) due today. Mark it paid, part paid or skipped in account.")
+    }
+}
+
 enum DueReminderSkipReason: Equatable, Sendable {
     case preferenceOff
     case noReminderTimeChosen

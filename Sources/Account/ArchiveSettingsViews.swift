@@ -186,6 +186,11 @@ struct CreateBackupView: View {
                 if form.useEncryption {
                     SecureField("Passphrase", text: $form.passphrase)
                     SecureField("Repeat passphrase", text: $form.confirmPassphrase)
+                    if let problem = form.passphraseProblem, !form.passphrase.isEmpty {
+                        Text(problem)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                     if form.showsPassphraseMismatch {
                         Text("The passphrases do not match.")
                             .foregroundStyle(.red)

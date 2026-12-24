@@ -123,9 +123,17 @@ struct CreateBackupForm: Equatable {
         useEncryption && !confirmPassphrase.isEmpty && passphrase != confirmPassphrase
     }
 
+    /// Why the chosen passphrase is not acceptable yet, or nil. Shown under the fields so a short
+    /// one is a sentence rather than a Create button that does nothing (#387).
+    var passphraseProblem: String? {
+        useEncryption ? ArchiveEncryption.passphraseProblem(passphrase) : nil
+    }
+
     var canCreate: Bool {
         guard useEncryption else { return true }
-        return !passphrase.isEmpty && passphrase == confirmPassphrase && acknowledgedLossRisk
+        return passphraseProblem == nil
+            && passphrase == confirmPassphrase
+            && acknowledgedLossRisk
     }
 
     var protection: ArchiveProtection {

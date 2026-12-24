@@ -150,23 +150,24 @@ jobs:
             -enableCodeCoverage YES \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/tests-unit.log"
 
-      - name: Run the UI suite (AccountUITests, reported but not gating)
-        continue-on-error: true
+      - name: Run the UI suite (AccountUITests, gating)
         run: |
           # The UI suite runs here and nowhere else; thread-sanitizer and compile-check are
-          # unit-only. It is reported, not gating: the UI suite is non-gating while the typing
-          # family is open (see the CI debt issue #225 for the #197 family,
-          # CommitmentJourneyUITests.testEachFieldKeepsItsOwnText and
-          # ReminderAndAccessibilityUITests.swift:471). Restore the gate when those are fixed.
-          # ScreenCaptureUITests is skipped on purpose: it exists to take screenshots, not to gate
-          # a pull request, and the screen-capture workflow runs it by name.
+          # unit-only. It gates: a failing UI test fails the step, the job and the workflow, and
+          # publish-milestone-release only runs when this job succeeds (#382).
+          #
+          # The typing family that forced it non-gating is addressed at the input rather than at
+          # the assertions: UITestTyping types one character per call, because a whole string in
+          # one typeText is a burst that can outrun what the simulator commits. See #197 and #382.
+          # On this diagnostics branch the UI step runs only TypingLossDiagnosticsTests, so the
+          # typing observations come from the same environment a pull request uses without waiting
+          # for the whole suite. Nothing here merges.
           set -o pipefail
           xcodebuild test-without-building \
             -project account.xcodeproj \
             -scheme Account \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
-            -only-testing:AccountUITests \
-            -skip-testing:AccountUITests/ScreenCaptureUITests \
+            -only-testing:AccountUITests/TypingLossDiagnosticsTests \
             -resultBundlePath "$RUNNER_TEMP/AccountUITests.xcresult" \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/tests-ui.log"
 

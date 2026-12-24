@@ -150,14 +150,15 @@ jobs:
             -enableCodeCoverage YES \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/tests-unit.log"
 
-      - name: Run the UI suite (AccountUITests, reported but not gating)
-        continue-on-error: true
+      - name: Run the UI suite (AccountUITests, gating)
         run: |
           # The UI suite runs here and nowhere else; thread-sanitizer and compile-check are
-          # unit-only. It is reported, not gating: the UI suite is non-gating while the typing
-          # family is open (see the CI debt issue #225 for the #197 family,
-          # CommitmentJourneyUITests.testEachFieldKeepsItsOwnText and
-          # ReminderAndAccessibilityUITests.swift:471). Restore the gate when those are fixed.
+          # unit-only. It gates: a failing UI test fails the step, the job and the workflow, and
+          # publish-milestone-release only runs when this job succeeds (#382).
+          #
+          # The typing family that forced it non-gating is addressed at the input rather than at
+          # the assertions: UITestTyping types one character per call, because a whole string in
+          # one typeText is a burst that can outrun what the simulator commits. See #197 and #382.
           # ScreenCaptureUITests is skipped on purpose: it exists to take screenshots, not to gate
           # a pull request, and the screen-capture workflow runs it by name.
           set -o pipefail
@@ -169,6 +170,32 @@ jobs:
             -skip-testing:AccountUITests/ScreenCaptureUITests \
             -resultBundlePath "$RUNNER_TEMP/AccountUITests.xcresult" \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/tests-ui.log"
+
+      - name: Fail when a suite ran no tests
+        # A step that executes zero tests exits successfully, which makes an empty run look like a
+        # passing one. That is not hypothetical: a run on 24 December filtered the UI suite down to
+        # a test class that did not exist on the branch, and xcodebuild reported "Executed 0 tests"
+        # with success. A green check has to mean the tests actually ran.
+        #
+        # Two frameworks report differently, so both are counted: XCTest prints "Executed N tests",
+        # and Swift Testing prints one "✔ Test ..." line per test. The unit suite is written in
+        # Swift Testing and its XCTest count is legitimately zero, which is why the first version of
+        # this guard failed a healthy run on 24 December.
+        run: |
+          STATUS=0
+          for SUITE in unit ui; do
+            LOG="$RUNNER_TEMP/tests-$SUITE.log"
+            if [ ! -f "$LOG" ]; then
+              echo "The $SUITE suite wrote no log, so it cannot be shown to have run." >&2
+              STATUS=1
+              continue
+            fi
+            if ! grep -Eq 'Executed [1-9][0-9]* tests?|✔ Test .* (passed|failed)' "$LOG"; then
+              echo "The $SUITE suite executed no tests, so a green step here would mean nothing." >&2
+              STATUS=1
+            fi
+          done
+          exit "$STATUS"
 
       - name: Name the failing test when a suite fails
         if: always()

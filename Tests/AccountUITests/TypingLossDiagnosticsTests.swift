@@ -12,9 +12,12 @@ import XCTest
 /// the typing; the assertion is only that the form can be reached. The observations are the
 /// `DIAG` lines in the log.
 final class TypingLossDiagnosticsTests: XCTestCase {
+    private var started = Date()
+
     @MainActor
     func testTypingArrivesInTheCommitmentForm() throws {
         continueAfterFailure = true
+        started = Date()
         let app = XCUIApplication()
         app.launchArguments = [
             "-hasCompletedFirstLaunchSetup", "NO",
@@ -38,42 +41,65 @@ final class TypingLossDiagnosticsTests: XCTestCase {
 
         // 1. One character at a time, read immediately and again after a pause.
         for character in "Rent" {
-            nameField.typeText(String(character))
-            let immediate = value(of: nameField)
+            let typed = type(String(character), into: nameField)
+            let first = timedValue(of: nameField)
             pause(0.4)
-            let settled = value(of: nameField)
-            print("DIAG name slow char=\(character) immediate=\(immediate) settled=\(settled) keyboard=\(app.keyboards.firstMatch.exists)")
+            let second = timedValue(of: nameField)
+            print("DIAG t=\(stamp()) name slow char=\(character) typeTook=\(typed) immediate=\(first.value) readTook=\(first.took) settled=\(second.value) settledReadTook=\(second.took) keyboard=\(app.keyboards.firstMatch.exists)")
         }
 
         // 2. The whole word at once, read the same two ways.
-        nameField.typeText("Rent")
-        let fastImmediate = value(of: nameField)
+        let nameFastTook = type("Rent", into: nameField)
+        let nameFastFirst = timedValue(of: nameField)
         pause(1.0)
-        print("DIAG name fast immediate=\(fastImmediate) settled=\(value(of: nameField))")
+        print("DIAG t=\(stamp()) name fast typeTook=\(nameFastTook) immediate=\(nameFastFirst.value) settled=\(value(of: nameField))")
 
         // 3. The amount field, reached the way the journey reaches it.
         let amountField = app.textFields["Amount"].firstMatch
         XCTAssertTrue(scrollToFind(amountField, in: app), "The Amount field was never reached.")
         tapAndFocus(amountField, app: app, label: "amount")
         for character in "5000" {
-            amountField.typeText(String(character))
-            let immediate = value(of: amountField)
+            let typed = type(String(character), into: amountField)
+            let first = timedValue(of: amountField)
             pause(0.4)
-            let settled = value(of: amountField)
-            print("DIAG amount slow char=\(character) immediate=\(immediate) settled=\(settled) keyboard=\(app.keyboards.firstMatch.exists) amountSection=\(app.staticTexts["Amount (optional)"].exists)")
+            let second = timedValue(of: amountField)
+            print("DIAG t=\(stamp()) amount slow char=\(character) typeTook=\(typed) immediate=\(first.value) readTook=\(first.took) settled=\(second.value) settledReadTook=\(second.took) keyboard=\(app.keyboards.firstMatch.exists) amountSection=\(app.staticTexts["Amount (optional)"].exists)")
         }
 
         // 4. A whole run at once, five times over, so a loss shows a rate rather than a one-off.
         for attempt in 1...5 {
             let before = value(of: amountField)
-            amountField.typeText("1234")
-            let immediate = value(of: amountField)
+            let typed = type("1234", into: amountField)
+            let first = timedValue(of: amountField)
             pause(1.0)
-            let settled = value(of: amountField)
-            print("DIAG amount fast attempt=\(attempt) before=\(before) immediate=\(immediate) settled=\(settled) keyboard=\(app.keyboards.firstMatch.exists)")
+            let second = timedValue(of: amountField)
+            print("DIAG t=\(stamp()) amount fast attempt=\(attempt) before=\(before) typeTook=\(typed) immediate=\(first.value) settled=\(second.value) keyboard=\(app.keyboards.firstMatch.exists)")
         }
-        print("DIAG amount final=\(value(of: amountField))")
+        print("DIAG t=\(stamp()) amount final=\(value(of: amountField))")
         print("DIAG fields=\(app.textFields.count) amountPlaceholder=\(amountField.placeholderValue ?? "<nil>")")
+    }
+
+    /// Types and reports how long the delivery took. A blocked main thread shows up here as
+    /// seconds spent handing over a handful of characters, which is what #197 measured.
+    @MainActor
+    private func type(_ text: String, into element: XCUIElement) -> String {
+        let began = Date()
+        element.typeText(text)
+        return String(format: "%.2f", Date().timeIntervalSince(began))
+    }
+
+    /// Reads the field's value and reports how long the read took, which is also a measure of how
+    /// willing the app was to answer at that moment.
+    @MainActor
+    private func timedValue(of element: XCUIElement) -> (value: String, took: String) {
+        let began = Date()
+        let text = (element.value as? String) ?? "<nil>"
+        return (text, String(format: "%.2f", Date().timeIntervalSince(began)))
+    }
+
+    @MainActor
+    private func stamp() -> String {
+        String(format: "%.2f", Date().timeIntervalSince(started))
     }
 
     @MainActor

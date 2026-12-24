@@ -18,7 +18,9 @@ struct DueReminderCopyTests {
         let amount = try DecimalAmount(value: "450.00", currencyCode: "ZAR")
         let text = DueReminderCopy.text(for: try candidate(name: "Rent", amount: amount), hidesNames: false)
         #expect(text.title == "Rent is due today")
-        #expect(text.body == "ZAR 450.00 due today. Mark it paid, part paid or skipped in account.")
+        // The amount reads the way the reminder has always read it: the canonical value, so 450
+        // rather than 450.00, which is what the old scheduler printed too.
+        #expect(text.body == "ZAR 450 due today. Mark it paid, part paid or skipped in account.")
     }
 
     @Test func withNamesShownAndNoAmountTheBodyStaysGeneric() throws {

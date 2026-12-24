@@ -176,6 +176,11 @@ jobs:
         # passing one. That is not hypothetical: a run on 24 December filtered the UI suite down to
         # a test class that did not exist on the branch, and xcodebuild reported "Executed 0 tests"
         # with success. A green check has to mean the tests actually ran.
+        #
+        # Two frameworks report differently, so both are counted: XCTest prints "Executed N tests",
+        # and Swift Testing prints one "✔ Test ..." line per test. The unit suite is written in
+        # Swift Testing and its XCTest count is legitimately zero, which is why the first version of
+        # this guard failed a healthy run on 24 December.
         run: |
           STATUS=0
           for SUITE in unit ui; do
@@ -185,7 +190,7 @@ jobs:
               STATUS=1
               continue
             fi
-            if ! grep -Eq 'Executed [1-9][0-9]* tests?' "$LOG"; then
+            if ! grep -Eq 'Executed [1-9][0-9]* tests?|✔ Test .* (passed|failed)' "$LOG"; then
               echo "The $SUITE suite executed no tests, so a green step here would mean nothing." >&2
               STATUS=1
             fi

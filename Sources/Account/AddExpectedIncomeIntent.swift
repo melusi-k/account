@@ -10,6 +10,10 @@ import SwiftData
 /// refuses a new expectation.
 ///
 /// Nothing here needs a screen, so it runs without bringing the app forward.
+///
+/// The amount arrives as text (#392). AppIntents has no `Decimal` parameter type, and a `Double`
+/// would put a binary float in the money path, so the parameter is a `String` and the text is read
+/// once, in the currency's own minor units, before anything is written.
 struct AddExpectedIncomeIntent: AppIntent {
     static let title: LocalizedStringResource = "Add expected income"
     static let description = IntentDescription(
@@ -19,7 +23,7 @@ struct AddExpectedIncomeIntent: AppIntent {
     static let openAppWhenRun = false
 
     @Parameter(title: "Amount", requestValueDialog: "How much do you expect?")
-    var amount: Double
+    var amount: String
 
     @Parameter(title: "Date", requestValueDialog: "When do you expect it?")
     var date: Date?
@@ -36,7 +40,7 @@ struct AddExpectedIncomeIntent: AppIntent {
 
     init() {}
 
-    init(amount: Double, date: Date? = nil, source: IncomeSourceEntity? = nil) {
+    init(amount: String, date: Date? = nil, source: IncomeSourceEntity? = nil) {
         self.amount = amount
         self.date = date
         self.source = source
@@ -44,7 +48,6 @@ struct AddExpectedIncomeIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard amount > 0 else { throw AddExpectedIncomeError.amountNotPositive }
         guard let day = IncomeDates.civil(from: date ?? .now) else {
             throw AddExpectedIncomeError.dateUnreadable
         }
@@ -58,8 +61,14 @@ struct AddExpectedIncomeIntent: AppIntent {
             primary: UserDefaults.standard.string(forKey: Self.primaryCurrencyKey) ?? "",
             firstSourceCurrency: activeRecords.first?.expectedCurrencyCode
         )
+        // The amount is read only now, because the currency decides how many fraction digits it may
+        // keep: 0 for JPY, 3 for KWD, 2 for rand.
+        guard let value = Self.amountValue(from: amount, currencyCode: currency) else {
+            throw AddExpectedIncomeError.amountUnreadable
+        }
+        guard value > 0 else { throw AddExpectedIncomeError.amountNotPositive }
         let decimal = try DecimalAmount(
-            value: Self.canonicalAmountText(amount, currencyCode: currency),
+            value: Self.canonicalAmountText(value),
             currencyCode: currency
         )
         let accountingDay = UserDefaults.standard.object(forKey: FirstLaunchSetup.accountingDayKey) as? Int ?? 1
@@ -108,18 +117,29 @@ struct AddExpectedIncomeIntent: AppIntent {
         return "ZAR"
     }
 
-    /// The amount as `DecimalAmount` takes it, in the currency's own minor units.
+    /// The amount the text names, rounded to the currency's own minor units, or `nil` when the text
+    /// is not a number.
     ///
-    /// Siri and Shortcuts hand a spoken number over as a `Double`: AppIntents has no `Decimal`
-    /// parameter type, so the binary value is confined to this one boundary. It becomes a `Decimal`
-    /// here, is rounded once to the currency's minor units (0 for JPY, 3 for KWD, 2 for ZAR), and is
-    /// handed on as text, which is what `DecimalAmount` validates. Nothing after this point is a
-    /// binary float, and nothing rounds to a hardcoded two places.
-    static func canonicalAmountText(_ amount: Double, currencyCode: String) -> String {
-        var value = Decimal(amount)
+    /// The amount arrives as text (#392): AppIntents has no `Decimal` parameter type, and a `Double`
+    /// would put a binary float in the money path, so the parameter is a `String` and the text is
+    /// parsed once, here, into a `Decimal`. It is read with the same rules the amount field uses,
+    /// `CurrencyPrecision.normalisedDecimalText`, so a comma separator or a grouping space still
+    /// reads, and it is rounded once to the currency's minor units (0 for JPY, 3 for KWD, 2 for
+    /// ZAR). Nothing after this point is a binary float, and nothing rounds to a hardcoded two
+    /// places.
+    static func amountValue(from text: String, currencyCode: String) -> Decimal? {
+        guard let normalised = CurrencyPrecision.normalisedDecimalText(text),
+              let parsed = Decimal(string: normalised, locale: Locale(identifier: "en_US_POSIX"))
+        else { return nil }
+        var value = parsed
         var rounded = Decimal()
         NSDecimalRound(&rounded, &value, ISO4217.minorUnit(for: currencyCode) ?? 2, .plain)
-        return NSDecimalNumber(decimal: rounded).stringValue
+        return rounded
+    }
+
+    /// The rounded amount as the plain text `DecimalAmount` takes.
+    static func canonicalAmountText(_ value: Decimal) -> String {
+        NSDecimalNumber(decimal: value).stringValue
     }
 
     /// The key `IncomeView` writes the app's primary currency under.
@@ -182,6 +202,7 @@ struct IncomeSourceQuery: EntityQuery {
 
 enum AddExpectedIncomeError: Error, CustomLocalizedStringResourceConvertible {
     case amountNotPositive
+    case amountUnreadable
     case dateUnreadable
     case storeUnavailable
     case sourceNotFound
@@ -191,6 +212,8 @@ enum AddExpectedIncomeError: Error, CustomLocalizedStringResourceConvertible {
         switch self {
         case .amountNotPositive:
             return "The amount has to be more than zero."
+        case .amountUnreadable:
+            return "The amount could not be read as a number, so nothing was added."
         case .dateUnreadable:
             return "That date could not be read."
         case .storeUnavailable:

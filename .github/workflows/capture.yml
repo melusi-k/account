@@ -27,8 +27,9 @@ on:
           - plan
           - commitments
           - historical
+          - typing
           - timings
-        default: all
+        default: typing
 
 permissions:
   contents: write
@@ -100,6 +101,9 @@ jobs:
             # The empty Commitments screen, which is where the setup checklist and the empty state
             # used to be drawn in the same place. It photographs the state that had no evidence.
             commitments) ONLY=(); COMMIT=(-only-testing:AccountUITests/CommitmentsEmptyStateTests) ;;
+            # #197 diagnostics: does a typed amount reach the commitment form, and if it arrives
+            # short, was it lost or only late? Read the DIAG lines in the job log.
+            typing) ONLY=(); COMMIT=(-only-testing:AccountUITests/TypingLossDiagnosticsTests) ;;
             # #89 slice 1: the historical summary screen over seeded completed periods.
             historical) ONLY=(); COMMIT=(-only-testing:AccountUITests/HistoricalSummaryScreenCaptureTests) ;;
             *) TOUR=true; ONLY+=(-only-testing:AccountUITests/ScreenCaptureUITests/testCaptureLightAppearance); PLAN=(-only-testing:AccountUITests/PlanScreenCaptureTests) ;;

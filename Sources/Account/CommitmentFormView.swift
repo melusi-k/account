@@ -4,6 +4,7 @@ import SwiftUI
 /// Counters for the typing diagnostics on the diag/typing-loss branch only. They are drawn in the
 /// form when the app is launched with -diagTypingTrace and read from the UI by
 /// TypingLossDiagnosticsTests, so a normal launch counts nothing and draws nothing.
+@MainActor
 enum TypingDiagnostics {
     static let enabled = ProcessInfo.processInfo.arguments.contains("-diagTypingTrace")
     static var bodyEvaluations = 0

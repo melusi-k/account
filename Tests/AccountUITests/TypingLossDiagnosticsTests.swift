@@ -163,4 +163,76 @@ final class TypingLossDiagnosticsTests: XCTestCase {
         }
         return element.exists && element.isHittable
     }
+
+    /// The failing journey itself, five times over, in the environment where it failed.
+    ///
+    /// #421's build-and-test lost two of the four characters in "5000" here, with the app idle and
+    /// the burst delivered in 0.15s. One run of one journey cannot say whether that is rare or
+    /// common, so this repeats the whole journey on a fresh store five times and records, for each,
+    /// how long the four characters took to deliver, what the field held, and how many changes the
+    /// amount binding registered. Four characters, four changes and a short value would mean the
+    /// app saw them and lost them; fewer changes than characters would mean they never arrived.
+    @MainActor
+    func testRepeatedAmountTyping() throws {
+        continueAfterFailure = true
+        for iteration in 1...5 {
+            let app = XCUIApplication()
+            app.launchArguments = [
+                "-hasCompletedFirstLaunchSetup", "NO",
+                "-automaticBackupEnabled", "NO",
+                "-uiTestStoreName", "typing-repeat-\(UUID().uuidString)",
+                "-diagTypingTrace", "1"
+            ]
+            app.launch()
+            guard app.staticTexts["Welcome"].waitForExistence(timeout: 90) else {
+                print("DIAG repeat=\(iteration) never reached the first-launch screen")
+                app.terminate()
+                continue
+            }
+            let saveAndStart = app.buttons["Save and start"]
+            guard scrollToFind(saveAndStart, in: app) else {
+                print("DIAG repeat=\(iteration) could not reach Save and start")
+                app.terminate()
+                continue
+            }
+            saveAndStart.tap()
+            guard app.tabBars.buttons["Commitments"].waitForExistence(timeout: 30) else {
+                print("DIAG repeat=\(iteration) no Commitments tab")
+                app.terminate()
+                continue
+            }
+            let addCommitment = app.buttons["AddCommitmentToolbar"]
+            guard scrollToFind(addCommitment, in: app) else {
+                print("DIAG repeat=\(iteration) could not reach Add commitment")
+                app.terminate()
+                continue
+            }
+            addCommitment.tap()
+            let nameField = app.textFields["Name, required"].firstMatch
+            guard nameField.waitForExistence(timeout: 20) else {
+                print("DIAG repeat=\(iteration) no Name field")
+                app.terminate()
+                continue
+            }
+            nameField.tap()
+            _ = app.keyboards.firstMatch.waitForExistence(timeout: 10)
+            _ = type("Rent", into: nameField)
+
+            let amountField = app.textFields["Amount"].firstMatch
+            guard scrollToFind(amountField, in: app) else {
+                print("DIAG repeat=\(iteration) could not reach Amount")
+                app.terminate()
+                continue
+            }
+            amountField.tap()
+            let keyboardReady = app.keyboards.firstMatch.waitForExistence(timeout: 10)
+            let before = counters(app)
+            let typed = type("5000", into: amountField)
+            let first = timedValue(of: amountField)
+            pause(1.0)
+            let settled = timedValue(of: amountField)
+            print("DIAG repeat=\(iteration) keyboardReady=\(keyboardReady) typeTook=\(typed) immediate=\(first.value) settled=\(settled.value) countersBefore=\(before) countersAfter=\(counters(app))")
+            app.terminate()
+        }
+    }
 }

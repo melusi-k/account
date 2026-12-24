@@ -1,6 +1,24 @@
 import SwiftData
 import SwiftUI
 
+/// Counters for the typing diagnostics on the diag/typing-loss branch only. They are drawn in the
+/// form when the app is launched with -diagTypingTrace and read from the UI by
+/// TypingLossDiagnosticsTests, so a normal launch counts nothing and draws nothing.
+enum TypingDiagnostics {
+    static let enabled = ProcessInfo.processInfo.arguments.contains("-diagTypingTrace")
+    static var bodyEvaluations = 0
+    static var amountFieldAppearances = 0
+}
+
+/// Counts one evaluation of the form's content every time SwiftUI rebuilds it. A view's init runs
+/// when the builder runs, which is the thing being counted.
+private struct TypingDiagnosticsBodyCounter: View {
+    init() {
+        if TypingDiagnostics.enabled { TypingDiagnostics.bodyEvaluations += 1 }
+    }
+    var body: some View { EmptyView() }
+}
+
 /// Add/edit commitment form. Validation is field-level and never clears entered
 /// values (AC-005); a possible duplicate warns and lets the user continue or cancel
 /// (AC-008); a once-off due date in a completed period is blocked with an
@@ -184,6 +202,8 @@ struct CommitmentFormView: View {
 
     var body: some View {
         Form {
+            TypingDiagnosticsBodyCounter()
+
             if !issues.isEmpty {
                 Section {
                     ForEach(issues, id: \.field) { issue in
@@ -239,6 +259,7 @@ struct CommitmentFormView: View {
                 TextField("Amount", text: $amountText)
                     .focused($focusedField, equals: .amount)
                     .keyboardType(.decimalPad)
+                    .onAppear { if TypingDiagnostics.enabled { TypingDiagnostics.amountFieldAppearances += 1 } }
                 Picker("Currency", selection: $currencyCode) {
                     Text("Choose a currency").tag(String?.none)
                     ForEach(CurrencyPrecision.supportedCodes, id: \.self) { code in
@@ -250,6 +271,15 @@ struct CommitmentFormView: View {
             Section("Note (optional)") {
                 TextField("One-line note", text: $note)
                     .focused($focusedField, equals: .note)
+            }
+
+            if TypingDiagnostics.enabled {
+                Section("Diagnostics") {
+                    Text("bodies \(TypingDiagnostics.bodyEvaluations)")
+                        .accessibilityIdentifier("DIAGBodies")
+                    Text("amount appearances \(TypingDiagnostics.amountFieldAppearances)")
+                        .accessibilityIdentifier("DIAGAmountAppearances")
+                }
             }
         }
         .navigationTitle(mode.title)

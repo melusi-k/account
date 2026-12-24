@@ -97,6 +97,27 @@ struct SettingsView: View {
         "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"
     ]
 
+    /// #383: names on the lock screen. The stored value is an override, so the answer follows app
+    /// lock until the person chooses for themselves; the toggle writes that choice.
+    private var hidesNamesBinding: Binding<Bool> {
+        Binding(
+            get: {
+                PrivacyPreferences.hidesNames(
+                    stored: UserDefaults.standard.object(forKey: PrivacyPreferences.hideNamesOnLockScreenKey) as? Bool,
+                    appLockEnabled: appLockEnabled
+                )
+            },
+            set: { newValue in
+                UserDefaults.standard.set(newValue, forKey: PrivacyPreferences.hideNamesOnLockScreenKey)
+                // The snapshot carries the answer to the widget and the Watch, and reminders are
+                // rebuilt from it, so both are refreshed now rather than at the next launch.
+                let day = UserDefaults.standard.object(forKey: "accountingDay") as? Int ?? 1
+                SharedSnapshotPublisher.publish(in: modelContext, accountingDay: day)
+                resyncReminders()
+            }
+        )
+    }
+
     private var appLockBinding: Binding<Bool> {
         Binding(
             get: { appLockEnabled },
@@ -266,10 +287,13 @@ struct SettingsView: View {
                         }
                     }
                 }
+                // #383: the widget, the Live Activity and reminders can be seen without unlocking
+                // the phone, so the names in them are a separate choice from the app lock itself.
+                Toggle("Hide names on lock screen", isOn: hidesNamesBinding)
             } header: {
                 Text("Privacy")
             } footer: {
-                Text("account always hides its contents in the app switcher. App lock also asks for Face ID, Touch ID or your device passcode when you come back after the selected time, and when the app starts.")
+                Text("account always hides its contents in the app switcher. App lock also asks for Face ID, Touch ID or your device passcode when you come back after the selected time, and when the app starts. Hide names on lock screen keeps commitment names and amounts out of widgets and reminders while the phone is locked; it is on by default while app lock is on.")
             }
             Section {
                 Toggle("Log walkthrough timings", isOn: $walkthroughSignposts)

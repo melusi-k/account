@@ -169,7 +169,10 @@ struct SharedSnapshotStore {
         )
         DataProtection.protect(directory, fileManager: fileManager)
         let data = try JSONEncoder.snapshot.encode(snapshot)
-        try data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        try data.write(to: fileURL, options: DataProtection.writeOptions)
+        // Belt and braces for a file system that ignored the write option: the file is asked for
+        // the class directly as well, which is also what a test can see on a Simulator.
+        DataProtection.protect(fileURL, fileManager: fileManager)
     }
 
     func read() -> SharedAccountSnapshot? {

@@ -55,7 +55,17 @@ final class PrivacySettingUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "1", "with app lock on, hiding names is the default")
 
         toggle.tap()
-        XCTAssertEqual(toggle.value as? String, "0", "the person can choose to show names anyway")
+        // The switch animates and the app republishes before the row settles, so the value is waited
+        // for rather than read the instant the tap returns. Same assertion, given time to land.
+        let off = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", "0"),
+            object: toggle
+        )
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [off], timeout: 5),
+            .completed,
+            "the person can choose to show names anyway"
+        )
     }
 
     @MainActor

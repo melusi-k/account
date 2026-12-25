@@ -46,10 +46,41 @@ enum OnboardingBackupOffer {
     static let enableTitle = "Turn on automatic backup"
     static let laterTitle = "Set up later in Settings"
 
-    /// Applies the user's choice to the shared preference. `.later` is an explicit decline:
-    /// it leaves the preference off (it defaults off), so no backup is ever created.
-    static func apply(_ choice: Choice, to defaults: UserDefaults) {
-        AutomaticBackupPreferences.setEnabled(choice == .enable, in: defaults)
+    /// The passphrase step the offer asks for before it turns anything on (AC-1). It is the same
+    /// passphrase Settings asks for, kept in the same Keychain entry (AC-3).
+    static let passphrasePrompt = "Passphrase"
+    static let confirmPrompt = "Repeat passphrase"
+    static let passphraseConfirmTitle = "Turn on backup"
+    static let passphraseMismatchMessage = "The two passphrases must match and neither can be empty."
+    /// Why the offer asks at all, in the same terms Settings uses.
+    static let passphraseFooter =
+        "An automatic backup always uses a passphrase. It is kept in this device's Keychain so the " +
+        "daily backup can run without asking, and it is removed if you turn automatic backup off."
+
+    /// Applies the user's choice to the shared preference. `.later` is an explicit decline: it
+    /// leaves the preference off (it defaults off) and stores nothing, so no backup is ever created.
+    ///
+    /// `.enable` goes through `AutomaticBackupCoordinator.enable`, the same path Settings uses, so
+    /// the preference is set only after the vault accepted a passphrase (AC-1, AC-2, AC-3). Turning
+    /// the preference on by itself was the bug: the runner guards on `vault.passphrase()`, so a
+    /// switch with no secret behind it meant no backup was ever written, while the offer said one was
+    /// on (#432).
+    static func apply(_ choice: Choice,
+                      passphrase: String = "",
+                      confirm: String = "",
+                      vault: AutomaticBackupPassphraseVault,
+                      defaults: UserDefaults) throws {
+        switch choice {
+        case .later:
+            AutomaticBackupPreferences.setEnabled(false, in: defaults)
+        case .enable:
+            try AutomaticBackupCoordinator.enable(
+                passphrase: passphrase,
+                confirm: confirm,
+                vault: vault,
+                defaults: defaults
+            )
+        }
     }
 
     /// The one-line state the offer collapses to once answered.

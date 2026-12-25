@@ -4,14 +4,12 @@ name: iOS CI
 # so an image update cannot move the toolchain under a build. macos-26 carries Xcode 26.6
 # (actions/runner-images, images/macos/macos-26-arm64-Readme.md).
 #
-# The two jobs that run the test suites (build-and-test and thread-sanitizer) take their runner from
-# the repository variable MACOS_RUNNER, which is unset by default so they run on arm64 macos-26. Set it
-# to macos-26-intel only when the arm64 pool is starving, and unset it again as soon as an arm64 run
-# acquires: on 25 December four consecutive build-and-test attempts on the same head were cancelled
-# after 15 minutes with "The job was not acquired by Runner of type hosted", while a one-step job on
-# macos-26-intel acquired and finished in ten seconds. Intel is a different pool with the same Xcode
-# 26.6 image but roughly twice as slow on the UI suite, so it is a fallback, not the default.
-# Packaging and the release job stay on arm64: they do not compete for the same queue.
+# The test jobs stay on arm64 macos-26. macos-26-intel was tried on 25 December while the arm64 pool
+# was starving: it acquired immediately, but the UI suite took 64m 49s against arm64's 29m 40s and
+# failed three of thirty-six tests on simulator speed alone - "Timed out while launching application",
+# "Failed to terminate", "Timed out while evaluating UI query". A gate that fails for machine speed is
+# worse than a gate that queues, so the budget below was raised to 180 minutes and the runner left
+# alone. If the pool starves again the answer is the queue, not a slower machine.
 env:
   DEVELOPER_DIR: /Applications/Xcode_26.6.app
 
@@ -58,7 +56,7 @@ concurrency:
 jobs:
   build-and-test:
     name: build-and-test
-    runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
+    runs-on: macos-26
     timeout-minutes: 180
     steps:
       - name: Check out source
@@ -307,7 +305,7 @@ jobs:
     # it after build-and-test costs wall-clock time but it actually gets a runner. Nothing about what
     # it checks changes: same job, same flags, same tests.
     needs: build-and-test
-    runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - name: Check out source

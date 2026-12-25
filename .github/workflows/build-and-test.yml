@@ -4,13 +4,14 @@ name: iOS CI
 # so an image update cannot move the toolchain under a build. macos-26 carries Xcode 26.6
 # (actions/runner-images, images/macos/macos-26-arm64-Readme.md).
 #
-# The two jobs that run the test suites (build-and-test and thread-sanitizer) ask for
-# macos-26-intel instead, because the arm64 macos-26 pool has been starving: on 25 December four
-# consecutive build-and-test attempts on the same head were cancelled after 15 minutes with "The job
-# was not acquired by Runner of type hosted", while a one-step job on macos-26-intel acquired and
-# finished in ten seconds. Intel is a different pool with the same Xcode 26.6 image. Packaging and the
-# release job stay on arm64: they do not compete for the same queue and their artefacts are already
-# built there. Revert is one line per job if the Intel pool starts starving or the suite regresses.
+# The two jobs that run the test suites (build-and-test and thread-sanitizer) take their runner from
+# the repository variable MACOS_RUNNER, which is unset by default so they run on arm64 macos-26. Set it
+# to macos-26-intel only when the arm64 pool is starving, and unset it again as soon as an arm64 run
+# acquires: on 25 December four consecutive build-and-test attempts on the same head were cancelled
+# after 15 minutes with "The job was not acquired by Runner of type hosted", while a one-step job on
+# macos-26-intel acquired and finished in ten seconds. Intel is a different pool with the same Xcode
+# 26.6 image but roughly twice as slow on the UI suite, so it is a fallback, not the default.
+# Packaging and the release job stay on arm64: they do not compete for the same queue.
 env:
   DEVELOPER_DIR: /Applications/Xcode_26.6.app
 
@@ -57,8 +58,8 @@ concurrency:
 jobs:
   build-and-test:
     name: build-and-test
-    runs-on: macos-26-intel
-    timeout-minutes: 90
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
+    timeout-minutes: 180
     steps:
       - name: Check out source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
@@ -306,7 +307,7 @@ jobs:
     # it after build-and-test costs wall-clock time but it actually gets a runner. Nothing about what
     # it checks changes: same job, same flags, same tests.
     needs: build-and-test
-    runs-on: macos-26-intel
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
     timeout-minutes: 45
     steps:
       - name: Check out source

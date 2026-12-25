@@ -115,4 +115,58 @@ final class FirstLaunchJourneyUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Commitments"].waitForExistence(timeout: 15))
         XCTAssertFalse(app.buttons["Save and start"].waitForExistence(timeout: 3))
     }
+
+    /// #432: the offer used to turn automatic backup on without a passphrase, so the runner refused
+    /// every run with "no passphrase" and no backup was ever written while the screen said one was on.
+    /// Accepting the offer now asks for a passphrase and a confirmation, says why when they do not
+    /// match, and only then does the status line claim backup is on.
+    @MainActor
+    func testEnablingTheOnboardingBackupOfferAsksForAPassphraseFirst() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-hasCompletedFirstLaunchSetup", "NO", "-automaticBackupEnabled", "NO"]
+        app.launch()
+
+        XCTAssertTrue(app.staticTexts["Welcome"].waitForExistence(timeout: 15))
+
+        let enableButton = app.buttons["Turn on automatic backup"]
+        scrollUntilHittable(enableButton, in: app)
+        XCTAssertTrue(enableButton.waitForExistence(timeout: 15), "The affirmative opt-in is missing. \(app.debugDescription)")
+        enableButton.tap()
+
+        // Accepting the offer asks for the passphrase before anything is turned on.
+        let passphrase = app.secureTextFields["Passphrase"]
+        scrollUntilHittable(passphrase, in: app)
+        XCTAssertTrue(passphrase.waitForExistence(timeout: 15), "Accepting the offer did not ask for a passphrase. \(app.debugDescription)")
+        XCTAssertTrue(app.secureTextFields["Repeat passphrase"].exists, "The confirmation field is missing. \(app.debugDescription)")
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'cannot be recovered'")).firstMatch.exists,
+            "The lost-passphrase warning is missing next to the field. \(app.debugDescription)"
+        )
+
+        // An empty passphrase turns nothing on and says why.
+        let confirmButton = app.buttons["Turn on backup"]
+        scrollUntilHittable(confirmButton, in: app)
+        XCTAssertTrue(confirmButton.waitForExistence(timeout: 15), "The passphrase step has no confirmation button. \(app.debugDescription)")
+        confirmButton.tap()
+        XCTAssertTrue(
+            app.staticTexts["The two passphrases must match and neither can be empty."].waitForExistence(timeout: 15),
+            "An empty passphrase did not say why. \(app.debugDescription)"
+        )
+        XCTAssertFalse(app.staticTexts["Automatic backup is on."].exists, "Backup claimed to be on with no passphrase. \(app.debugDescription)")
+
+        // A matching passphrase turns it on, and only then does the status line claim it.
+        let passphraseAgain = app.secureTextFields["Passphrase"]
+        passphraseAgain.tap()
+        passphraseAgain.typeText("correct horse battery")
+        let confirmField = app.secureTextFields["Repeat passphrase"]
+        confirmField.tap()
+        confirmField.typeText("correct horse battery")
+        let finalButton = app.buttons["Turn on backup"]
+        scrollUntilHittable(finalButton, in: app)
+        finalButton.tap()
+        XCTAssertTrue(
+            app.staticTexts["Automatic backup is on."].waitForExistence(timeout: 15),
+            "A matching passphrase did not turn backup on. \(app.debugDescription)"
+        )
+    }
 }

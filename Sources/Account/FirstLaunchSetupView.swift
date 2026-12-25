@@ -180,7 +180,7 @@ struct FirstLaunchSetupView: View {
             askingForBackupPassphrase = false
             backupOfferAnswered = true
         } catch {
-            backupPassphraseError = OnboardingBackupOffer.passphraseMismatchMessage
+            backupPassphraseError = OnboardingBackupOffer.message(for: error)
         }
     }
 

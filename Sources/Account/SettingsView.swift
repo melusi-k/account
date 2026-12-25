@@ -111,11 +111,17 @@ struct SettingsView: View {
                 UserDefaults.standard.set(newValue, forKey: PrivacyPreferences.hideNamesOnLockScreenKey)
                 // The snapshot carries the answer to the widget and the Watch, and reminders are
                 // rebuilt from it, so both are refreshed now rather than at the next launch.
-                let day = UserDefaults.standard.object(forKey: "accountingDay") as? Int ?? 1
-                SharedSnapshotPublisher.publish(in: modelContext, accountingDay: day)
-                resyncReminders()
+                republishLockScreenSurfaces()
             }
         )
+    }
+
+    /// Pushes the current lock-screen answer to the places that show it without the app in front:
+    /// the snapshot the widget and the Watch read, and the pending reminder set.
+    private func republishLockScreenSurfaces() {
+        let day = UserDefaults.standard.object(forKey: "accountingDay") as? Int ?? 1
+        SharedSnapshotPublisher.publish(in: modelContext, accountingDay: day)
+        resyncReminders()
     }
 
     private var appLockBinding: Binding<Bool> {
@@ -127,10 +133,15 @@ struct SettingsView: View {
                         appLockEnabled = true
                     } else {
                         showingLockUnavailable = true
+                        return
                     }
                 } else {
                     appLockEnabled = false
                 }
+                // The lock-screen answer follows app lock until it is chosen, so switching the lock
+                // on or off changes what the widget, the Watch and the pending reminders may show.
+                // Both are refreshed here rather than at the next publish (#383).
+                republishLockScreenSurfaces()
             }
         )
     }

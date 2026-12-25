@@ -175,6 +175,7 @@ final class FirstLaunchJourneyUITests: XCTestCase {
         let keyboardDone = app.buttons["OnboardingKeyboardDone"]
         XCTAssertTrue(keyboardDone.waitForExistence(timeout: 15), "The keyboard has no Done button, so the confirmation button underneath cannot be reached. \(app.debugDescription)")
         keyboardDone.tap()
+        XCTAssertTrue(app.staticTexts["Welcome"].exists, "The setup screen was left before the offer was answered. \(app.debugDescription)")
         let confirmPassphraseButton = app.buttons["OnboardingBackupConfirmButton"]
         scrollUntilHittable(confirmPassphraseButton, in: app)
         XCTAssertTrue(confirmPassphraseButton.waitForExistence(timeout: 15), "The passphrase step's confirmation button is missing. \(app.debugDescription)")

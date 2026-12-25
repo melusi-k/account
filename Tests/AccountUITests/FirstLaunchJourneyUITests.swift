@@ -138,8 +138,10 @@ final class FirstLaunchJourneyUITests: XCTestCase {
         scrollUntilHittable(passphrase, in: app)
         XCTAssertTrue(passphrase.waitForExistence(timeout: 15), "Accepting the offer did not ask for a passphrase. \(app.debugDescription)")
         XCTAssertTrue(app.secureTextFields["Repeat passphrase"].exists, "The confirmation field is missing. \(app.debugDescription)")
+        let warning = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'cannot be recovered'")).firstMatch
+        scrollUntilHittable(warning, in: app)
         XCTAssertTrue(
-            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'cannot be recovered'")).firstMatch.exists,
+            warning.exists,
             "The lost-passphrase warning is missing next to the field. \(app.debugDescription)"
         )
 
@@ -148,8 +150,10 @@ final class FirstLaunchJourneyUITests: XCTestCase {
         scrollUntilHittable(confirmButton, in: app)
         XCTAssertTrue(confirmButton.waitForExistence(timeout: 15), "The passphrase step has no confirmation button. \(app.debugDescription)")
         confirmButton.tap()
+        let refusal = app.staticTexts["The two passphrases must match and neither can be empty."]
+        scrollUntilHittable(refusal, in: app)
         XCTAssertTrue(
-            app.staticTexts["The two passphrases must match and neither can be empty."].waitForExistence(timeout: 15),
+            refusal.waitForExistence(timeout: 15),
             "An empty passphrase did not say why. \(app.debugDescription)"
         )
         XCTAssertFalse(app.staticTexts["Automatic backup is on."].exists, "Backup claimed to be on with no passphrase. \(app.debugDescription)")
@@ -164,8 +168,10 @@ final class FirstLaunchJourneyUITests: XCTestCase {
         let finalButton = app.buttons["Turn on backup"]
         scrollUntilHittable(finalButton, in: app)
         finalButton.tap()
+        let statusLine = app.staticTexts["Automatic backup is on."]
+        scrollUntilHittable(statusLine, in: app)
         XCTAssertTrue(
-            app.staticTexts["Automatic backup is on."].waitForExistence(timeout: 15),
+            statusLine.waitForExistence(timeout: 15),
             "A matching passphrase did not turn backup on. \(app.debugDescription)"
         )
     }

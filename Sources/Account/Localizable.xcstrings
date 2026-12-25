@@ -7,6 +7,9 @@
     "Amount": {
       "extractionState": "manual"
     },
+    "An automatic backup always uses a passphrase. It is kept in this device's Keychain so the daily backup can run without asking, and it is removed if you turn automatic backup off.\"\n    /// A Keychain failure is not a validation error: the passphrases may have matched perfectly, so the\n    /// person must not be sent back to fix something that is not wrong.\n    static let passphraseStorageFailureMessage =\n        \"The passphrase could not be saved to this device's Keychain, so automatic backup stays off.": {
+      "extractionState": "manual"
+    },
     "Date": {
       "extractionState": "manual"
     },
@@ -29,6 +32,12 @@
       "extractionState": "manual"
     },
     "The amount has to be more than zero.": {
+      "extractionState": "manual"
+    },
+    "The passphrase could not be saved to this device's Keychain, so automatic backup stays off.": {
+      "extractionState": "manual"
+    },
+    "The two passphrases must match and neither can be empty.": {
       "extractionState": "manual"
     },
     "When do you expect it?": {

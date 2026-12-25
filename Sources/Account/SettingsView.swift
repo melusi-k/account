@@ -23,10 +23,10 @@ struct SettingsView: View {
 
     @Environment(AppLockCoordinator.self) private var appLock
     @Environment(\.modelContext) private var modelContext
-    /// #383: the toggle's own state. It has to be state rather than a read straight from the
-    /// defaults, because writing a preference that no @AppStorage watches does not redraw the row:
-    /// the switch would keep showing its old value after a tap.
-    @State private var hideNamesOnLockScreen = false
+    /// #383: the row's own value. It has to be state rather than a read straight from the defaults,
+    /// because writing a preference that no @AppStorage watches does not redraw the row: the switch
+    /// would keep showing its old value after a tap.
+    @State private var hideNames = HideNamesSetting()
     @AppStorage(AppLockPreferences.enabledKey) private var appLockEnabled = false
     @AppStorage(AppLockTimeout.storageKey) private var appLockTimeout = AppLockTimeout.immediately.rawValue
     @State private var showingLockUnavailable = false
@@ -105,21 +105,14 @@ struct SettingsView: View {
     /// lock until the person chooses for themselves; the toggle writes that choice.
     private var hidesNamesBinding: Binding<Bool> {
         Binding(
-            get: { hideNamesOnLockScreen },
+            get: { hideNames.value },
             set: { newValue in
-                hideNamesOnLockScreen = newValue
-                UserDefaults.standard.set(newValue, forKey: PrivacyPreferences.hideNamesOnLockScreenKey)
+                hideNames.set(newValue)
                 // The snapshot carries the answer to the widget and the Watch, and reminders are
                 // rebuilt from it, so both are refreshed now rather than at the next launch.
                 republishLockScreenSurfaces()
             }
         )
-    }
-
-    /// Reads the answer the app would give right now: the stored override, or app lock when the
-    /// person has not chosen. Called when the row appears and whenever app lock changes under it.
-    private func syncHideNamesFromPreferences() {
-        hideNamesOnLockScreen = PrivacyPreferences.hidesNames(in: .standard)
     }
 
     /// Pushes the current lock-screen answer to the places that show it without the app in front:
@@ -307,8 +300,8 @@ struct SettingsView: View {
                 // #383: the widget, the Live Activity and reminders can be seen without unlocking
                 // the phone, so the names in them are a separate choice from the app lock itself.
                 Toggle("Hide names on lock screen", isOn: hidesNamesBinding)
-                    .onAppear { syncHideNamesFromPreferences() }
-                    .onChange(of: appLockEnabled) { _, _ in syncHideNamesFromPreferences() }
+                    .onAppear { hideNames.syncFromPreferences() }
+                    .onChange(of: appLockEnabled) { _, _ in hideNames.syncFromPreferences() }
             } header: {
                 Text("Privacy")
             } footer: {

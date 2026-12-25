@@ -17,7 +17,10 @@ final class PrivacySettingUITests: XCTestCase {
         app.launchArguments = [
             "-hasCompletedFirstLaunchSetup", "YES",
             "-uiTestResetAppLock", "YES",
-            "-uiTestAuthentication", "pass",
+            // "success" is the fixed-answer authenticator's value for a passing sign-in; any other
+            // value falls back to the live authenticator, which leaves the app on its lock screen
+            // and the Settings tab unreachable.
+            "-uiTestAuthentication", "success",
             "-appLockEnabled", lockEnabled ? "YES" : "NO"
         ]
         app.launch()

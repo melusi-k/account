@@ -88,11 +88,12 @@ enum CommitmentDraftValidation {
             case .success(let amount):
                 // A commitment is money owed, so a negative amount is not a value the app can
                 // use: it would quietly reduce what the month asks for. Zero stays valid - an
-                // explicitly entered zero is a recorded decision (Decision 81, AC-009).
+                // explicitly entered zero is a recorded decision (Decision 81, AC-009) - so the
+                // message offers zero rather than claiming the amount must be above it.
                 if amount.canonicalValue.hasPrefix("-") {
                     issues.append(CommitmentDraftIssue(
                         field: .amount,
-                        message: "Enter an amount more than zero, for example 1250 or 1250.50."
+                        message: "Enter zero or a positive amount, for example 0 or 1250.50."
                     ))
                 }
             case .failure(.unsupportedCurrency):

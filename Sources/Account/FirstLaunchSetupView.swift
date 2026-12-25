@@ -103,6 +103,11 @@ struct FirstLaunchSetupView: View {
                         // preference can never be on without a secret behind it (#432).
                         SecureField(OnboardingBackupOffer.passphrasePrompt, text: $backupPassphrase)
                         SecureField(OnboardingBackupOffer.confirmPrompt, text: $backupConfirm)
+                        // The warning is its own row, not the section footer: a footer's second Text is
+                        // not reliably exposed to the accessibility tree, and this warning has to be
+                        // readable next to the field (AC-5).
+                        Text(BackupSectionCopy.lostPassphraseWarning)
+                            .foregroundStyle(.secondary)
                         Text(OnboardingBackupOffer.passphraseFooter)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -134,10 +139,6 @@ struct FirstLaunchSetupView: View {
                     }
                 } header: {
                     Text("Backup")
-                } footer: {
-                    if askingForBackupPassphrase {
-                        Text(BackupSectionCopy.lostPassphraseWarning)
-                    }
                 }
                 Section {
                     Button("Save and start") {

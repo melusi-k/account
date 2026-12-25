@@ -333,21 +333,6 @@ final class ScreenCaptureUITests: XCTestCase {
         // First launch, as it actually opens.
         if app.staticTexts["Welcome"].waitForExistence(timeout: 30) {
             shot(app, "01-first-launch-\(suffix)")
-            // The backup offer's passphrase step (#432): the fields, the warning beside them and the
-            // button that completes it, in this appearance.
-            let turnOn = app.buttons["Turn on automatic backup"]
-            if turnOn.waitForExistence(timeout: 10) {
-                for _ in 0..<8 where !turnOn.isHittable { app.swipeUp() }
-                if turnOn.isHittable { turnOn.tap() }
-                let passphraseField = app.secureTextFields["Passphrase"]
-                if passphraseField.waitForExistence(timeout: 10) {
-                    for _ in 0..<8 where !passphraseField.isHittable { app.swipeUp() }
-                    shot(app, "01b-backup-passphrase-\(suffix)")
-                }
-                // Leave the offer unanswered so the rest of the capture runs as it did before.
-                let cancel = app.buttons["Cancel"]
-                if cancel.exists && cancel.isHittable { cancel.tap() }
-            }
             let saveButton = app.buttons["Save and start"]
             var scrolls = 0
             while !saveButton.isHittable && scrolls < 12 {

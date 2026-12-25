@@ -5,6 +5,7 @@ import Testing
 /// Unit tests for the rules behind the backup and restore screens (S5-B2): form validation,
 /// the automatic-backup preference and its persisted state, and the restore plan's defaults and
 /// per-record choices.
+@MainActor
 struct BackupRestoreViewModelTests {
     private func makeDefaults() throws -> (UserDefaults, () -> Void) {
         let suite = "backup-restore-vm-tests-\(UUID().uuidString)"
@@ -16,7 +17,10 @@ struct BackupRestoreViewModelTests {
     private final class MemoryPassphraseVault: AutomaticBackupPassphraseVault {
         var stored: String?
         private(set) var saves = 0
+        /// Set to make the vault refuse, the way a Keychain failure does.
+        var failure: Error?
         func save(_ passphrase: String) throws {
+            if let failure { throw failure }
             stored = passphrase
             saves += 1
         }
@@ -266,5 +270,30 @@ struct BackupRestoreViewModelTests {
         #expect(BackupSectionCopy.deletionWarning.contains("Deleting the app removes its data"))
         #expect(BackupSectionCopy.deletionWarning.contains("backup or export"))
         #expect(BackupSectionCopy.deletionWarning.contains("may be lost"))
+    }
+
+    @Test func aKeychainFailureIsNotReportedAsAMismatch() throws {
+        // #432: matching passphrases that the Keychain refuses must not come back as "they do not
+        // match", which would send the person to fix input that is already right.
+        let (defaults, cleanup) = try makeDefaults()
+        defer { cleanup() }
+        let vault = MemoryPassphraseVault()
+        vault.failure = AutomaticBackupError.keychain(-34018)
+
+        #expect(throws: AutomaticBackupError.keychain(-34018)) {
+            try OnboardingBackupOffer.apply(.enable,
+                                            passphrase: "correct horse battery",
+                                            confirm: "correct horse battery",
+                                            vault: vault,
+                                            defaults: defaults)
+        }
+        #expect(AutomaticBackupPreferences.isEnabled(in: defaults) == false)
+        #expect(vault.stored == nil)
+        #expect(OnboardingBackupOffer.message(for: AutomaticBackupError.noPassphrase)
+                == OnboardingBackupOffer.passphraseMismatchMessage)
+        #expect(OnboardingBackupOffer.message(for: AutomaticBackupError.keychain(-34018))
+                == OnboardingBackupOffer.passphraseStorageFailureMessage)
+        #expect(OnboardingBackupOffer.passphraseStorageFailureMessage
+                != OnboardingBackupOffer.passphraseMismatchMessage)
     }
 }

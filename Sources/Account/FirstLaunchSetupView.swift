@@ -30,7 +30,15 @@ struct FirstLaunchSetupView: View {
     @State private var backupPassphrase = ""
     @State private var backupConfirm = ""
     @State private var backupPassphraseError: String?
+    /// Which passphrase field holds the keyboard. The keyboard carries its own Done button, so the
+    /// confirmation button underneath can be reached without knowing that Return closes it (#432).
+    @FocusState private var focusedBackupField: BackupPassphraseField?
     private let backupPassphraseVault: AutomaticBackupPassphraseVault = KeychainAutomaticBackupPassphraseVault()
+
+    private enum BackupPassphraseField: Hashable {
+        case passphrase
+        case confirm
+    }
 
     private var deviceRegionCurrency: String? {
         FirstLaunchSetup.deviceRegionCurrency()
@@ -101,8 +109,18 @@ struct FirstLaunchSetupView: View {
                     } else if askingForBackupPassphrase {
                         // The offer asks for the passphrase before it turns anything on, so the
                         // preference can never be on without a secret behind it (#432).
-                        SecureField(OnboardingBackupOffer.passphrasePrompt, text: $backupPassphrase)
-                        SecureField(OnboardingBackupOffer.confirmPrompt, text: $backupConfirm)
+                        VStack(alignment: .leading, spacing: 0) {
+                            SecureField(OnboardingBackupOffer.passphrasePrompt, text: $backupPassphrase)
+                                .focused($focusedBackupField, equals: .passphrase)
+                                .accessibilityIdentifier("OnboardingBackupPassphraseField")
+                        }
+                        .accessibilityElement(children: .contain)
+                        VStack(alignment: .leading, spacing: 0) {
+                            SecureField(OnboardingBackupOffer.confirmPrompt, text: $backupConfirm)
+                                .focused($focusedBackupField, equals: .confirm)
+                                .accessibilityIdentifier("OnboardingBackupConfirmField")
+                        }
+                        .accessibilityElement(children: .contain)
                         // The warning is its own row, not the section footer: a footer's second Text is
                         // not reliably exposed to the accessibility tree, and this warning has to be
                         // readable next to the field (AC-5).
@@ -117,12 +135,14 @@ struct FirstLaunchSetupView: View {
                         Button(OnboardingBackupOffer.passphraseConfirmTitle) {
                             enableAutomaticBackup()
                         }
+                        .accessibilityIdentifier("OnboardingBackupConfirmButton")
                         Button("Cancel") {
                             askingForBackupPassphrase = false
                             backupPassphrase = ""
                             backupConfirm = ""
                             backupPassphraseError = nil
                         }
+                        .accessibilityIdentifier("OnboardingBackupCancelButton")
                     } else {
                         Button(OnboardingBackupOffer.enableTitle) {
                             backupPassphrase = ""
@@ -130,12 +150,14 @@ struct FirstLaunchSetupView: View {
                             backupPassphraseError = nil
                             askingForBackupPassphrase = true
                         }
+                        .accessibilityIdentifier("OnboardingBackupEnableButton")
                         Button(OnboardingBackupOffer.laterTitle) {
                             try? OnboardingBackupOffer.apply(.later,
                                                              vault: backupPassphraseVault,
                                                              defaults: .standard)
                             backupOfferAnswered = true
                         }
+                        .accessibilityIdentifier("OnboardingBackupLaterButton")
                     }
                 } header: {
                     Text("Backup")
@@ -163,6 +185,15 @@ struct FirstLaunchSetupView: View {
             }
             .navigationTitle("Welcome")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                // A Done button on the keyboard itself: the confirmation button sits under the keyboard,
+                // and nothing on this screen should require knowing that Return closes it (#432).
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { focusedBackupField = nil }
+                        .accessibilityIdentifier("OnboardingKeyboardDone")
+                }
+            }
         }
     }
 
@@ -180,6 +211,7 @@ struct FirstLaunchSetupView: View {
             backupPassphraseError = nil
             askingForBackupPassphrase = false
             backupOfferAnswered = true
+            focusedBackupField = nil
         } catch {
             backupPassphraseError = OnboardingBackupOffer.message(for: error)
         }

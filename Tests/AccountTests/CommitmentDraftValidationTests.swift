@@ -121,4 +121,37 @@ struct CommitmentDraftValidationTests {
         draft.note = "Pay before the 5th"
         #expect(CommitmentDraftValidation.validated(draft)?.note == "Pay before the 5th")
     }
+
+    @Test("AC-431.1/AC-431.6 a negative amount is a field error and inserts nothing")
+    func negativeAmountsAreRefused() throws {
+        func issuesFor(_ amount: String, _ currency: String) throws -> [CommitmentDraftIssue] {
+            var draft = CommitmentDraft()
+            draft.name = "Rent"
+            draft.categoryID = UUID()
+            draft.kind = .onceOff
+            draft.onceOffDueDate = try date("2027-01-15")
+            draft.amountText = amount
+            draft.currencyCode = currency
+            return CommitmentDraftValidation.issues(in: draft)
+        }
+
+        // A plain negative, a negative with fraction digits, and a negative in a currency with
+        // no minor units all report the amount field, and nothing else, with the same message.
+        let cases = [("-50", "ZAR"), ("-1250.00", "ZAR"), ("-500", "JPY")]
+        for (amount, currency) in cases {
+            let issues = try issuesFor(amount, currency)
+            #expect(issues.map(\.field) == [.amount])
+            #expect(issues.first?.message == "Enter zero or a positive amount, for example 0 or 1250.50.")
+        }
+
+        // Nothing is inserted: a negative draft produces no validated commitment.
+        var draft = CommitmentDraft()
+        draft.name = "Rent"
+        draft.categoryID = UUID()
+        draft.kind = .onceOff
+        draft.onceOffDueDate = try date("2027-01-15")
+        draft.amountText = "-50"
+        draft.currencyCode = "ZAR"
+        #expect(CommitmentDraftValidation.validated(draft) == nil)
+    }
 }

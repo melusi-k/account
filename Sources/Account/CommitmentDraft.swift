@@ -85,8 +85,17 @@ enum CommitmentDraftValidation {
                 return issues
             }
             switch CurrencyPrecision.validate(amountText, currencyCode: currencyCode) {
-            case .success:
-                break
+            case .success(let amount):
+                // A commitment is money owed, so a negative amount is not a value the app can
+                // use: it would quietly reduce what the month asks for. Zero stays valid - an
+                // explicitly entered zero is a recorded decision (Decision 81, AC-009) - so the
+                // message offers zero rather than claiming the amount must be above it.
+                if amount.canonicalValue.hasPrefix("-") {
+                    issues.append(CommitmentDraftIssue(
+                        field: .amount,
+                        message: "Enter zero or a positive amount, for example 0 or 1250.50."
+                    ))
+                }
             case .failure(.unsupportedCurrency):
                 issues.append(CommitmentDraftIssue(field: .currency, message: "That currency is not supported yet."))
             case .failure(.tooManyFractionDigits(_, let allowed)):

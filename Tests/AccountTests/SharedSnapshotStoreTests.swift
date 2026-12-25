@@ -112,4 +112,77 @@ struct SharedSnapshotStoreTests {
         #expect(json.contains("note") == false)
         #expect(json.contains("currency") == false)
     }
+
+    // MARK: - #383: what the snapshot may show, and how it is protected
+
+    /// Records what the store asks the file system for.
+    ///
+    /// The protection attribute itself is not reported on the Simulator, so a test that read it back
+    /// would pass on a device and fail in CI. What can be checked everywhere is that the store asks
+    /// for it, and asks for it in the same call that creates the directory.
+    private final class RecordingFileManager: FileManager {
+        private(set) var createdDirectories: [(URL, [FileAttributeKey: Any])] = []
+        private(set) var attributeRequests: [(String, [FileAttributeKey: Any])] = []
+
+        override func createDirectory(
+            at url: URL,
+            withIntermediateDirectories createIntermediates: Bool,
+            attributes: [FileAttributeKey: Any]? = nil
+        ) throws {
+            createdDirectories.append((url, attributes ?? [:]))
+            try super.createDirectory(at: url, withIntermediateDirectories: createIntermediates, attributes: attributes)
+        }
+
+        override func setAttributes(_ attributes: [FileAttributeKey: Any], ofItemAtPath path: String) throws {
+            attributeRequests.append((path, attributes))
+            try super.setAttributes(attributes, ofItemAtPath: path)
+        }
+    }
+
+    @Test func theSnapshotDirectoryIsProtectedAsItIsCreated() throws {
+        // The fresh-install case: nothing exists, so the first publish makes the directory. The
+        // attribute has to arrive with the creation, not in a pass afterwards, which is the window
+        // #383 is about.
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("snapshot-fresh-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fileManager = RecordingFileManager()
+        let store = SharedSnapshotStore(directory: root)
+        try store.write(makeSnapshot(generatedAt: .now), fileManager: fileManager)
+
+        let creation = try #require(fileManager.createdDirectories.first { $0.0.path == root.path })
+        #expect(creation.1[.protectionKey] as? FileProtectionType == DataProtection.level)
+
+        // The file is asked for the same class once it is written.
+        let filePath = root.appendingPathComponent(SharedSnapshotStore.fileName).path
+        let request = try #require(fileManager.attributeRequests.first { $0.0 == filePath })
+        #expect(request.1[.protectionKey] as? FileProtectionType == DataProtection.level)
+    }
+
+    @Test func theSnapshotWriteCarriesTheProtectionClass() {
+        // The write itself carries the class, so the bytes are protected as they are written.
+        #expect(DataProtection.writeOptions.contains(.completeFileProtectionUntilFirstUserAuthentication))
+        #expect(DataProtection.level == .completeUntilFirstUserAuthentication)
+    }
+
+    @Test func hiddenNamesReplaceTheRowNameWithAPlaceholder() {
+        let entry = SharedSnapshotEntry(id: UUID(), name: "Rent", isAnswered: false)
+        var snapshot = makeSnapshot(generatedAt: .now)
+        snapshot.hidesNames = false
+        #expect(snapshot.displayName(for: entry) == "Rent")
+        snapshot.hidesNames = true
+        #expect(snapshot.displayName(for: entry) == "A commitment")
+    }
+
+    @Test func aSnapshotWrittenBeforeTheSettingExistedDecodesAsShowingNames() throws {
+        // The field is new, so an older file has no `hidesNames`. It must decode, and it must not
+        // claim names were hidden when nothing hid them.
+        let legacy = """
+        {"periodLabel":"December account","isInProgress":true,"isCompleted":false,"answeredCount":1,
+         "totalCount":2,"entries":[],"generatedAt":1760000000}
+        """
+        let snapshot = try JSONDecoder.snapshot.decode(SharedAccountSnapshot.self, from: Data(legacy.utf8))
+        #expect(snapshot.hidesNames == false)
+        #expect(snapshot.periodLabel == "December account")
+    }
 }

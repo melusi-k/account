@@ -11,9 +11,11 @@ struct AccountLiveActivityWidget: Widget {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(context.state.periodLabel)
                         .font(.subheadline.weight(.semibold))
+                        .privacySensitive()
                     Text(context.state.statusRawValue)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .privacySensitive()
                 }
                 Spacer()
                 Text("\(context.state.answered) of \(context.state.total)")
@@ -28,6 +30,7 @@ struct AccountLiveActivityWidget: Widget {
                 DynamicIslandExpandedRegion(.leading) {
                     Text(context.state.periodLabel)
                         .font(.caption.weight(.semibold))
+                        .privacySensitive()
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     Text("\(context.state.answered) of \(context.state.total)")

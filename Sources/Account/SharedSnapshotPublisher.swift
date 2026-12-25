@@ -106,7 +106,10 @@ enum SharedSnapshotPublisher {
             answeredCount: answeredCount,
             totalCount: totalCount,
             entries: entries,
-            generatedAt: now
+            generatedAt: now,
+            // #383: the extensions cannot read the app's own defaults, so the answer travels with
+            // the data they already read.
+            hidesNames: PrivacyPreferences.hidesNames(in: .standard)
         )
         // The Watch is handed the snapshot over WCSession and keeps it in its own memory; it never
         // reads the App Group container. So it is sent before the container is consulted: a signing

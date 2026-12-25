@@ -10,6 +10,9 @@
     "Date": {
       "extractionState": "manual"
     },
+    "Enter zero or a positive amount, for example 0 or 1250.50.": {
+      "extractionState": "manual"
+    },
     "How much do you expect?": {
       "extractionState": "manual"
     },

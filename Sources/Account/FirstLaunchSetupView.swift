@@ -103,11 +103,6 @@ struct FirstLaunchSetupView: View {
                         // preference can never be on without a secret behind it (#432).
                         SecureField(OnboardingBackupOffer.passphrasePrompt, text: $backupPassphrase)
                         SecureField(OnboardingBackupOffer.confirmPrompt, text: $backupConfirm)
-                            // Done on the confirmation field completes the step, so a person who has
-                            // typed the passphrase twice does not have to hunt for a button below the
-                            // keyboard (#432).
-                            .submitLabel(.done)
-                            .onSubmit { enableAutomaticBackup() }
                         // The warning is its own row, not the section footer: a footer's second Text is
                         // not reliably exposed to the accessibility tree, and this warning has to be
                         // readable next to the field (AC-5).

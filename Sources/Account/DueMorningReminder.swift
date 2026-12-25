@@ -35,18 +35,21 @@ enum DueReminderCopy {
     /// With names hidden it says a commitment is due and nothing else: no name, no amount, no
     /// currency. The rest of the wording is unchanged, because the reminder's tone is a product
     /// decision and hiding a name is not a reason to change it.
+    /// Each sentence is a whole sentence with its values in place, so it is one catalogue key and a
+    /// translator never has to assemble it from fragments (AGENTS.md, Localisation).
     static func text(for candidate: DueReminderCandidate, hidesNames: Bool) -> (title: String, body: String) {
+        let ask = String(localized: "Mark it paid, part paid or skipped in account.")
         guard !hidesNames else {
-            return (
-                title: "A commitment is due today",
-                body: "Mark it paid, part paid or skipped in account."
-            )
+            return (title: String(localized: "A commitment is due today"), body: ask)
         }
-        let title = "\(candidate.commitmentName) is due today"
+        let title = String(localized: "\(candidate.commitmentName) is due today")
         guard let amountText = candidate.amountText else {
-            return (title: title, body: "Mark it paid, part paid or skipped in account.")
+            return (title: title, body: ask)
         }
-        return (title: title, body: "\(amountText) due today. Mark it paid, part paid or skipped in account.")
+        return (
+            title: title,
+            body: String(localized: "\(amountText) due today. Mark it paid, part paid or skipped in account.")
+        )
     }
 }
 

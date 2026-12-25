@@ -136,13 +136,15 @@ struct AccountStatusWidgetView: View {
                                 Image(systemName: "pause.circle")
                             }
                             .buttonStyle(.borderless)
-                            .accessibilityLabel("Pause \(item.name)")
+                            // The action label carries the name too, so it uses the same
+                            // redacted name the row shows (#383).
+                            .accessibilityLabel("Pause \(snapshot.displayName(for: item))")
                         } else if item.quickAction == .resume {
                             Button(intent: ResumeCommitmentIntent(entry: item)) {
                                 Image(systemName: "play.circle")
                             }
                             .buttonStyle(.borderless)
-                            .accessibilityLabel("Resume \(item.name)")
+                            .accessibilityLabel("Resume \(snapshot.displayName(for: item))")
                         }
                     }
                 }

@@ -141,7 +141,7 @@ struct CommitmentDraftValidationTests {
         for (amount, currency) in cases {
             let issues = try issuesFor(amount, currency)
             #expect(issues.map(\.field) == [.amount])
-            #expect(issues.first?.message == "Enter an amount more than zero, for example 1250 or 1250.50.")
+            #expect(issues.first?.message == "Enter zero or a positive amount, for example 0 or 1250.50.")
         }
 
         // Nothing is inserted: a negative draft produces no validated commitment.

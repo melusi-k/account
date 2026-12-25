@@ -20,5 +20,9 @@ updates:
           - "*"
     commit-message:
       prefix: "ci"
+    # Reviewed like any other change, and by a person: a bump that only moves a SHA still changes
+    # what runs in CI with the repository's token.
+    reviewers:
+      - "melusi-k"
     # No auto-merge: an action bump is reviewed like any other change, and the pinning rule below is
     # what makes the reviewed SHA visible in the diff.

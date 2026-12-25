@@ -165,14 +165,20 @@ final class FirstLaunchJourneyUITests: XCTestCase {
         passphraseAgain.typeText("correct horse battery")
         let confirmField = app.secureTextFields["Repeat passphrase"]
         confirmField.tap()
-        // The newline dismisses the keyboard. With it up the form scrolls under the finger, and a tap
-        // aimed at the offer's button can land on "Save and start" and leave the setup screen - which
-        // is how this test failed the first time it ran.
-        confirmField.typeText("correct horse battery\n")
+        confirmField.typeText("correct horse battery")
+        // Dismiss the keyboard, then wait until the offer's button is really tappable before touching it.
+        // With the keyboard up the form scrolls under the finger, and a tap aimed at an off-screen button
+        // lands on whatever is at those coordinates - "Save and start", which leaves the setup screen.
+        // That is how this test failed twice.
+        if app.keyboards.buttons["return"].exists {
+            app.keyboards.buttons["return"].tap()
+        }
         XCTAssertTrue(app.staticTexts["Welcome"].exists, "The setup screen was left before the offer was answered. \(app.debugDescription)")
         let finalButton = app.buttons["Turn on backup"]
-        scrollUntilHittable(finalButton, in: app)
-        XCTAssertTrue(finalButton.waitForExistence(timeout: 15), "The passphrase step lost its confirmation button. \(app.debugDescription)")
+        for _ in 0..<8 where !finalButton.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(finalButton.isHittable, "The offer's confirmation button never became tappable. \(app.debugDescription)")
         finalButton.tap()
         let statusLine = app.staticTexts["Automatic backup is on."]
         scrollUntilHittable(statusLine, in: app)

@@ -177,12 +177,15 @@ final class FirstLaunchJourneyUITests: XCTestCase {
         // failed three times before it was allowed to settle.
         Thread.sleep(forTimeInterval: 1.5)
         XCTAssertTrue(app.staticTexts["Welcome"].exists, "The setup screen was left before the offer was answered. \(app.debugDescription)")
-        let finalButton = app.buttons["Turn on backup"]
-        for _ in 0..<8 where !finalButton.isHittable {
+        // Scroll to the end of the form and let it stop moving. Tapping a button that is still sliding,
+        // or that sits beside another button, hits the neighbour - Cancel here, or "Save and start".
+        for _ in 0..<6 {
             app.swipeUp()
             Thread.sleep(forTimeInterval: 0.3)
         }
-        XCTAssertTrue(finalButton.isHittable, "The offer's confirmation button never became tappable. \(app.debugDescription)")
+        let finalButton = app.buttons["Turn on backup"]
+        XCTAssertTrue(finalButton.waitForExistence(timeout: 10), "The offer's confirmation button is gone. \(app.debugDescription)")
+        XCTAssertTrue(finalButton.isHittable, "The offer's confirmation button is not tappable at the end of the form. \(app.debugDescription)")
         finalButton.tap()
         XCTAssertTrue(
             app.staticTexts["Welcome"].exists,

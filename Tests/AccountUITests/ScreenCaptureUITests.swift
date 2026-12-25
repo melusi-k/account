@@ -461,6 +461,18 @@ final class ScreenCaptureUITests: XCTestCase {
             shot(app, "07-settings-\(suffix)")
         }
 
+        // The register itself (#394). No other screen in this tour photographs it: the CSV captures
+        // tap into it and go straight to the import, so their images are all of the import flow. Shot
+        // here, from the top of Settings, before the scroll that goes looking for Budget.
+        let registerLink = app.buttons["Transactions"].firstMatch
+        if scrollUntilVisible(registerLink, in: app) {
+            registerLink.tap()
+            if app.navigationBars["Transactions"].waitForExistence(timeout: 20) {
+                shot(app, "07b-transactions-register-\(suffix)")
+            }
+            back(app)
+        }
+
         // FIN-09 (#84): the comparison screen, reached from the plan it compares. A plan is recorded
         // first where the form can be driven, so the image shows a plan against a record; where it
         // cannot, the screen states the figures it cannot produce and the image's name says so.

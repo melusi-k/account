@@ -12,6 +12,18 @@ struct BackupRestoreViewModelTests {
         return (defaults, { defaults.removePersistentDomain(forName: suite) })
     }
 
+    /// A stand-in for the Keychain vault, counting what the offer writes.
+    private final class MemoryPassphraseVault: AutomaticBackupPassphraseVault {
+        var stored: String?
+        private(set) var saves = 0
+        func save(_ passphrase: String) throws {
+            stored = passphrase
+            saves += 1
+        }
+        func passphrase() -> String? { stored }
+        func remove() { stored = nil }
+    }
+
     // MARK: Automatic-backup preference
 
     @Test func automaticBackupDefaultsToOff() throws {
@@ -149,22 +161,69 @@ struct BackupRestoreViewModelTests {
         #expect(AutomaticBackupPreferences.isEnabled(in: defaults) == false)
     }
 
-    @Test func decliningTheOfferLeavesBackupOffAndExportUntouched() throws {
+    @Test func decliningTheOfferLeavesBackupOffAndStoresNothing() throws {
         let (defaults, cleanup) = try makeDefaults()
         defer { cleanup() }
-        OnboardingBackupOffer.apply(.later, to: defaults)
+        let vault = MemoryPassphraseVault()
+        try OnboardingBackupOffer.apply(.later, vault: vault, defaults: defaults)
         #expect(AutomaticBackupPreferences.isEnabled(in: defaults) == false)
+        #expect(vault.stored == nil)
+        #expect(vault.saves == 0)
         #expect(OnboardingBackupOffer.statusLine(isEnabled: false).contains("Settings"))
     }
 
-    @Test func enablingTheOfferIsAnAffirmativeOptIn() throws {
+    @Test func enablingTheOfferWithoutAMatchingPassphraseLeavesBackupOff() throws {
+        // #432 AC-1, AC-2: accepting the offer asks for a passphrase and a confirmation first. An
+        // empty passphrase, and a confirmation that does not match, throw and leave the preference
+        // off with nothing stored, so the runner is never left with a switch on and no secret.
         let (defaults, cleanup) = try makeDefaults()
         defer { cleanup() }
-        OnboardingBackupOffer.apply(.enable, to: defaults)
+        let vault = MemoryPassphraseVault()
+
+        #expect(throws: AutomaticBackupError.noPassphrase) {
+            try OnboardingBackupOffer.apply(.enable, vault: vault, defaults: defaults)
+        }
+        #expect(AutomaticBackupPreferences.isEnabled(in: defaults) == false)
+        #expect(vault.stored == nil)
+
+        #expect(throws: AutomaticBackupError.noPassphrase) {
+            try OnboardingBackupOffer.apply(.enable,
+                                            passphrase: "correct horse battery",
+                                            confirm: "correct horse batter",
+                                            vault: vault,
+                                            defaults: defaults)
+        }
+        #expect(AutomaticBackupPreferences.isEnabled(in: defaults) == false)
+        #expect(vault.stored == nil)
+        #expect(vault.saves == 0)
+        // The offer's own status line must not claim a backup is on in this state.
+        #expect(OnboardingBackupOffer.statusLine(isEnabled: false).contains("off"))
+    }
+
+    @Test func enablingTheOfferWithAMatchingPassphraseStoresItOnceAndTurnsBackupOn() throws {
+        // #432 AC-3, AC-7, AC-8: the offer uses the enable path Settings uses, so one Keychain entry
+        // backs both, the preference is set only after the vault accepted the passphrase, and the
+        // passphrase never reaches UserDefaults.
+        let (defaults, cleanup) = try makeDefaults()
+        defer { cleanup() }
+        let vault = MemoryPassphraseVault()
+        let passphrase = "correct horse battery"
+
+        try OnboardingBackupOffer.apply(.enable,
+                                        passphrase: passphrase,
+                                        confirm: passphrase,
+                                        vault: vault,
+                                        defaults: defaults)
+
         #expect(AutomaticBackupPreferences.isEnabled(in: defaults) == true)
+        #expect(vault.stored == passphrase)
+        #expect(vault.saves == 1)
         #expect(OnboardingBackupOffer.statusLine(isEnabled: true).contains("on"))
-        // The choice is the same preference the Settings toggle carries, so the
-        // later opt-in and the onboarding one never disagree.
+
+        let persistedStrings = defaults.dictionaryRepresentation().values.compactMap { $0 as? String }
+        #expect(persistedStrings.contains { $0.contains(passphrase) } == false)
+
+        // The choice is the same preference the Settings toggle carries, so the two never disagree.
         AutomaticBackupPreferences.setEnabled(false, in: defaults)
         #expect(AutomaticBackupPreferences.isEnabled(in: defaults) == false)
     }

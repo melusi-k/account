@@ -166,20 +166,28 @@ final class FirstLaunchJourneyUITests: XCTestCase {
         let confirmField = app.secureTextFields["Repeat passphrase"]
         confirmField.tap()
         confirmField.typeText("correct horse battery")
-        // Dismiss the keyboard, then wait until the offer's button is really tappable before touching it.
-        // With the keyboard up the form scrolls under the finger, and a tap aimed at an off-screen button
+        // Dismiss the keyboard, then wait until the offer's button is really tappable before touching it:
+        // with the keyboard up the form scrolls under the finger, and a tap aimed at an off-screen button
         // lands on whatever is at those coordinates - "Save and start", which leaves the setup screen.
-        // That is how this test failed twice.
         if app.keyboards.buttons["return"].exists {
             app.keyboards.buttons["return"].tap()
         }
+        // Let the form finish moving after the keyboard goes away. A tap issued mid-animation lands on
+        // whatever row has slid under the finger, which is "Save and start" - the reason this test
+        // failed three times before it was allowed to settle.
+        Thread.sleep(forTimeInterval: 1.5)
         XCTAssertTrue(app.staticTexts["Welcome"].exists, "The setup screen was left before the offer was answered. \(app.debugDescription)")
         let finalButton = app.buttons["Turn on backup"]
         for _ in 0..<8 where !finalButton.isHittable {
             app.swipeUp()
+            Thread.sleep(forTimeInterval: 0.3)
         }
         XCTAssertTrue(finalButton.isHittable, "The offer's confirmation button never became tappable. \(app.debugDescription)")
         finalButton.tap()
+        XCTAssertTrue(
+            app.staticTexts["Welcome"].exists,
+            "Answering the offer left the setup screen, so the tap did not reach the offer's button. \(app.debugDescription)"
+        )
         let statusLine = app.staticTexts["Automatic backup is on."]
         scrollUntilHittable(statusLine, in: app)
         XCTAssertTrue(

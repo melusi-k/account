@@ -54,7 +54,10 @@ final class PrivacySettingUITests: XCTestCase {
         XCTAssertTrue(toggle.waitForExistence(timeout: 10))
         XCTAssertEqual(toggle.value as? String, "1", "with app lock on, hiding names is the default")
 
-        toggle.tap()
+        // The accessibility element carries the switch trait but spans the whole row, so its centre
+        // is the label, not the control: tapping the element toggles nothing. The tap goes to the
+        // control itself, at the trailing edge where the switch is drawn.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
         // The switch animates and the app republishes before the row settles, so the value is waited
         // for rather than read the instant the tap returns. Same assertion, given time to land.
         let off = XCTNSPredicateExpectation(

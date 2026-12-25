@@ -26,6 +26,11 @@ struct FirstLaunchSetupView: View {
     @State private var reminderPermission: NotificationPermissionState = .notDetermined
     @State private var reminderPermissionAsked = false
     @State private var backupOfferAnswered = false
+    @State private var askingForBackupPassphrase = false
+    @State private var backupPassphrase = ""
+    @State private var backupConfirm = ""
+    @State private var backupPassphraseError: String?
+    private let backupPassphraseVault: AutomaticBackupPassphraseVault = KeychainAutomaticBackupPassphraseVault()
 
     private var deviceRegionCurrency: String? {
         FirstLaunchSetup.deviceRegionCurrency()
@@ -93,18 +98,46 @@ struct FirstLaunchSetupView: View {
                     if backupOfferAnswered || automaticBackupEnabled {
                         Text(OnboardingBackupOffer.statusLine(isEnabled: automaticBackupEnabled))
                             .foregroundStyle(.secondary)
+                    } else if askingForBackupPassphrase {
+                        // The offer asks for the passphrase before it turns anything on, so the
+                        // preference can never be on without a secret behind it (#432).
+                        SecureField(OnboardingBackupOffer.passphrasePrompt, text: $backupPassphrase)
+                        SecureField(OnboardingBackupOffer.confirmPrompt, text: $backupConfirm)
+                        Text(OnboardingBackupOffer.passphraseFooter)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        if let backupPassphraseError {
+                            Text(backupPassphraseError).foregroundStyle(.red)
+                        }
+                        Button(OnboardingBackupOffer.passphraseConfirmTitle) {
+                            enableAutomaticBackup()
+                        }
+                        Button("Cancel") {
+                            askingForBackupPassphrase = false
+                            backupPassphrase = ""
+                            backupConfirm = ""
+                            backupPassphraseError = nil
+                        }
                     } else {
                         Button(OnboardingBackupOffer.enableTitle) {
-                            OnboardingBackupOffer.apply(.enable, to: .standard)
-                            backupOfferAnswered = true
+                            backupPassphrase = ""
+                            backupConfirm = ""
+                            backupPassphraseError = nil
+                            askingForBackupPassphrase = true
                         }
                         Button(OnboardingBackupOffer.laterTitle) {
-                            OnboardingBackupOffer.apply(.later, to: .standard)
+                            try? OnboardingBackupOffer.apply(.later,
+                                                             vault: backupPassphraseVault,
+                                                             defaults: .standard)
                             backupOfferAnswered = true
                         }
                     }
                 } header: {
                     Text("Backup")
+                } footer: {
+                    if askingForBackupPassphrase {
+                        Text(BackupSectionCopy.lostPassphraseWarning)
+                    }
                 }
                 Section {
                     Button("Save and start") {
@@ -129,6 +162,25 @@ struct FirstLaunchSetupView: View {
             }
             .navigationTitle("Welcome")
             .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    /// The offer's affirmative answer: the same enable path Settings uses, so the Keychain entry and
+    /// the preference are one implementation (AC-3). A refusal leaves the preference off and says why.
+    private func enableAutomaticBackup() {
+        do {
+            try OnboardingBackupOffer.apply(.enable,
+                                            passphrase: backupPassphrase,
+                                            confirm: backupConfirm,
+                                            vault: backupPassphraseVault,
+                                            defaults: .standard)
+            backupPassphrase = ""
+            backupConfirm = ""
+            backupPassphraseError = nil
+            askingForBackupPassphrase = false
+            backupOfferAnswered = true
+        } catch {
+            backupPassphraseError = OnboardingBackupOffer.passphraseMismatchMessage
         }
     }
 

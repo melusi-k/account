@@ -160,13 +160,19 @@ final class FirstLaunchJourneyUITests: XCTestCase {
 
         // A matching passphrase turns it on, and only then does the status line claim it.
         let passphraseAgain = app.secureTextFields["Passphrase"]
+        scrollUntilHittable(passphraseAgain, in: app)
         passphraseAgain.tap()
         passphraseAgain.typeText("correct horse battery")
         let confirmField = app.secureTextFields["Repeat passphrase"]
         confirmField.tap()
-        confirmField.typeText("correct horse battery")
+        // The newline dismisses the keyboard. With it up the form scrolls under the finger, and a tap
+        // aimed at the offer's button can land on "Save and start" and leave the setup screen - which
+        // is how this test failed the first time it ran.
+        confirmField.typeText("correct horse battery\n")
+        XCTAssertTrue(app.staticTexts["Welcome"].exists, "The setup screen was left before the offer was answered. \(app.debugDescription)")
         let finalButton = app.buttons["Turn on backup"]
         scrollUntilHittable(finalButton, in: app)
+        XCTAssertTrue(finalButton.waitForExistence(timeout: 15), "The passphrase step lost its confirmation button. \(app.debugDescription)")
         finalButton.tap()
         let statusLine = app.staticTexts["Automatic backup is on."]
         scrollUntilHittable(statusLine, in: app)

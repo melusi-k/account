@@ -159,19 +159,30 @@ final class FirstLaunchJourneyUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Automatic backup is on."].exists, "Backup claimed to be on with no passphrase. \(app.debugDescription)")
 
         // A matching passphrase turns it on, and only then does the status line claim it.
-        let passphraseAgain = app.secureTextFields["Passphrase"]
+        // Every control in the passphrase step carries its own identifier, so the test names the control
+        // it means instead of aiming at a position in a form that moves under the keyboard, and the
+        // keyboard is dismissed from its own Done button before anything is tapped.
+        let passphraseAgain = app.secureTextFields["OnboardingBackupPassphraseField"]
         scrollUntilHittable(passphraseAgain, in: app)
+        XCTAssertTrue(passphraseAgain.waitForExistence(timeout: 15), "The passphrase field has no identifier. \(app.debugDescription)")
         passphraseAgain.tap()
         passphraseAgain.typeText("correct horse battery")
-        let confirmField = app.secureTextFields["Repeat passphrase"]
+        let confirmField = app.secureTextFields["OnboardingBackupConfirmField"]
+        scrollUntilHittable(confirmField, in: app)
+        XCTAssertTrue(confirmField.waitForExistence(timeout: 15), "The confirmation field has no identifier. \(app.debugDescription)")
         confirmField.tap()
-        // Done on the confirmation field completes the step, so the test never taps a button inside a
-        // form that is moving under the keyboard. Four earlier attempts each hit a neighbouring control
-        // (Cancel, or "Save and start") instead of the one the test named.
-        confirmField.typeText("correct horse battery\n")
+        confirmField.typeText("correct horse battery")
+        let keyboardDone = app.buttons["OnboardingKeyboardDone"]
+        XCTAssertTrue(keyboardDone.waitForExistence(timeout: 15), "The keyboard has no Done button, so the confirmation button underneath cannot be reached. \(app.debugDescription)")
+        keyboardDone.tap()
+        let confirmPassphraseButton = app.buttons["OnboardingBackupConfirmButton"]
+        scrollUntilHittable(confirmPassphraseButton, in: app)
+        XCTAssertTrue(confirmPassphraseButton.waitForExistence(timeout: 15), "The passphrase step's confirmation button is missing. \(app.debugDescription)")
+        XCTAssertTrue(confirmPassphraseButton.isHittable, "The passphrase step's confirmation button is not tappable. \(app.debugDescription)")
+        confirmPassphraseButton.tap()
         XCTAssertTrue(
             app.staticTexts["Welcome"].exists,
-            "Completing the passphrase step left the setup screen. \(app.debugDescription)"
+            "Answering the offer left the setup screen, so the tap did not reach the offer's button. \(app.debugDescription)"
         )
         let statusLine = app.staticTexts["Automatic backup is on."]
         scrollUntilHittable(statusLine, in: app)

@@ -166,9 +166,45 @@ jobs:
         if: always()
         run: |
           mkdir -p shots
+          # `xcresulttool export attachments` names every file after a UUID and keeps the name the
+          # capture gave it in manifest.json, so publishing the PNGs alone hands the owner a set
+          # nobody can read by name (#445). This renames each export from its own manifest, and a
+          # run that exports images and renames none of them fails instead of publishing UUIDs.
+          cat > "$RUNNER_TEMP/rename-attachments.py" <<'PY'
+          import json, os, sys
+
+          out = sys.argv[1]
+          with open(os.path.join(out, "manifest.json"), encoding="utf-8") as handle:
+              manifest = json.load(handle)
+
+          renamed = 0
+          for entry in manifest if isinstance(manifest, list) else []:
+              for attachment in entry.get("attachments", []):
+                  exported = attachment.get("exportedFileName")
+                  readable = attachment.get("suggestedHumanReadableName") or attachment.get("name")
+                  if not exported or not readable:
+                      continue
+                  source = os.path.join(out, exported)
+                  if not os.path.exists(source):
+                      continue
+                  extension = os.path.splitext(exported)[1] or ".png"
+                  safe = "".join(
+                      character if character.isalnum() or character in "-_." else "-"
+                      for character in readable
+                  )
+                  target = os.path.join(out, safe + extension)
+                  suffix = 2
+                  while os.path.exists(target):
+                      target = os.path.join(out, f"{safe}-{suffix}" + extension)
+                      suffix += 1
+                  os.replace(source, target)
+                  renamed += 1
+          print(renamed)
+          PY
           # One bundle per appearance pass now. Each is exported into a directory of its own and the
           # PNGs are copied across: exporting two bundles into one directory makes the second export
           # collide with the manifest the first one wrote.
+          renamed=0
           for bundle in "$RUNNER_TEMP"/Capture-*.xcresult; do
             [ -e "$bundle" ] || continue
             name="$(basename "$bundle" .xcresult)"
@@ -176,12 +212,23 @@ jobs:
             rm -rf "$out"; mkdir -p "$out"
             echo "--- exporting $name"
             xcrun xcresulttool export attachments --path "$bundle" --output-path "$out"
+            if [ -f "$out/manifest.json" ]; then
+              cp "$out/manifest.json" "shots/manifest-$name.json"
+              count="$(python3 "$RUNNER_TEMP/rename-attachments.py" "$out")"
+              renamed=$((renamed + count))
+            fi
             find "$out" -name '*.png' -type f -exec cp {} shots/ \;
           done
-          echo "--- $(( $(find shots -name '*.png' | wc -l) )) images"
+          images="$(find shots -name '*.png' | wc -l | tr -d ' ')"
+          echo "--- $images images, $renamed renamed from their manifest"
           echo "--- exported files"
           ls -la shots
-          if [ -f shots/manifest.json ]; then cat shots/manifest.json; fi
+          # A set of UUIDs is the fault this step exists to prevent: say so and fail, rather than
+          # publish a set that looks fine and cannot be read by name.
+          if [ "$images" -gt 0 ] && [ "$renamed" -eq 0 ]; then
+            echo "No image was renamed from a manifest, so this set is UUIDs: the manifest is missing or mapped nothing." >&2
+            exit 1
+          fi
 
       - name: Publish the screenshots on a branch
         if: always()

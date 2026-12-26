@@ -128,30 +128,29 @@ final class FirstLaunchJourneyUITests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["Welcome"].waitForExistence(timeout: 15))
 
-        let enableButton = app.buttons["Turn on automatic backup"]
-        scrollUntilHittable(enableButton, in: app)
+        // No swipe anywhere in this test. On a form that ends in a submit button a scroll gesture is
+        // not a read: `swipeUp()` here has activated "Save and start" and finished setup without the
+        // offer being answered, in every run before this one.
+        let enableButton = app.buttons["OnboardingBackupEnableButton"]
         XCTAssertTrue(enableButton.waitForExistence(timeout: 15), "The affirmative opt-in is missing. \(app.debugDescription)")
+        XCTAssertTrue(enableButton.isHittable, "The affirmative opt-in is not tappable where the form opens. \(app.debugDescription)")
         enableButton.tap()
 
         // Accepting the offer asks for the passphrase before anything is turned on.
-        let passphrase = app.secureTextFields["Passphrase"]
-        scrollUntilHittable(passphrase, in: app)
+        let passphrase = app.secureTextFields["OnboardingBackupPassphraseField"]
         XCTAssertTrue(passphrase.waitForExistence(timeout: 15), "Accepting the offer did not ask for a passphrase. \(app.debugDescription)")
-        XCTAssertTrue(app.secureTextFields["Repeat passphrase"].exists, "The confirmation field is missing. \(app.debugDescription)")
+        XCTAssertTrue(app.secureTextFields["OnboardingBackupConfirmField"].exists, "The confirmation field is missing. \(app.debugDescription)")
         let warning = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'cannot be recovered'")).firstMatch
-        scrollUntilHittable(warning, in: app)
         XCTAssertTrue(
             warning.exists,
             "The lost-passphrase warning is missing next to the field. \(app.debugDescription)"
         )
 
         // An empty passphrase turns nothing on and says why.
-        let confirmButton = app.buttons["Turn on backup"]
-        scrollUntilHittable(confirmButton, in: app)
+        let confirmButton = app.buttons["OnboardingBackupConfirmButton"]
         XCTAssertTrue(confirmButton.waitForExistence(timeout: 15), "The passphrase step has no confirmation button. \(app.debugDescription)")
         confirmButton.tap()
         let refusal = app.staticTexts["The two passphrases must match and neither can be empty."]
-        scrollUntilHittable(refusal, in: app)
         XCTAssertTrue(
             refusal.waitForExistence(timeout: 15),
             "An empty passphrase did not say why. \(app.debugDescription)"
@@ -159,34 +158,44 @@ final class FirstLaunchJourneyUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Automatic backup is on."].exists, "Backup claimed to be on with no passphrase. \(app.debugDescription)")
 
         // A matching passphrase turns it on, and only then does the status line claim it.
-        // Every control in the passphrase step carries its own identifier, so the test names the control
-        // it means instead of aiming at a position in a form that moves under the keyboard, and the
-        // keyboard is dismissed from its own Done button before anything is tapped.
         let passphraseAgain = app.secureTextFields["OnboardingBackupPassphraseField"]
-        scrollUntilHittable(passphraseAgain, in: app)
         XCTAssertTrue(passphraseAgain.waitForExistence(timeout: 15), "The passphrase field has no identifier. \(app.debugDescription)")
         passphraseAgain.tap()
         passphraseAgain.typeText("correct horse battery")
         let confirmField = app.secureTextFields["OnboardingBackupConfirmField"]
-        scrollUntilHittable(confirmField, in: app)
         XCTAssertTrue(confirmField.waitForExistence(timeout: 15), "The confirmation field has no identifier. \(app.debugDescription)")
         confirmField.tap()
         confirmField.typeText("correct horse battery")
+        // What the two fields actually hold, before anything is tapped. A secure field reports its
+        // value masked, so the length is what can be checked: a field that never received the text
+        // reports the placeholder or nothing, and the two faults - a typing fault and an enable
+        // fault - look identical from the status line alone.
+        let expectedLength = "correct horse battery".count
+        for (field, name) in [(passphraseAgain, "passphrase"), (confirmField, "confirmation")] {
+            let value = field.value as? String ?? ""
+            XCTAssertEqual(
+                value.count, expectedLength,
+                "The \(name) field holds \(value.count) characters, not \(expectedLength), so what was typed did not land in it. \(app.debugDescription)"
+            )
+        }
+        XCTAssertFalse(
+            app.staticTexts["The two passphrases must match and neither can be empty."].exists,
+            "The passphrase step reports a mismatch before the step was answered. \(app.debugDescription)"
+        )
         let keyboardDone = app.buttons["OnboardingKeyboardDone"]
         XCTAssertTrue(keyboardDone.waitForExistence(timeout: 15), "The keyboard has no Done button, so the confirmation button underneath cannot be reached. \(app.debugDescription)")
         keyboardDone.tap()
         XCTAssertTrue(app.staticTexts["Welcome"].exists, "The setup screen was left before the offer was answered. \(app.debugDescription)")
         let confirmPassphraseButton = app.buttons["OnboardingBackupConfirmButton"]
-        scrollUntilHittable(confirmPassphraseButton, in: app)
         XCTAssertTrue(confirmPassphraseButton.waitForExistence(timeout: 15), "The passphrase step's confirmation button is missing. \(app.debugDescription)")
-        XCTAssertTrue(confirmPassphraseButton.isHittable, "The passphrase step's confirmation button is not tappable. \(app.debugDescription)")
         confirmPassphraseButton.tap()
         XCTAssertTrue(
             app.staticTexts["Welcome"].exists,
             "Answering the offer left the setup screen, so the tap did not reach the offer's button. \(app.debugDescription)"
         )
+        // The status line is waited for, never scrolled to: existence with a timeout is the read, and
+        // a swipe here would be a gesture on a form whose last row submits it.
         let statusLine = app.staticTexts["Automatic backup is on."]
-        scrollUntilHittable(statusLine, in: app)
         XCTAssertTrue(
             statusLine.waitForExistence(timeout: 15),
             "A matching passphrase did not turn backup on. \(app.debugDescription)"

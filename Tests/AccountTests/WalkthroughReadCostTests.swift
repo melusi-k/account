@@ -106,6 +106,7 @@ struct WalkthroughReadCostTests {
         let fetch = median(fetchSamples)
         let smallRead = median(smallSamples)
         let largeRead = median(largeSamples)
+        // 54 is the difference between the two fixture sizes: what one more commitment costs.
         let perCommitment = max(0, largeRead - smallRead) / 54
 
         #expect(fetch > 0)

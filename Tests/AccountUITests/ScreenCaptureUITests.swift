@@ -390,13 +390,19 @@ final class ScreenCaptureUITests: XCTestCase {
             "The commitment form stayed open after Save, so nothing was recorded. \(app.debugDescription)"
         )
 
-        XCTAssertTrue(app.staticTexts["Rent"].waitForExistence(timeout: 30), "the recorded commitment is not in the list")
+        // #443: the row is a NavigationLink whose contents are combined into one accessibility element
+        // (`.accessibilityElement(children: .combine)`), so it is one element labelled with the row's
+        // text rather than a static text called "Rent". A static-text query matched nothing once the
+        // sheet had closed, which is what the tour has been failing on since 21 December. Match the
+        // element by its label, whatever type it turns out to be.
+        let rentRowQuery = NSPredicate(format: "label BEGINSWITH %@", "Rent")
+        let rentRow = app.descendants(matching: .any).matching(rentRowQuery).firstMatch
+        XCTAssertTrue(rentRow.waitForExistence(timeout: 30), "the recorded commitment is not in the list. \(app.debugDescription)")
         shot(app, "04-commitments-one-recorded-\(suffix)")
 
         // Saving the sheet leaves the keyboard on screen for a moment, and a row underneath it
         // is not hittable until it goes. Wait for the row to be hittable rather than tapping into
         // a state that is still settling. This is the state the tap needs, not a fixed pause.
-        let rentRow = app.staticTexts["Rent"].firstMatch
         let rowIsHittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: rentRow)
         XCTAssertEqual(
             XCTWaiter().wait(for: [rowIsHittable], timeout: 20),
@@ -409,7 +415,7 @@ final class ScreenCaptureUITests: XCTestCase {
         // nothing when tap() re-queries it, which is what failed every tour from 21 December. Bring
         // the row back into view and tap it there, the way the first-launch and comparison steps
         // already do. The hittability assertion above is unchanged.
-        let rentRowToTap = app.staticTexts["Rent"].firstMatch
+        let rentRowToTap = app.descendants(matching: .any).matching(rentRowQuery).firstMatch
         XCTAssertTrue(
             scrollToFind(rentRowToTap, in: app),
             "The recorded commitment row could not be brought back into view to tap. \(app.debugDescription)"

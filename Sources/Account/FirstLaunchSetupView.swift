@@ -190,6 +190,11 @@ struct FirstLaunchSetupView: View {
                 // and nothing on this screen should require knowing that Return closes it (#432).
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
+                    // The same action as the button in the form, on the keyboard itself: the form's
+                    // button sits under the keyboard, so without this the only way to finish the step
+                    // is to know that Return closes the field first (#432).
+                    Button(OnboardingBackupOffer.passphraseConfirmTitle) { enableAutomaticBackup() }
+                        .accessibilityIdentifier("OnboardingKeyboardConfirmBackup")
                     Button("Done") { focusedBackupField = nil }
                         .accessibilityIdentifier("OnboardingKeyboardDone")
                 }

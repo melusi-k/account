@@ -1,0 +1,4 @@
+Query chain:
+ →Find: Target Application 'com.melusi.account'
+  ↪︎Find: Descendants matching type StaticText
+    ↪︎Find: Elements matching predicate '"Rent" IN identifiers'

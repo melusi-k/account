@@ -1,0 +1,135 @@
+Application, 0x1151cb980, pid: 25695, label: 'account' <App element pid: 25695>
+  Window (Main), 0x1151c9b80, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 25695, elementOrHash.elementID: 4408150016.4>
+    Other, 0x1151c9cc0, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 25695, elementOrHash.elementID: 4448632832.5>
+      Other, 0x1151cae40, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 25695, elementOrHash.elementID: 4448017920.7>
+        Other, 0x1151caf80, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 25695, elementOrHash.elementID: 4408148992.11>
+          Other, 0x1151c9e00, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 25695, elementOrHash.elementID: 4447559552.13>
+            Other, 0x1151ca940, {{0.0, 0.0}, {0.0, 0.0}} <AX element pid: 25695, elementOrHash.elementID: 4447557760.15>
+            Other, 0x1151cb5c0, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 25695, elementOrHash.elementID: 4448064320.16>
+              Other, 0x1151cb700, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 25695, elementOrHash.elementID: 4448636928.18>
+                Other, 0x1151c9540, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 25695, elementOrHash.elementID: 4448075072.21>
+                  Other, 0x1151c9680, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 25695, elementOrHash.elementID: 4408152064.25>
+                    Other, 0x1151c8500, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 25695, elementOrHash.elementID: 4447583552.31>
+                      Other, 0x1151cb0c0, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 25695, elementOrHash.elementID: 4447583104.37>
+                        Other, 0x1151cb200, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 25695, elementOrHash.elementID: 4446881984.43>
+                          NavigationBar, 0x1151cb340, {{0.0, 62.0}, {402.0, 166.0}}, identifier: 'Commitments' <AX element pid: 25695, elementOrHash.elementID: 4448998656.50>
+                            Other, 0x1151cb480, {{20.0, 66.0}, {36.0, 36.0}}, identifier: 'CommitmentsListOptions', label: 'List options' <AX element pid: 25695, elementOrHash.elementID: 4491449344.60>
+                              Other, 0x1151c9f40, {{20.0, 66.0}, {36.0, 36.0}} <AX element pid: 25695, elementOrHash.elementID: 4447430272.89>
+                                Button, 0x1151ca080, {{23.0, 66.0}, {30.0, 36.0}}, identifier: 'CommitmentsListOptions', label: 'List options' <AX element pid: 25695, elementOrHash.elementID: 4447429376.118>
+                                  Button, 0x1151ca1c0, {{23.0, 66.0}, {30.0, 36.0}} <AX element pid: 25695, elementOrHash.elementID: 4446171392.139>
+                                    Image, 0x1151ca300, {{27.0, 73.0}, {22.0, 22.0}}, identifier: 'line.3.horizontal.decrease.circle', label: 'Filter' <AX element pid: 25695, elementOrHash.elementID: 4447428480.153>
+                            Other, 0x1151ca440, {{346.0, 66.0}, {36.0, 36.0}}, identifier: 'AddCommitmentToolbar', label: 'Add commitment' <AX element pid: 25695, elementOrHash.elementID: 4491446784.61>
+                              Other, 0x1151caa80, {{346.0, 66.0}, {36.0, 36.0}} <AX element pid: 25695, elementOrHash.elementID: 4447428032.90>
+                                Button, 0x1151cabc0, {{350.3, 66.0}, {27.3, 36.0}}, identifier: 'AddCommitmentToolbar', label: 'Add commitment' <AX element pid: 25695, elementOrHash.elementID: 4447427584.119>
+                            StaticText, 0x1151cad00, {{16.0, 119.7}, {224.3, 40.7}}, label: 'Commitments' <AX element pid: 25695, elementOrHash.elementID: 4446166016.63>
+                            SearchField, 0x1151ca580, {{16.0, 169.0}, {370.0, 44.0}}, label: 'Search commitments', placeholderValue: 'Search commitments' <AX element pid: 25695, elementOrHash.elementID: 4491448064.62>
+                              Image, 0x1151ca6c0, {{28.0, 181.3}, {20.3, 18.7}}, identifier: 'magnifyingglass', label: 'Search' <AX element pid: 25695, elementOrHash.elementID: 4491807232.91>
+                          Other, 0x1151c8280, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 25695, elementOrHash.elementID: 4446886464.51>
+                            Other, 0x1151cbc00, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 25695, elementOrHash.elementID: 4447424000.64>
+                              Other, 0x1151cbd40, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 25695, elementOrHash.elementID: 4446165120.92>
+                                Other, 0x1151cbe80, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 25695, elementOrHash.elementID: 4447601536.120>
+                                  CollectionView, 0x115098f00, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 25695, elementOrHash.elementID: 4491722752.140>
+                                    Other, 0x11509a800, {{-16.0, -1520.0}, {434.0, 2210.3}} <AX element pid: 25695, elementOrHash.elementID: 4668087808.154>
+                                    Other, 0x11509b200, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 25695, elementOrHash.elementID: 4446950208.155>
+                                    Other, 0x11509a080, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 25695, elementOrHash.elementID: 4446947072.156>
+                                      Other, 0x11509a300, {{0.0, 726.2}, {402.0, 147.8}} <AX element pid: 25695, elementOrHash.elementID: 4667920768.176>
+                                        Image, 0x11509a440, {{-120.0, 731.0}, {642.0, 286.0}}, identifier: 'AdditionalDimmingOverlay' <AX element pid: 25695, elementOrHash.elementID: 4668091392.185>
+                                        Other, 0x11509a580, {{0.0, 726.2}, {402.0, 147.8}} <AX element pid: 25695, elementOrHash.elementID: 4668179968.186>
+                                          Other, 0x11509a6c0, {{0.0, 726.2}, {402.0, 147.8}} <AX element pid: 25695, elementOrHash.elementID: 4447470912.196>
+                                        Other, 0x115099680, {{0.0, 726.2}, {402.0, 147.8}} <AX element pid: 25695, elementOrHash.elementID: 4667921408.187>
+                                          Other, 0x115098280, {{0.0, 726.2}, {402.0, 147.8}} <AX element pid: 25695, elementOrHash.elementID: 4447471360.197>
+                                          Other, 0x1150997c0, {{0.0, 726.2}, {402.0, 147.8}} <AX element pid: 25695, elementOrHash.elementID: 4447476736.198>
+                                    Cell, 0x115099900, {{16.0, 228.0}, {370.0, 74.0}} <AX element pid: 25695, elementOrHash.elementID: 4791291648.671>
+                                      Other, 0x115098140, {{16.0, 228.0}, {370.0, 74.0}} <AX element pid: 25695, elementOrHash.elementID: 4793271296.675>
+                                        Other, 0x115098780, {{16.0, 228.0}, {370.0, 74.0}} <AX element pid: 25695, elementOrHash.elementID: 4447997440.681>
+                                      Other, 0x1150988c0, {{16.0, 228.0}, {370.0, 74.0}} <AX element pid: 25695, elementOrHash.elementID: 4448006848.676>
+                                        Other, 0x115098a00, {{16.0, 228.0}, {370.0, 74.0}} <AX element pid: 25695, elementOrHash.elementID: 4769731072.682>
+                                          Other, 0x115098b40, {{16.0, 228.0}, {370.0, 74.0}} <AX element pid: 25695, elementOrHash.elementID: 4447996992.686>
+                                            Button, 0x115098c80, {{16.0, 228.0}, {370.0, 74.0}}, identifier: 'DueThisWeekLine', label: 'Next: Rent · 26 Dec' <AX element pid: 25695, elementOrHash.elementID: 4448006400.689>
+                                              Image, 0x115098dc0, {{34.0, 257.3}, {16.7, 15.3}}, identifier: 'calendar', label: 'Calendar' <AX element pid: 25695, elementOrHash.elementID: 4448007744.695>
+                                              StaticText, 0x115099040, {{32.0, 243.0}, {316.0, 44.0}}, label: 'Next: Rent · 26 Dec' <AX element pid: 25695, elementOrHash.elementID: 4448003712.696>
+                                              Image, 0x115099180, {{360.7, 259.0}, {7.0, 12.0}}, identifier: 'chevron.forward' <AX element pid: 25695, elementOrHash.elementID: 4448004608.697>
+                                    Cell, 0x1150992c0, {{16.0, 302.0}, {370.0, 370.7}} <AX element pid: 25695, elementOrHash.elementID: 4491450624.157>
+                                      Other, 0x115099f40, {{16.0, 302.0}, {370.0, 370.7}} <AX element pid: 25695, elementOrHash.elementID: 4668085248.177>
+                                        Other, 0x11509a1c0, {{16.0, 302.0}, {370.0, 370.7}} <AX element pid: 25695, elementOrHash.elementID: 4446173184.188>
+                                          Other, 0x115099400, {{16.0, 302.0}, {370.0, 370.7}} <AX element pid: 25695, elementOrHash.elementID: 4447614080.199>
+                                      Other, 0x1150983c0, {{16.0, 302.0}, {370.0, 370.7}} <AX element pid: 25695, elementOrHash.elementID: 4447466624.178>
+                                        Other, 0x115098640, {{16.0, 302.0}, {370.0, 370.7}} <AX element pid: 25695, elementOrHash.elementID: 4447851008.189>
+                                          Other, 0x11509b980, {{16.0, 302.0}, {370.0, 370.7}} <AX element pid: 25695, elementOrHash.elementID: 4447638784.200>
+                                            Other, 0x115099b80, {{16.0, 302.0}, {370.0, 370.7}}, identifier: 'SetupChecklist' <AX element pid: 25695, elementOrHash.elementID: 4447638336.203>
+                                              StaticText, 0x115099cc0, {{32.0, 318.0}, {204.3, 20.3}}, label: 'Set up your commitments' <AX element pid: 25695, elementOrHash.elementID: 4447614528.205>
+                                              StaticText, 0x115099e00, {{32.0, 342.3}, {285.0, 18.0}}, label: 'A few steps to make the first week useful.' <AX element pid: 25695, elementOrHash.elementID: 4447614976.206>
+                                              Button, 0x11509b840, {{32.0, 372.3}, {338.0, 56.0}}, identifier: 'SetupChecklistAddCommitments', label: 'Add your bills and commitments, Each one becomes something the app can hold you to.', value: Complete <AX element pid: 25695, elementOrHash.elementID: 4447566720.207>
+                                                Image, 0x115099540, {{33.7, 373.7}, {20.0, 20.0}}, identifier: 'checkmark.circle.fill', label: 'Selected', Selected <AX element pid: 25695, elementOrHash.elementID: 4447615424.216>
+                                                StaticText, 0x11509a940, {{67.3, 372.3}, {244.3, 20.3}}, label: 'Add your bills and commitments' <AX element pid: 25695, elementOrHash.elementID: 4447615872.217>
+                                                StaticText, 0x11509bac0, {{67.3, 394.7}, {290.3, 33.7}}, label: 'Each one becomes something the app can hold you to.' <AX element pid: 25695, elementOrHash.elementID: 4447616320.218>
+                                              Button, 0x11509bc00, {{32.0, 440.3}, {338.0, 56.0}}, identifier: 'SetupChecklistSetDueDays', label: 'Set a due day for each commitment, Open a commitment below and choose when it is due.', value: Complete, Disabled <AX element pid: 25695, elementOrHash.elementID: 4447633856.208>
+                                                Image, 0x11509bd40, {{33.7, 441.7}, {20.0, 20.0}}, identifier: 'checkmark.circle.fill', label: 'Selected', Selected, Disabled <AX element pid: 25695, elementOrHash.elementID: 4448062080.219>
+                                                StaticText, 0x11509be80, {{67.3, 440.3}, {270.7, 20.3}}, label: 'Set a due day for each commitment', Disabled <AX element pid: 25695, elementOrHash.elementID: 4446893632.220>
+                                                StaticText, 0x115099a40, {{67.3, 462.7}, {287.0, 33.7}}, label: 'Open a commitment below and choose when it is due.', Disabled <AX element pid: 25695, elementOrHash.elementID: 4447633408.221>
+                                              Button, 0x11509aa80, {{32.0, 508.3}, {338.0, 56.0}}, identifier: 'SetupChecklistDueMorningReminder', label: 'Turn on the due-morning reminder, A reminder on the morning a commitment is due.', value: Not complete <AX element pid: 25695, elementOrHash.elementID: 4447635648.209>
+                                                Image, 0x11509abc0, {{33.7, 509.7}, {20.0, 20.0}}, identifier: 'circle', label: 'circle' <AX element pid: 25695, elementOrHash.elementID: 4447634304.222>
+                                                StaticText, 0x11509ad00, {{67.3, 508.3}, {262.7, 20.3}}, label: 'Turn on the due-morning reminder' <AX element pid: 25695, elementOrHash.elementID: 4447634752.223>
+                                                StaticText, 0x11509ae40, {{67.3, 530.7}, {255.3, 33.7}}, label: 'A reminder on the morning a commitment is due.' <AX element pid: 25695, elementOrHash.elementID: 4447635200.224>
+                                              Button, 0x11509af80, {{32.0, 579.3}, {338.0, 38.0}}, identifier: 'SetupChecklistHousehold', label: 'Household setup is coming soon, Shared bills are not available yet.', value: Not complete, Disabled <AX element pid: 25695, elementOrHash.elementID: 4447637440.210>
+                                                Image, 0x11509b0c0, {{33.7, 580.7}, {20.0, 20.0}}, identifier: 'circle', label: 'circle', Disabled <AX element pid: 25695, elementOrHash.elementID: 4447636096.225>
+                                                StaticText, 0x11509b340, {{67.3, 579.3}, {248.3, 20.3}}, label: 'Household setup is coming soon', Disabled <AX element pid: 25695, elementOrHash.elementID: 4447636544.226>
+                                                StaticText, 0x11509b480, {{67.3, 601.7}, {199.0, 15.7}}, label: 'Shared bills are not available yet.', Disabled <AX element pid: 25695, elementOrHash.elementID: 4447636992.227>
+                                              Button, 0x11509b5c0, {{32.0, 636.3}, {63.7, 20.3}}, identifier: 'SetupChecklistNotNow', label: 'Not now' <AX element pid: 25695, elementOrHash.elementID: 4447637888.211>
+                                    Other, 0x115098000, {{62.7, 301.0}, {307.3, 1.0}} <AX element pid: 25695, elementOrHash.elementID: 4668088320.159>
+                                    Other, 0x11509b700, {{-16.0, 690.3}, {434.0, 190.7}} <AX element pid: 25695, elementOrHash.elementID: 4772564992.672>
+                                    Cell, 0x1049fb980, {{16.0, 690.3}, {370.0, 40.3}} <AX element pid: 25695, elementOrHash.elementID: 4791294208.673>
+                                      Other, 0x1049fbac0, {{16.0, 690.3}, {370.0, 40.3}} <AX element pid: 25695, elementOrHash.elementID: 4772576768.677>
+                                      Other, 0x1049fbc00, {{16.0, 690.3}, {370.0, 40.3}} <AX element pid: 25695, elementOrHash.elementID: 4448008192.678>
+                                        Other, 0x1049fbd40, {{16.0, 690.3}, {370.0, 40.3}} <AX element pid: 25695, elementOrHash.elementID: 4769728000.683>
+                                          Other, 0x1049fbe80, {{16.0, 690.3}, {370.0, 40.3}} <AX element pid: 25695, elementOrHash.elementID: 4447998336.687>
+                                            StaticText, 0x1049fb0c0, {{16.0, 690.3}, {370.0, 40.3}}, label: 'Overview' <AX element pid: 25695, elementOrHash.elementID: 4448005952.690>
+                                    Cell, 0x1049fb200, {{16.0, 730.7}, {370.0, 132.7}} <AX element pid: 25695, elementOrHash.elementID: 4791301888.674>
+                                      Other, 0x1049fb340, {{16.0, 730.7}, {370.0, 132.7}} <AX element pid: 25695, elementOrHash.elementID: 4793284608.679>
+                                        Other, 0x1049fb480, {{16.0, 730.7}, {370.0, 132.7}} <AX element pid: 25695, elementOrHash.elementID: 4448009536.684>
+                                      Other, 0x1049fb5c0, {{16.0, 730.7}, {370.0, 132.7}} <AX element pid: 25695, elementOrHash.elementID: 4448004160.680>
+                                        Other, 0x1049fb700, {{16.0, 730.7}, {370.0, 132.7}} <AX element pid: 25695, elementOrHash.elementID: 4407834112.685>
+                                          Other, 0x1049fb840, {{16.0, 730.7}, {370.0, 132.7}} <AX element pid: 25695, elementOrHash.elementID: 4446894528.688>
+                                            StaticText, 0x1151ce940, {{32.0, 749.7}, {57.3, 20.3}}, label: '1 active' <AX element pid: 25695, elementOrHash.elementID: 4448000128.691>
+                                            StaticText, 0x1151cdf40, {{32.0, 776.0}, {259.3, 20.3}}, label: '1 Dec – 31 Dec: 1 due, 0 answered' <AX element pid: 25695, elementOrHash.elementID: 4448002368.692>
+                                            StaticText, 0x1151ce080, {{32.0, 802.3}, {54.7, 15.7}}, label: 'Next due' <AX element pid: 25695, elementOrHash.elementID: 4448072832.693>
+                                            Other, 0x1151ce1c0, {{32.0, 824.0}, {133.0, 20.3}}, label: 'Next due, Rent, Sat, Dec 26' <AX element pid: 25695, elementOrHash.elementID: 4448073728.694>
+                                              StaticText, 0x1151ce300, {{32.0, 824.0}, {133.0, 20.3}}, label: 'Sat, Dec 26: Rent' <AX element pid: 25695, elementOrHash.elementID: 4448062528.698>
+                                    Other, 0x1151ce440, {{369.0, 116.0}, {30.0, 675.0}}, label: 'Vertical scroll bar, 2 pages', value: 0% <AX element pid: 25695, elementOrHash.elementID: 4491816448.160>
+                                      Other, 0x1151ce580, {{396.0, 119.0}, {3.0, 628.3}} <AX element pid: 25695, elementOrHash.elementID: 4447432064.181>
+                                    Other, 0x1151ce6c0, {{369.0, 116.0}, {30.0, 675.0}}, label: 'Vertical scroll bar, 2 pages', value: 0% <AX element pid: 25695, elementOrHash.elementID: 4491816448.160>
+                                      Other, 0x1151ce800, {{396.0, 119.0}, {3.0, 628.3}} <AX element pid: 25695, elementOrHash.elementID: 4447432064.181>
+                          Other, 0x1151cfe80, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 25695, elementOrHash.elementID: 4448644608.52>
+                            Other, 0x1151cee40, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 25695, elementOrHash.elementID: 4448646656.65>
+              Other, 0x1151cef80, {{0.0, 791.0}, {402.0, 83.0}} <AX element pid: 25695, elementOrHash.elementID: 4448064768.19>
+                Other, 0x1151cf0c0, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 25695, elementOrHash.elementID: 4448071488.22>
+                  TabBar, 0x1151cf200, {{0.0, 791.0}, {402.0, 83.0}}, label: 'Tab Bar' <AX element pid: 25695, elementOrHash.elementID: 4448015360.26>
+                    Other, 0x1151cf340, {{42.0, 791.0}, {319.0, 62.0}} <AX element pid: 25695, elementOrHash.elementID: 4448065216.32>
+                      Other, 0x1151ccdc0, {{42.0, 791.0}, {109.0, 54.0}} <AX element pid: 25695, elementOrHash.elementID: 4447078592.38>
+                      Other, 0x1151ccf00, {{42.0, 791.0}, {319.0, 62.0}} <AX element pid: 25695, elementOrHash.elementID: 4448065664.39>
+                        Button, 0x1151cd040, {{46.0, 795.0}, {109.0, 54.0}}, identifier: 'checklist', label: 'Commitments', Selected <AX element pid: 25695, elementOrHash.elementID: 4408005632.44>
+                          Image, 0x1151cd180, {{85.0, 801.3}, {32.0, 27.3}}, identifier: 'checklist', label: 'checklist' <AX element pid: 25695, elementOrHash.elementID: 4448637440.53>
+                        Button, 0x1151cf700, {{147.0, 795.0}, {109.0, 54.0}}, identifier: 'calendar.badge.checkmark', label: 'Account' <AX element pid: 25695, elementOrHash.elementID: 4408008192.45>
+                          Image, 0x1151cf840, {{187.0, 802.3}, {32.3, 28.7}}, identifier: 'calendar.badge.checkmark', label: 'calendar.badge.checkmark' <AX element pid: 25695, elementOrHash.elementID: 4448638976.54>
+                        Button, 0x1151cf980, {{248.0, 795.0}, {109.0, 54.0}}, identifier: 'gear', label: 'Settings' <AX element pid: 25695, elementOrHash.elementID: 4408010752.46>
+                          Image, 0x1151cfac0, {{288.0, 800.3}, {29.0, 29.0}}, identifier: 'gear', label: 'settings' <AX element pid: 25695, elementOrHash.elementID: 4448640000.55>
+                      Other, 0x1151cfc00, {{46.0, 795.0}, {109.0, 54.0}} <AX element pid: 25695, elementOrHash.elementID: 4448017280.40>
+                        Other, 0x1151cfd40, {{46.0, 795.0}, {109.0, 54.0}} <AX element pid: 25695, elementOrHash.elementID: 4448067456.47>
+                          Other, 0x1151cd2c0, {{46.0, 795.0}, {109.0, 54.0}} <AX element pid: 25695, elementOrHash.elementID: 4448066112.56>
+                          Other, 0x1151cc140, {{46.0, 795.0}, {109.0, 54.0}} <AX element pid: 25695, elementOrHash.elementID: 4448067904.57>
+                            Other, 0x1151cc3c0, {{46.0, 795.0}, {109.0, 54.0}} <AX element pid: 25695, elementOrHash.elementID: 4448069248.66>
+                              Other, 0x1151cc500, {{46.0, 795.0}, {109.0, 54.0}} <AX element pid: 25695, elementOrHash.elementID: 4448069696.93>
+                                Other, 0x1151cd400, {{46.0, 795.0}, {109.0, 54.0}} <AX element pid: 25695, elementOrHash.elementID: 4448070144.121>
+                              Other, 0x1151cd540, {{46.0, 795.0}, {109.0, 54.0}} <AX element pid: 25695, elementOrHash.elementID: 4448068352.94>
+                            Other, 0x1151cd680, {{46.0, 795.0}, {109.0, 54.0}} <AX element pid: 25695, elementOrHash.elementID: 4448068800.67>
+                Other, 0x1151cca00, {{0.0, 791.0}, {402.0, 83.0}} <AX element pid: 25695, elementOrHash.elementID: 4448634368.23>
+                  Other, 0x1151cea80, {{0.0, 791.0}, {402.0, 83.0}} <AX element pid: 25695, elementOrHash.elementID: 4446164224.27>
+                    Other, 0x1151cc8c0, {{0.0, 791.0}, {402.0, 83.0}} <AX element pid: 25695, elementOrHash.elementID: 4447079488.33>
+                      Other, 0x1151cc000, {{0.0, 791.0}, {402.0, 83.0}} <AX element pid: 25695, elementOrHash.elementID: 4447080832.41>
+                        Other, 0x1151ccc80, {{0.0, 791.0}, {402.0, 83.0}} <AX element pid: 25695, elementOrHash.elementID: 4448642560.48>
+                          Other, 0x1151cd7c0, {{0.0, 791.0}, {402.0, 83.0}} <AX element pid: 25695, elementOrHash.elementID: 4447082624.58>
+                      Other, 0x1151cd900, {{0.0, 791.0}, {402.0, 83.0}} <AX element pid: 25695, elementOrHash.elementID: 4448643072.267>
+                        Other, 0x1151cda40, {{0.0, 791.0}, {402.0, 83.0}} <AX element pid: 25695, elementOrHash.elementID: 4447086656.268>
+  Window, 0x1151cdb80, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 25695, elementOrHash.elementID: 4769892864.375>
+    Other, 0x1151cdcc0, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 25695, elementOrHash.elementID: 4447774784.377>
+      Other, 0x1151cde00, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 25695, elementOrHash.elementID: 4447777024.379>

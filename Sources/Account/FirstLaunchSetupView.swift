@@ -26,6 +26,19 @@ struct FirstLaunchSetupView: View {
     @State private var reminderPermission: NotificationPermissionState = .notDetermined
     @State private var reminderPermissionAsked = false
     @State private var backupOfferAnswered = false
+    @State private var askingForBackupPassphrase = false
+    @State private var backupPassphrase = ""
+    @State private var backupConfirm = ""
+    @State private var backupPassphraseError: String?
+    /// Which passphrase field holds the keyboard. The keyboard carries its own Done button, so the
+    /// confirmation button underneath can be reached without knowing that Return closes it (#432).
+    @FocusState private var focusedBackupField: BackupPassphraseField?
+    private let backupPassphraseVault: AutomaticBackupPassphraseVault = KeychainAutomaticBackupPassphraseVault()
+
+    private enum BackupPassphraseField: Hashable {
+        case passphrase
+        case confirm
+    }
 
     private var deviceRegionCurrency: String? {
         FirstLaunchSetup.deviceRegionCurrency()
@@ -93,15 +106,58 @@ struct FirstLaunchSetupView: View {
                     if backupOfferAnswered || automaticBackupEnabled {
                         Text(OnboardingBackupOffer.statusLine(isEnabled: automaticBackupEnabled))
                             .foregroundStyle(.secondary)
+                    } else if askingForBackupPassphrase {
+                        // The offer asks for the passphrase before it turns anything on, so the
+                        // preference can never be on without a secret behind it (#432).
+                        VStack(alignment: .leading, spacing: 0) {
+                            SecureField(OnboardingBackupOffer.passphrasePrompt, text: $backupPassphrase)
+                                .focused($focusedBackupField, equals: .passphrase)
+                                .accessibilityIdentifier("OnboardingBackupPassphraseField")
+                        }
+                        .accessibilityElement(children: .contain)
+                        VStack(alignment: .leading, spacing: 0) {
+                            SecureField(OnboardingBackupOffer.confirmPrompt, text: $backupConfirm)
+                                .focused($focusedBackupField, equals: .confirm)
+                                .accessibilityIdentifier("OnboardingBackupConfirmField")
+                        }
+                        .accessibilityElement(children: .contain)
+                        // The warning is its own row, not the section footer: a footer's second Text is
+                        // not reliably exposed to the accessibility tree, and this warning has to be
+                        // readable next to the field (AC-5).
+                        Text(BackupSectionCopy.lostPassphraseWarning)
+                            .foregroundStyle(.secondary)
+                        Text(OnboardingBackupOffer.passphraseFooter)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        if let backupPassphraseError {
+                            Text(backupPassphraseError).foregroundStyle(.red)
+                        }
+                        Button(OnboardingBackupOffer.passphraseConfirmTitle) {
+                            enableAutomaticBackup()
+                        }
+                        .accessibilityIdentifier("OnboardingBackupConfirmButton")
+                        Button("Cancel") {
+                            askingForBackupPassphrase = false
+                            backupPassphrase = ""
+                            backupConfirm = ""
+                            backupPassphraseError = nil
+                        }
+                        .accessibilityIdentifier("OnboardingBackupCancelButton")
                     } else {
                         Button(OnboardingBackupOffer.enableTitle) {
-                            OnboardingBackupOffer.apply(.enable, to: .standard)
-                            backupOfferAnswered = true
+                            backupPassphrase = ""
+                            backupConfirm = ""
+                            backupPassphraseError = nil
+                            askingForBackupPassphrase = true
                         }
+                        .accessibilityIdentifier("OnboardingBackupEnableButton")
                         Button(OnboardingBackupOffer.laterTitle) {
-                            OnboardingBackupOffer.apply(.later, to: .standard)
+                            try? OnboardingBackupOffer.apply(.later,
+                                                             vault: backupPassphraseVault,
+                                                             defaults: .standard)
                             backupOfferAnswered = true
                         }
+                        .accessibilityIdentifier("OnboardingBackupLaterButton")
                     }
                 } header: {
                     Text("Backup")
@@ -129,6 +185,43 @@ struct FirstLaunchSetupView: View {
             }
             .navigationTitle("Welcome")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                // A Done button on the keyboard itself: the confirmation button sits under the keyboard,
+                // and nothing on this screen should require knowing that Return closes it (#432).
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    // The same action as the button in the form, on the keyboard itself: the form's
+                    // button sits under the keyboard, so without this the only way to finish the step
+                    // is to know that Return closes the field first (#432).
+                    Button(OnboardingBackupOffer.passphraseConfirmTitle) { enableAutomaticBackup() }
+                        .accessibilityIdentifier("OnboardingKeyboardConfirmBackup")
+                    Button("Done") { focusedBackupField = nil }
+                        .accessibilityIdentifier("OnboardingKeyboardDone")
+                }
+            }
+        }
+    }
+
+    /// The offer's affirmative answer: the same enable path Settings uses, so the Keychain entry and
+    /// the preference are one implementation (AC-3). A refusal leaves the preference off and says why.
+    private func enableAutomaticBackup() {
+        do {
+            try OnboardingBackupOffer.apply(.enable,
+                                            passphrase: backupPassphrase,
+                                            confirm: backupConfirm,
+                                            vault: backupPassphraseVault,
+                                            defaults: .standard)
+            backupPassphrase = ""
+            backupConfirm = ""
+            backupPassphraseError = nil
+            askingForBackupPassphrase = false
+            backupOfferAnswered = true
+            // Focus is deliberately not cleared here. The fields go away when
+            // askingForBackupPassphrase turns false, and clearing focus from inside the action the
+            // keyboard tap invoked dismisses the keyboard, which lifts the form under the finger that
+            // dismissed it - and the row that arrives there is "Save and start".
+        } catch {
+            backupPassphraseError = OnboardingBackupOffer.message(for: error)
         }
     }
 

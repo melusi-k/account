@@ -46,10 +46,55 @@ enum OnboardingBackupOffer {
     static let enableTitle = "Turn on automatic backup"
     static let laterTitle = "Set up later in Settings"
 
-    /// Applies the user's choice to the shared preference. `.later` is an explicit decline:
-    /// it leaves the preference off (it defaults off), so no backup is ever created.
-    static func apply(_ choice: Choice, to defaults: UserDefaults) {
-        AutomaticBackupPreferences.setEnabled(choice == .enable, in: defaults)
+    /// The passphrase step the offer asks for before it turns anything on (AC-1). It is the same
+    /// passphrase Settings asks for, kept in the same Keychain entry (AC-3).
+    static let passphrasePrompt = "Passphrase"
+    static let confirmPrompt = "Repeat passphrase"
+    static let passphraseConfirmTitle = "Turn on backup"
+    static let passphraseMismatchMessage = "The two passphrases must match and neither can be empty."
+    /// Why the offer asks at all, in the same terms Settings uses. One sentence, catalogued whole, so a
+    /// translator can reorder it rather than being handed two fragments.
+    static let passphraseFooter =
+        "An automatic backup always uses a passphrase. It is kept in this device's Keychain so the daily backup can run without asking, and it is removed if you turn automatic backup off."
+    /// A Keychain failure is not a validation error: the passphrases may have matched perfectly, so the
+    /// person must not be sent back to fix something that is not wrong.
+    static let passphraseStorageFailureMessage =
+        "The passphrase could not be saved to this device's Keychain, so automatic backup stays off."
+
+    /// Applies the user's choice to the shared preference. `.later` is an explicit decline: it
+    /// leaves the preference off (it defaults off) and stores nothing, so no backup is ever created.
+    ///
+    /// `.enable` goes through `AutomaticBackupCoordinator.enable`, the same path Settings uses, so
+    /// the preference is set only after the vault accepted a passphrase (AC-1, AC-2, AC-3). Turning
+    /// the preference on by itself was the bug: the runner guards on `vault.passphrase()`, so a
+    /// switch with no secret behind it meant no backup was ever written, while the offer said one was
+    /// on (#432).
+    @MainActor
+    static func apply(_ choice: Choice,
+                      passphrase: String = "",
+                      confirm: String = "",
+                      vault: AutomaticBackupPassphraseVault,
+                      defaults: UserDefaults) throws {
+        switch choice {
+        case .later:
+            AutomaticBackupPreferences.setEnabled(false, in: defaults)
+        case .enable:
+            try AutomaticBackupCoordinator.enable(
+                passphrase: passphrase,
+                confirm: confirm,
+                vault: vault,
+                defaults: defaults
+            )
+        }
+    }
+
+    /// What the offer says when it refuses. Empty and mismatched passphrases are the person's input to
+    /// fix; anything else is a storage failure and says so.
+    static func message(for error: Error) -> String {
+        if let automaticBackupError = error as? AutomaticBackupError, automaticBackupError == .noPassphrase {
+            return passphraseMismatchMessage
+        }
+        return passphraseStorageFailureMessage
     }
 
     /// The one-line state the offer collapses to once answered.

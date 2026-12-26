@@ -121,20 +121,21 @@ enum SharedSnapshotPublisher {
 
         // The file, and the widget that reads it, are the parts that need the container.
         guard store.isAvailable else { return }
-        // #197: the file write and the widget reload are I/O - an App Group write and an
-        // inter-process reload of the widget's timeline - and neither needs the main thread. They
-        // used to run in the same turn as the answer that published them, which is the turn a person
-        // is typing the walkthrough's note into, and that turn was long enough to lose characters.
-        // The snapshot is a value, so it is handed over and the caller returns; the Watch has
-        // already been given its copy above, because that send is not a container operation.
+        var wrote = true
+        do {
+            try store.write(snapshot)
+        } catch {
+            // A widget that cannot be told is not a reason the app fails, but it is also not a
+            // reason to reload a timeline that would read the old file.
+            wrote = false
+        }
+        guard wrote else { return }
+        // #197: the timeline reload is an inter-process call to the widget host and nothing waits on
+        // it, but it used to run on the main thread in the same turn as the answer that published
+        // the snapshot - the turn a person is typing the walkthrough's note into. The file write
+        // stays where it is, because callers and the widget both depend on the file being there when
+        // the publish returns; the reload does not have that contract.
         Task.detached(priority: .utility) {
-            do {
-                try store.write(snapshot)
-            } catch {
-                // A widget that cannot be told is not a reason the app fails, but it is also not a
-                // reason to reload a timeline that would read the old file.
-                return
-            }
             // The widget's own timeline only refreshes every thirty minutes, so without this a
             // change the user just made in the app stayed invisible on the home screen until then.
             WidgetCenter.shared.reloadTimelines(ofKind: "AccountStatusWidget")

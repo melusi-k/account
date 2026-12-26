@@ -1,0 +1,118 @@
+import Foundation
+import SwiftData
+import Testing
+@testable import Account
+
+/// #197: reading the walkthrough used to cost one pause fetch per commitment in the store.
+///
+/// `schedulesByCommitment` fetched every commitment and then fetched that commitment's pause
+/// intervals inside the loop, so the walkthrough's read was linear in the number of fetches rather
+/// than linear in the number of entries. Answering one entry reads the walkthrough more than once,
+/// on the main thread, in the same turn as the tap — the turn a person is typing the note into —
+/// and on a store with a few hundred commitments that turn was long enough to lose characters.
+///
+/// This measures the marginal cost of one more commitment and compares it with the cost of one
+/// fetch on the same store, so it does not depend on how fast the machine is and does not care what
+/// the fixed cost of a read is. One more commitment may cost a little; it may not cost a fetch.
+@MainActor
+struct WalkthroughReadCostTests {
+    private func makeContainer() throws -> ModelContainer {
+        try ModelContainer(
+            for: Schema(versionedSchema: AccountCurrentSchema.self),
+            migrationPlan: AccountMigrationPlan.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+    }
+
+    private struct Fixture {
+        let container: ModelContainer
+        let context: ModelContext
+        let accountID: UUID
+    }
+
+    /// A store with `count` commitments, and a working account over them.
+    private func fixture(commitments count: Int) throws -> Fixture {
+        let container = try makeContainer()
+        let context = container.mainContext
+        try CommitmentManagement.seedStarterCategoriesIfNeeded(in: context)
+        let category = try #require(context.fetch(FetchDescriptor<CategoryRecord>()).first)
+        for index in 0..<count {
+            var draft = CommitmentDraft()
+            draft.name = "Commitment \(index)"
+            draft.categoryID = category.id
+            draft.kind = .onceOff
+            draft.onceOffDueDate = try CivilDate(iso8601: "2027-01-10")
+            let validated = try #require(CommitmentDraftValidation.validated(draft))
+            _ = try CommitmentManagement.createCommitment(validated, accountingDay: 1, in: context)
+        }
+        try context.save()
+        let period = try AccountingCalendarEngine.period(
+            containing: CivilDate(iso8601: "2027-01-15"),
+            accountingDay: 1
+        )
+        let account = try #require(try MonthlyAccountStore.begin(period: period, in: context))
+        try context.save()
+        return Fixture(container: container, context: context, accountID: account.id)
+    }
+
+    private func measure(_ body: () throws -> Void) rethrows -> TimeInterval {
+        let start = ContinuousClock.now
+        try body()
+        let parts = (ContinuousClock.now - start).components
+        return Double(parts.seconds) + Double(parts.attoseconds) / 1_000_000_000_000_000_000
+    }
+
+    private func median(_ samples: [TimeInterval]) -> TimeInterval {
+        let sorted = samples.sorted()
+        return sorted[sorted.count / 2]
+    }
+
+    @Test("#197: one more commitment in the store does not cost another fetch to read the walkthrough")
+    func readingTheWalkthroughDoesNotFetchPerCommitment() throws {
+        let small = try fixture(commitments: 6)
+        let large = try fixture(commitments: 60)
+
+        // The unit is one fetch of the commitment table on the same store, measured the same way
+        // as everything else here. A read that is a handful of fetches is fine; a read that is one
+        // fetch per commitment is the fault.
+        var fetchSamples: [TimeInterval] = []
+        var smallSamples: [TimeInterval] = []
+        var largeSamples: [TimeInterval] = []
+        for _ in 0..<5 {
+            fetchSamples.append(try measure {
+                _ = try large.context.fetch(FetchDescriptor<CommitmentRecord>())
+            })
+            smallSamples.append(try measure {
+                _ = try MonthlyAccountStore.walkthroughEntries(
+                    for: small.accountID,
+                    sort: .alphabetical,
+                    in: small.context
+                )
+            })
+            largeSamples.append(try measure {
+                _ = try MonthlyAccountStore.walkthroughEntries(
+                    for: large.accountID,
+                    sort: .alphabetical,
+                    in: large.context
+                )
+            })
+        }
+
+        let fetch = median(fetchSamples)
+        let smallRead = median(smallSamples)
+        let largeRead = median(largeSamples)
+        let perCommitment = max(0, (largeRead - smallRead)) / 54
+
+        #expect(fetch > 0)
+        // 0.4 of a fetch is the line: a little per-commitment work is expected, since each entry is
+        // mapped and its occurrences worked out, and that work is not what this is about.
+        #expect(
+            perCommitment < fetch * 0.4,
+            """
+            Each extra commitment added \(perCommitment)s to reading the walkthrough, and one fetch on \
+            the same store costs \(fetch)s. Reading 6 commitments took \(smallRead)s and reading 60 took \
+            \(largeRead)s, so the read is fetching per commitment rather than once.
+            """
+        )
+    }
+}

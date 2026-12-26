@@ -78,9 +78,9 @@ final class FirstLaunchBackupPassphraseUITests: XCTestCase {
                 "The \(name) field holds \(value.count) characters, not \(expectedLength), so what was typed did not land in it. \(app.debugDescription)"
             )
         }
-        let keyboardDone = app.buttons["OnboardingKeyboardDone"]
-        XCTAssertTrue(keyboardDone.waitForExistence(timeout: 15), "The keyboard has no Done button, so the confirmation button underneath cannot be reached. \(app.debugDescription)")
-        keyboardDone.tap()
+        // The keyboard stays up. Closing it reflows the form, and that shift between finding the
+        // button and tapping it is what put the tap on the row below - "Save and start". The button is
+        // brought into reach by dragging inside the form instead, with the keyboard still showing.
         XCTAssertTrue(app.staticTexts["Welcome"].exists, "The setup screen was left before the offer was answered. \(app.debugDescription)")
         let confirmPassphraseButton = app.buttons["OnboardingBackupConfirmButton"]
         scrollToElement(confirmPassphraseButton, in: app)

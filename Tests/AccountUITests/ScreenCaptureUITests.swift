@@ -394,14 +394,18 @@ final class ScreenCaptureUITests: XCTestCase {
             .completed,
             "The recorded commitment row never became hittable, so tapping it would have failed. \(app.debugDescription)"
         )
-        // #443: the row is a NavigationLink whose contents are combined into one accessibility element,
-        // and saving the commitment refreshes its capture offer, which re-renders the row. The static
-        // text inside it can be hittable and then be gone by the time tap() re-queries, which is what
-        // failed every tour from 21 December. The cell is what a person taps, and it survives the
-        // re-render. The hittability assertion above is unchanged.
-        let rentCell = app.cells.containing(.staticText, identifier: "Rent").firstMatch
-        XCTAssertTrue(rentCell.waitForExistence(timeout: 10), "The recorded commitment row is not a cell in the list. \(app.debugDescription)")
-        rentCell.tap()
+        // #443: the keyboard dismissal settles the list, and the row can leave the rendered window
+        // between the hittability wait above and the tap below. A SwiftUI List keeps a row it is not
+        // rendering out of the accessibility tree, so the query that was hittable a moment ago finds
+        // nothing when tap() re-queries it, which is what failed every tour from 21 December. Bring
+        // the row back into view and tap it there, the way the first-launch and comparison steps
+        // already do. The hittability assertion above is unchanged.
+        let rentRowToTap = app.staticTexts["Rent"].firstMatch
+        XCTAssertTrue(
+            scrollToFind(rentRowToTap, in: app),
+            "The recorded commitment row could not be brought back into view to tap. \(app.debugDescription)"
+        )
+        rentRowToTap.tap()
         if app.navigationBars.firstMatch.waitForExistence(timeout: 20) {
             shot(app, "05-commitment-detail-\(suffix)")
             let back = app.navigationBars.buttons.element(boundBy: 0)

@@ -394,7 +394,14 @@ final class ScreenCaptureUITests: XCTestCase {
             .completed,
             "The recorded commitment row never became hittable, so tapping it would have failed. \(app.debugDescription)"
         )
-        rentRow.tap()
+        // #443: the row is a NavigationLink whose contents are combined into one accessibility element,
+        // and saving the commitment refreshes its capture offer, which re-renders the row. The static
+        // text inside it can be hittable and then be gone by the time tap() re-queries, which is what
+        // failed every tour from 21 December. The cell is what a person taps, and it survives the
+        // re-render. The hittability assertion above is unchanged.
+        let rentCell = app.cells.containing(.staticText, identifier: "Rent").firstMatch
+        XCTAssertTrue(rentCell.waitForExistence(timeout: 10), "The recorded commitment row is not a cell in the list. \(app.debugDescription)")
+        rentCell.tap()
         if app.navigationBars.firstMatch.waitForExistence(timeout: 20) {
             shot(app, "05-commitment-detail-\(suffix)")
             let back = app.navigationBars.buttons.element(boundBy: 0)

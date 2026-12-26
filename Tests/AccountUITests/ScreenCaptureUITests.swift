@@ -461,6 +461,20 @@ final class ScreenCaptureUITests: XCTestCase {
             shot(app, "07-settings-\(suffix)")
         }
 
+        // The register itself (#394). No other screen in this tour photographs it: the CSV captures
+        // tap into it and go straight to the import, so their images are all of the import flow. Shot
+        // here, from the top of Settings, before the scroll that goes looking for Budget.
+        //
+        // These are assertions, not guards. A guard would let the run publish a green set with no
+        // register image in it, which is the failure #443 is about: a capture that cannot tell "the
+        // screen was reached" from "the step was skipped" is worse than one that fails.
+        let registerLink = app.buttons["Transactions"].firstMatch
+        XCTAssertTrue(scrollUntilVisible(registerLink, in: app), "The Transactions link did not appear in Settings. \(app.debugDescription)")
+        registerLink.tap()
+        XCTAssertTrue(app.navigationBars["Transactions"].waitForExistence(timeout: 20), "The register did not open from Settings. \(app.debugDescription)")
+        shot(app, "07b-transactions-register-\(suffix)")
+        back(app)
+
         // FIN-09 (#84): the comparison screen, reached from the plan it compares. A plan is recorded
         // first where the form can be driven, so the image shows a plan against a record; where it
         // cannot, the screen states the figures it cannot produce and the image's name says so.

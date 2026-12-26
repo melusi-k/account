@@ -44,7 +44,15 @@ struct WalkthroughReadCostTests {
             draft.kind = .onceOff
             draft.onceOffDueDate = try CivilDate(iso8601: "2027-01-10")
             let validated = try #require(CommitmentDraftValidation.validated(draft))
-            _ = try CommitmentManagement.createCommitment(validated, accountingDay: 1, in: context)
+            // The app refuses a name that is within two edits of an existing one, which is the right
+            // rule for a person and the wrong one for a fixture: "large commitment 1" is one edit from
+            // "large commitment 2". Seeding is not what this test is about, so it seeds past the check.
+            _ = try CommitmentManagement.createCommitment(
+                validated,
+                allowDuplicate: true,
+                accountingDay: 1,
+                in: context
+            )
         }
         try context.save()
         let period = try AccountingCalendarEngine.period(

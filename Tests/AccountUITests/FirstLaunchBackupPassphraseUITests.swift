@@ -85,16 +85,28 @@ final class FirstLaunchBackupPassphraseUITests: XCTestCase {
         let keyboardConfirm = app.buttons["OnboardingKeyboardConfirmBackup"]
         XCTAssertTrue(keyboardConfirm.waitForExistence(timeout: 15), "The keyboard has no action that turns backup on. \(app.debugDescription)")
         keyboardConfirm.tap()
-        XCTAssertTrue(
-            app.staticTexts["Welcome"].exists,
-            "Answering the offer left the setup screen, so the tap did not reach the offer's button. \(app.debugDescription)"
+
+        // What a person cares about outlives the screen. The status line is a label on a sheet that
+        // closes as soon as the offer is answered, so the walk reads the durable facts back after a
+        // relaunch instead: the completion was recorded, and automatic backup is on. Those are the
+        // preference and the Keychain entry the daily run actually uses.
+        app.terminate()
+        let relaunched = XCUIApplication()
+        relaunched.launchArguments = []
+        relaunched.launch()
+        XCTAssertFalse(
+            relaunched.buttons["Save and start"].waitForExistence(timeout: 10),
+            "First launch setup came back after the offer was answered, so the completion was never recorded. \(relaunched.debugDescription)"
         )
-        // The status line is waited for, never scrolled to: existence with a timeout is the read, and
-        // a swipe here would be a gesture on a form whose last row submits it.
-        let statusLine = app.staticTexts["Automatic backup is on."]
-        XCTAssertTrue(
-            statusLine.waitForExistence(timeout: 15),
-            "A matching passphrase did not turn backup on. \(app.debugDescription)"
+        relaunched.tabBars.buttons["Settings"].tap()
+        let backupSettings = relaunched.buttons["Backup and restore"]
+        XCTAssertTrue(backupSettings.waitForExistence(timeout: 15), "Settings has no Backup and restore row. \(relaunched.debugDescription)")
+        backupSettings.tap()
+        let automaticBackup = relaunched.switches["Automatic backup"]
+        XCTAssertTrue(automaticBackup.waitForExistence(timeout: 15), "The backup screen has no automatic backup switch. \(relaunched.debugDescription)")
+        XCTAssertEqual(
+            automaticBackup.value as? String, "1",
+            "Automatic backup is not on after the offer was answered, so the preference was never written. \(relaunched.debugDescription)"
         )
     }
 

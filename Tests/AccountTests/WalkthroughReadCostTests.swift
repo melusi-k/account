@@ -16,29 +16,30 @@ import Testing
 /// the fixed cost of a read is. One more commitment may cost a little; it may not cost a fetch.
 @MainActor
 struct WalkthroughReadCostTests {
-    private func makeContainer() throws -> ModelContainer {
-        try ModelContainer(
-            for: Schema(versionedSchema: AccountCurrentSchema.self),
-            migrationPlan: AccountMigrationPlan.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
-        )
-    }
-
+    /// Each fixture is its own store on disk, so the two sizes cannot see each other's commitments.
     private struct Fixture {
+        let directory: URL
         let container: ModelContainer
         let context: ModelContext
         let accountID: UUID
     }
 
-    /// A store with `count` commitments, and a working account over them.
-    private func fixture(commitments count: Int) throws -> Fixture {
-        let container = try makeContainer()
-        let context = container.mainContext
+    private func makeFixture(commitments count: Int, tag: String) throws -> Fixture {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("walkthrough-read-cost-\(tag)-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let schema = Schema(versionedSchema: AccountCurrentSchema.self)
+        let container = try ModelContainer(
+            for: schema,
+            migrationPlan: AccountMigrationPlan.self,
+            configurations: [ModelConfiguration(url: directory.appendingPathComponent("store.store"))]
+        )
+        let context = ModelContext(container)
         try CommitmentManagement.seedStarterCategoriesIfNeeded(in: context)
-        let category = try #require(context.fetch(FetchDescriptor<CategoryRecord>()).first)
+        let category = try #require(try context.fetch(FetchDescriptor<CategoryRecord>()).first)
         for index in 0..<count {
             var draft = CommitmentDraft()
-            draft.name = "Commitment \(index)"
+            draft.name = "\(tag) commitment \(index)"
             draft.categoryID = category.id
             draft.kind = .onceOff
             draft.onceOffDueDate = try CivilDate(iso8601: "2027-01-10")
@@ -52,7 +53,7 @@ struct WalkthroughReadCostTests {
         )
         let account = try #require(try MonthlyAccountStore.begin(period: period, in: context))
         try context.save()
-        return Fixture(container: container, context: context, accountID: account.id)
+        return Fixture(directory: directory, container: container, context: context, accountID: account.id)
     }
 
     private func measure(_ body: () throws -> Void) rethrows -> TimeInterval {
@@ -69,11 +70,15 @@ struct WalkthroughReadCostTests {
 
     @Test("#197: one more commitment in the store does not cost another fetch to read the walkthrough")
     func readingTheWalkthroughDoesNotFetchPerCommitment() throws {
-        let small = try fixture(commitments: 6)
-        let large = try fixture(commitments: 60)
+        let small = try makeFixture(commitments: 6, tag: "small")
+        let large = try makeFixture(commitments: 60, tag: "large")
+        defer {
+            try? FileManager.default.removeItem(at: small.directory)
+            try? FileManager.default.removeItem(at: large.directory)
+        }
 
-        // The unit is one fetch of the commitment table on the same store, measured the same way
-        // as everything else here. A read that is a handful of fetches is fine; a read that is one
+        // The unit is one fetch of the commitment table on the same store, measured the same way as
+        // everything else here. A read that costs a handful of fetches is fine; a read that costs one
         // fetch per commitment is the fault.
         var fetchSamples: [TimeInterval] = []
         var smallSamples: [TimeInterval] = []
@@ -101,10 +106,10 @@ struct WalkthroughReadCostTests {
         let fetch = median(fetchSamples)
         let smallRead = median(smallSamples)
         let largeRead = median(largeSamples)
-        let perCommitment = max(0, (largeRead - smallRead)) / 54
+        let perCommitment = max(0, largeRead - smallRead) / 54
 
         #expect(fetch > 0)
-        // 0.4 of a fetch is the line: a little per-commitment work is expected, since each entry is
+        // 0.4 of a fetch is the line: a little per-commitment work is expected, because each entry is
         // mapped and its occurrences worked out, and that work is not what this is about.
         #expect(
             perCommitment < fetch * 0.4,

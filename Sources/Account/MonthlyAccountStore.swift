@@ -31,9 +31,22 @@ enum MonthlyAccountStore {
     /// commitments, which keep their pre-end eligible occurrences (Decision 11, AC-021a).
     static func schedulesByCommitment(in context: ModelContext) throws -> [UUID: CommitmentSchedule] {
         let commitments = try context.fetch(FetchDescriptor<CommitmentRecord>())
+        // #197: one fetch for the whole pause table, not one fetch per commitment. The per-commitment
+        // read made this linear in the number of commitments in the store, and the walkthrough reads
+        // schedules every time it reads the walkthrough: on the main thread, in the same turn as an
+        // answer, which is the turn a person is typing into the note field. A store with a few
+        // hundred commitments paid for the shape of this read in dropped keystrokes.
+        let pausesByCommitment = Dictionary(
+            grouping: try context.fetch(FetchDescriptor<CommitmentPauseIntervalRecord>()),
+            by: \.commitmentID
+        )
         var result: [UUID: CommitmentSchedule] = [:]
         for commitment in commitments {
-            let pauses = try CommitmentManagement.storedPauseValues(for: commitment.id, in: context)
+            let pauses = (pausesByCommitment[commitment.id] ?? []).compactMap { record -> PauseIntervalValue? in
+                guard let start = try? CivilDate(iso8601: record.startDateISO) else { return nil }
+                let end = record.endDateISO.flatMap { try? CivilDate(iso8601: $0) }
+                return try? PauseIntervalValue(id: record.id, startDate: start, endDate: end)
+            }
             if let schedule = CommitmentManagement.scheduleValue(for: commitment, pauses: pauses) {
                 result[commitment.id] = schedule
             }

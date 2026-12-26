@@ -100,6 +100,9 @@ final class FirstLaunchBackupPassphraseUITests: XCTestCase {
         )
         relaunched.tabBars.buttons["Settings"].tap()
         let backupSettings = relaunched.buttons["Backup and restore"]
+        // The row is below the fold and the settings list realizes rows lazily, so it is reached the
+        // same way the offer is: by dragging inside the list, never by swiping the app element.
+        scrollToElement(backupSettings, in: relaunched)
         XCTAssertTrue(backupSettings.waitForExistence(timeout: 15), "Settings has no Backup and restore row. \(relaunched.debugDescription)")
         backupSettings.tap()
         let automaticBackup = relaunched.switches["Automatic backup"]

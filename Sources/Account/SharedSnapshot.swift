@@ -135,7 +135,7 @@ struct SharedAccountSnapshot: Codable, Equatable, Sendable {
 /// the store reports unavailable and the extensions show their placeholder. The app itself
 /// never depends on the group container, so a missing entitlement or a personal-team limit
 /// degrades widgets and Watch, not the app.
-struct SharedSnapshotStore {
+struct SharedSnapshotStore: Sendable {
     static let appGroupIdentifier = "group.com.melusi.account"
     static let fileName = "account-widget-snapshot.json"
 

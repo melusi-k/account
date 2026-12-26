@@ -355,39 +355,54 @@ final class ScreenCaptureUITests: XCTestCase {
 
         // One commitment, recorded through the form exactly as a person would.
         let addButton = app.buttons["Add commitment"].firstMatch
-        if addButton.waitForExistence(timeout: 15) {
-            addButton.tap()
-            let nameField = app.textFields["Name, required"]
-            if nameField.waitForExistence(timeout: 20) {
-                nameField.tapAndTypeText("Rent", in: app)
-                let categoryPicker = app.buttons.matching(
-                    NSPredicate(format: "label BEGINSWITH %@", "Category")
-                ).firstMatch
-                if categoryPicker.waitForExistence(timeout: 10) {
-                    categoryPicker.tap()
-                    let household = app.buttons["Household"].firstMatch
-                    if household.waitForExistence(timeout: 10) { household.tap() }
-                }
-                let typePicker = app.buttons.matching(
-                    NSPredicate(format: "label BEGINSWITH %@", "Type")
-                ).firstMatch
-                if typePicker.waitForExistence(timeout: 10) {
-                    typePicker.tap()
-                    let onceOff = app.buttons["Once-off"].firstMatch
-                    if onceOff.waitForExistence(timeout: 10) { onceOff.tap() }
-                }
-                shot(app, "03-add-commitment-form-\(suffix)")
-                app.buttons["Save"].firstMatch.tap()
-            }
-        }
+        XCTAssertTrue(addButton.waitForExistence(timeout: 15), "The commitments screen has no Add button. \(app.debugDescription)")
+        addButton.tap()
+        let nameField = app.textFields["Name, required"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 20), "The commitment form did not open. \(app.debugDescription)")
+        nameField.tapAndTypeText("Rent", in: app)
+        // #443: every step here used to be an `if`. A picker that never opened, or an option that was
+        // not there, left the form unfilled, Save saved nothing, the sheet stayed open, and the "Rent"
+        // the next assertion found was the text in the field rather than a row in the list. The
+        // capture could not tell "saved" from "still open", which is how five screens went missing
+        // from every published set for five days. Each step now says what it could not do.
+        let categoryPicker = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH %@", "Category")
+        ).firstMatch
+        XCTAssertTrue(categoryPicker.waitForExistence(timeout: 10), "The commitment form has no category picker. \(app.debugDescription)")
+        categoryPicker.tap()
+        let household = app.buttons["Household"].firstMatch
+        XCTAssertTrue(household.waitForExistence(timeout: 10), "The category picker did not offer Household. \(app.debugDescription)")
+        household.tap()
+        let typePicker = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH %@", "Type")
+        ).firstMatch
+        XCTAssertTrue(typePicker.waitForExistence(timeout: 10), "The commitment form has no type picker. \(app.debugDescription)")
+        typePicker.tap()
+        let onceOff = app.buttons["Once-off"].firstMatch
+        XCTAssertTrue(onceOff.waitForExistence(timeout: 10), "The type picker did not offer Once-off. \(app.debugDescription)")
+        onceOff.tap()
+        shot(app, "03-add-commitment-form-\(suffix)")
+        app.buttons["Save"].firstMatch.tap()
+        // The sheet closing is the only proof the save happened. Without this, the next assertion can
+        // pass on the text still sitting in the form (#443).
+        XCTAssertTrue(
+            nameField.waitForNonExistence(timeout: 15),
+            "The commitment form stayed open after Save, so nothing was recorded. \(app.debugDescription)"
+        )
 
-        XCTAssertTrue(app.staticTexts["Rent"].waitForExistence(timeout: 30), "the recorded commitment is not in the list")
+        // #443: the row this save adds can start below the fold, and a SwiftUI List keeps a row it is
+        // not rendering out of the accessibility tree, so an existence check straight after the save
+        // finds nothing. `CommitmentJourneyUITests.testAddCommitmentJourneyShowsItInTheList` does these
+        // same steps against this same screen in the gating suite and passes, because it scrolls
+        // before it asserts. This scrolls the same way, to the same element, with the same bound.
+        let rentRow = app.staticTexts["Rent"].firstMatch
+        for _ in 0..<8 where !(rentRow.exists && rentRow.isHittable) { app.swipeUp() }
+        XCTAssertTrue(rentRow.waitForExistence(timeout: 30), "the recorded commitment is not in the list. \(app.debugDescription)")
         shot(app, "04-commitments-one-recorded-\(suffix)")
 
         // Saving the sheet leaves the keyboard on screen for a moment, and a row underneath it
         // is not hittable until it goes. Wait for the row to be hittable rather than tapping into
         // a state that is still settling. This is the state the tap needs, not a fixed pause.
-        let rentRow = app.staticTexts["Rent"].firstMatch
         let rowIsHittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: rentRow)
         XCTAssertEqual(
             XCTWaiter().wait(for: [rowIsHittable], timeout: 20),

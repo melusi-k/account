@@ -24,7 +24,35 @@ extension XCUIElement {
             file: file,
             line: line
         )
+        // #443: a keyboard on screen is not the same state as this field holding focus. The dark pass
+        // of the screen capture typed into `walkthrough.note` with the keyboard up and the field
+        // unfocused, and the first character failed with "Neither element nor any descendant has
+        // keyboard focus". Wait for the state typing actually needs, and tap once more if the first
+        // tap did not take it. `hasKeyboardFocus` is XCTest's debug interface: where it cannot answer,
+        // the tap is repeated, which is harmless on a field that already holds focus.
+        let focusDeadline = Date().addingTimeInterval(timeout)
+        while holdsKeyboardFocus == false, Date() < focusDeadline {
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        if holdsKeyboardFocus != true {
+            tap()
+            XCTAssertTrue(
+                app.keyboards.firstMatch.waitForExistence(timeout: timeout),
+                "The keyboard never reappeared after tapping \(self) a second time, so the field still does not hold focus. \(app.debugDescription)",
+                file: file,
+                line: line
+            )
+        }
         typeAtHumanRate(text)
+    }
+
+    /// Whether this element holds keyboard focus, where the runtime can say.
+    ///
+    /// XCTest exposes focus only through its debug interface. `nil` means it could not answer, and
+    /// the caller re-taps rather than assuming either way.
+    @MainActor
+    var holdsKeyboardFocus: Bool? {
+        value(forKey: "hasKeyboardFocus") as? Bool
     }
 
     /// Types one character per call, which is how fast a person types and how fast the app can

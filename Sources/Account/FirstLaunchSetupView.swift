@@ -216,7 +216,10 @@ struct FirstLaunchSetupView: View {
             backupPassphraseError = nil
             askingForBackupPassphrase = false
             backupOfferAnswered = true
-            focusedBackupField = nil
+            // Focus is deliberately not cleared here. The fields go away when
+            // askingForBackupPassphrase turns false, and clearing focus from inside the action the
+            // keyboard tap invoked dismisses the keyboard, which lifts the form under the finger that
+            // dismissed it - and the row that arrives there is "Save and start".
         } catch {
             backupPassphraseError = OnboardingBackupOffer.message(for: error)
         }

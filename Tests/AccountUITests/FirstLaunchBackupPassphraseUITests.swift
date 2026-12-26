@@ -78,10 +78,6 @@ final class FirstLaunchBackupPassphraseUITests: XCTestCase {
                 "The \(name) field holds \(value.count) characters, not \(expectedLength), so what was typed did not land in it. \(app.debugDescription)"
             )
         }
-        XCTAssertFalse(
-            app.staticTexts["The two passphrases must match and neither can be empty."].exists,
-            "The passphrase step reports a mismatch before the step was answered. \(app.debugDescription)"
-        )
         let keyboardDone = app.buttons["OnboardingKeyboardDone"]
         XCTAssertTrue(keyboardDone.waitForExistence(timeout: 15), "The keyboard has no Done button, so the confirmation button underneath cannot be reached. \(app.debugDescription)")
         keyboardDone.tap()

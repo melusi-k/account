@@ -171,11 +171,18 @@ jobs:
           # nobody can read by name (#445). This renames each export from its own manifest, and a
           # run that exports images and renames none of them fails instead of publishing UUIDs.
           cat > "$RUNNER_TEMP/rename-attachments.py" <<'PY'
-          import json, os, sys
+          import json, os, re, sys
 
           out = sys.argv[1]
           with open(os.path.join(out, "manifest.json"), encoding="utf-8") as handle:
               manifest = json.load(handle)
+
+          # XCTest attaches its own noise to every run: the events it synthesized and the element
+          # snapshots it took. Those are not screens, and publishing them buries the set.
+          NOISE = ("Synthesized-Event", "UI-Snapshot")
+          # The readable name arrives as the shot's name with the export's own suffix on the end:
+          # "07-settings-light_0_6F9DEC04-....png". Strip that back to the name the capture gave it.
+          SUFFIX = re.compile(r"_\d+_[0-9A-Fa-f-]{36}(\.png)?$")
 
           renamed = 0
           for entry in manifest if isinstance(manifest, list) else []:
@@ -184,18 +191,22 @@ jobs:
                   readable = attachment.get("suggestedHumanReadableName") or attachment.get("name")
                   if not exported or not readable:
                       continue
+                  if readable.startswith(NOISE):
+                      os.remove(os.path.join(out, exported)) if os.path.exists(os.path.join(out, exported)) else None
+                      continue
                   source = os.path.join(out, exported)
                   if not os.path.exists(source):
                       continue
-                  extension = os.path.splitext(exported)[1] or ".png"
+                  stem = SUFFIX.sub("", readable)
+                  stem = os.path.splitext(stem)[0]
                   safe = "".join(
                       character if character.isalnum() or character in "-_." else "-"
-                      for character in readable
+                      for character in stem
                   )
-                  target = os.path.join(out, safe + extension)
+                  target = os.path.join(out, safe + ".png")
                   suffix = 2
                   while os.path.exists(target):
-                      target = os.path.join(out, f"{safe}-{suffix}" + extension)
+                      target = os.path.join(out, f"{safe}-{suffix}.png")
                       suffix += 1
                   os.replace(source, target)
                   renamed += 1
@@ -243,7 +254,9 @@ jobs:
           git fetch --quiet origin main
           git checkout --detach origin/main
           mkdir -p "docs/screenshots/$BRANCH"
-          find shots -name '*.png' -maxdepth 2 -exec cp {} "docs/screenshots/$BRANCH/" \;
+          # The manifest carries the mapping from export to name, so it is published with the set:
+          # if a name is ever rewritten, the original is still recoverable (#445).
+          find shots -maxdepth 2 \( -name '*.png' -o -name 'manifest-*.json' \) -exec cp {} "docs/screenshots/$BRANCH/" \;
           # The set names the head it shot, and says so if main moved while the run was going.
           # A screenshot set that implies a build it was not taken from is worse than none.
           HEAD_SHA="${{ github.sha }}"

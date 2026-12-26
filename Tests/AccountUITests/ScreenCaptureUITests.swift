@@ -390,13 +390,13 @@ final class ScreenCaptureUITests: XCTestCase {
             "The commitment form stayed open after Save, so nothing was recorded. \(app.debugDescription)"
         )
 
-        // #443: the row is a NavigationLink whose contents are combined into one accessibility element
-        // (`.accessibilityElement(children: .combine)`), so it is one element labelled with the row's
-        // text rather than a static text called "Rent". A static-text query matched nothing once the
-        // sheet had closed, which is what the tour has been failing on since 21 December. Match the
-        // element by its label, whatever type it turns out to be.
-        let rentRowQuery = NSPredicate(format: "label BEGINSWITH %@", "Rent")
-        let rentRow = app.descendants(matching: .any).matching(rentRowQuery).firstMatch
+        // #443: the row this save adds can start below the fold, and a SwiftUI List keeps a row it is
+        // not rendering out of the accessibility tree, so an existence check straight after the save
+        // finds nothing. `CommitmentJourneyUITests.testAddCommitmentJourneyShowsItInTheList` does these
+        // same steps against this same screen in the gating suite and passes, because it scrolls
+        // before it asserts. This scrolls the same way, to the same element, with the same bound.
+        let rentRow = app.staticTexts["Rent"].firstMatch
+        for _ in 0..<8 where !(rentRow.exists && rentRow.isHittable) { app.swipeUp() }
         XCTAssertTrue(rentRow.waitForExistence(timeout: 30), "the recorded commitment is not in the list. \(app.debugDescription)")
         shot(app, "04-commitments-one-recorded-\(suffix)")
 
@@ -409,18 +409,7 @@ final class ScreenCaptureUITests: XCTestCase {
             .completed,
             "The recorded commitment row never became hittable, so tapping it would have failed. \(app.debugDescription)"
         )
-        // #443: the keyboard dismissal settles the list, and the row can leave the rendered window
-        // between the hittability wait above and the tap below. A SwiftUI List keeps a row it is not
-        // rendering out of the accessibility tree, so the query that was hittable a moment ago finds
-        // nothing when tap() re-queries it, which is what failed every tour from 21 December. Bring
-        // the row back into view and tap it there, the way the first-launch and comparison steps
-        // already do. The hittability assertion above is unchanged.
-        let rentRowToTap = app.descendants(matching: .any).matching(rentRowQuery).firstMatch
-        XCTAssertTrue(
-            scrollToFind(rentRowToTap, in: app),
-            "The recorded commitment row could not be brought back into view to tap. \(app.debugDescription)"
-        )
-        rentRowToTap.tap()
+        rentRow.tap()
         if app.navigationBars.firstMatch.waitForExistence(timeout: 20) {
             shot(app, "05-commitment-detail-\(suffix)")
             let back = app.navigationBars.buttons.element(boundBy: 0)

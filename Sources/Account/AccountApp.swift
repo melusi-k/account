@@ -88,17 +88,24 @@ struct AccountApp: App {
     private static func makeContainer() -> Result<ModelContainer, Error> {
         do {
             let schema = Schema(versionedSchema: AccountCurrentSchema.self)
+            // #383: the store holds every name and amount, so it is born inside a protected
+            // directory and its files are protected as soon as they exist.
+            DataProtection.protectApplicationSupport()
+            let container: ModelContainer
             if let url = uiTestStoreURL {
-                return .success(try ModelContainer(
+                container = try ModelContainer(
                     for: schema,
                     migrationPlan: AccountMigrationPlan.self,
                     configurations: ModelConfiguration(url: url)
-                ))
+                )
+            } else {
+                container = try ModelContainer(
+                    for: schema,
+                    migrationPlan: AccountMigrationPlan.self
+                )
             }
-            return .success(try ModelContainer(
-                for: schema,
-                migrationPlan: AccountMigrationPlan.self
-            ))
+            DataProtection.protectStoreFiles()
+            return .success(container)
         } catch {
             // The recovery screen shows this, and the log keeps it after the app is gone.
             StoreDiagnostics.report(openFailure: error)

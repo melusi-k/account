@@ -1,6 +1,9 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "A completed period's dates could not be read, so this list would have been incomplete.": {
+      "extractionState": "manual"
+    },
     "Add expected income": {
       "extractionState": "manual"
     },

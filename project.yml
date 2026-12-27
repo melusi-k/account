@@ -59,6 +59,7 @@ targets:
       - path: Sources/AccountWidgets
       # Shared with the app target: the snapshot contract and the Live Activity types.
       - path: Sources/Account/SharedSnapshot.swift
+      - path: Sources/Account/DataProtection.swift
       - path: Sources/Account/LiveActivityController.swift
       - path: Sources/Account/AccountLiveActivity.swift
       # AC-052 quick actions: the extension compiles the intent types so the widget can
@@ -89,6 +90,7 @@ targets:
     sources:
       - path: Sources/AccountWatch
       - path: Sources/Account/SharedSnapshot.swift
+      - path: Sources/Account/DataProtection.swift
       # Shared with the app target: the same loaded/failed vocabulary for a read (#393).
       - path: Sources/Account/LoadState.swift
     info:

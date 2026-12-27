@@ -106,7 +106,10 @@ enum SharedSnapshotPublisher {
             answeredCount: answeredCount,
             totalCount: totalCount,
             entries: entries,
-            generatedAt: now
+            generatedAt: now,
+            // #383: the extensions cannot read the app's own defaults, so the answer travels with
+            // the data they already read.
+            hidesNames: PrivacyPreferences.hidesNames(in: .standard)
         )
         // The Watch is handed the snapshot over WCSession and keeps it in its own memory; it never
         // reads the App Group container. So it is sent before the container is consulted: a signing
@@ -126,7 +129,13 @@ enum SharedSnapshotPublisher {
             // reason to reload a timeline that would read the old file.
             wrote = false
         }
-        if wrote {
+        guard wrote else { return }
+        // #197: the timeline reload is an inter-process call to the widget host and nothing waits on
+        // it, but it used to run on the main thread in the same turn as the answer that published
+        // the snapshot - the turn a person is typing the walkthrough's note into. The file write
+        // stays where it is, because callers and the widget both depend on the file being there when
+        // the publish returns; the reload does not have that contract.
+        Task.detached(priority: .utility) {
             // The widget's own timeline only refreshes every thirty minutes, so without this a
             // change the user just made in the app stayed invisible on the home screen until then.
             WidgetCenter.shared.reloadTimelines(ofKind: "AccountStatusWidget")

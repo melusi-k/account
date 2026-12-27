@@ -77,8 +77,18 @@ struct SharedAccountSnapshot: Codable, Equatable, Sendable {
     var totalCount: Int
     var entries: [SharedSnapshotEntry]
     var generatedAt: Date
+    /// #383: whether the extensions must hide names. It travels in the snapshot rather than in the
+    /// group's defaults so the widget and the Watch read one answer, written by the app that knows
+    /// the setting, instead of each of them guessing at it.
+    var hidesNames: Bool
 
     var progressText: String { "\(answeredCount) of \(totalCount)" }
+
+    /// The name a widget or the Watch may show for a row: the commitment's own name, or a
+    /// placeholder when the person asked for names to be hidden on the lock screen (#383).
+    func displayName(for entry: SharedSnapshotEntry) -> String {
+        hidesNames ? "A commitment" : entry.name
+    }
 
     init(
         periodLabel: String,
@@ -87,7 +97,8 @@ struct SharedAccountSnapshot: Codable, Equatable, Sendable {
         answeredCount: Int,
         totalCount: Int,
         entries: [SharedSnapshotEntry],
-        generatedAt: Date
+        generatedAt: Date,
+        hidesNames: Bool = false
     ) {
         self.periodLabel = periodLabel
         self.isInProgress = isInProgress
@@ -96,10 +107,11 @@ struct SharedAccountSnapshot: Codable, Equatable, Sendable {
         self.totalCount = totalCount
         self.entries = entries
         self.generatedAt = generatedAt
+        self.hidesNames = hidesNames
     }
 
     private enum CodingKeys: String, CodingKey {
-        case periodLabel, isInProgress, isCompleted, answeredCount, totalCount, entries, generatedAt
+        case periodLabel, isInProgress, isCompleted, answeredCount, totalCount, entries, generatedAt, hidesNames
     }
 
     /// Snapshots written before `isCompleted` existed decode as an in-progress or not-started
@@ -113,6 +125,9 @@ struct SharedAccountSnapshot: Codable, Equatable, Sendable {
         totalCount = try container.decode(Int.self, forKey: .totalCount)
         entries = try container.decode([SharedSnapshotEntry].self, forKey: .entries)
         generatedAt = try container.decode(Date.self, forKey: .generatedAt)
+        // Snapshots written before the setting existed decode as "show names", which is what they
+        // were written under; the next publish carries the person's actual answer.
+        hidesNames = try container.decodeIfPresent(Bool.self, forKey: .hidesNames) ?? false
     }
 }
 
@@ -141,12 +156,23 @@ struct SharedSnapshotStore {
 
     func write(_ snapshot: SharedAccountSnapshot, fileManager: FileManager = .default) throws {
         let fileURL = try requireFileURL()
+        let directory = fileURL.deletingLastPathComponent()
+        // #383: the snapshot names the person's commitments, so it is protected like the store it
+        // comes from, and the directory is made with the attribute in the same call rather than
+        // created and then protected: on a fresh install this directory does not exist yet, and a
+        // directory that is unprotected for even a moment is the window the issue is about. The
+        // file write carries the class too, so the bytes are protected as they are written.
         try fileManager.createDirectory(
-            at: fileURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
+            at: directory,
+            withIntermediateDirectories: true,
+            attributes: [.protectionKey: DataProtection.level]
         )
+        DataProtection.protect(directory, fileManager: fileManager)
         let data = try JSONEncoder.snapshot.encode(snapshot)
-        try data.write(to: fileURL, options: .atomic)
+        try data.write(to: fileURL, options: DataProtection.writeOptions)
+        // Belt and braces for a file system that ignored the write option: the file is asked for
+        // the class directly as well, which is also what a test can see on a Simulator.
+        DataProtection.protect(fileURL, fileManager: fileManager)
     }
 
     func read() -> SharedAccountSnapshot? {

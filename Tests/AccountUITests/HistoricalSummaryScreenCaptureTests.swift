@@ -78,7 +78,12 @@ final class HistoricalSummaryScreenCaptureTests: XCTestCase {
         XCTAssertTrue(scrollToSee(notStated, in: app, limit: 12), "The screen did not say what a completed record cannot answer. \(app.debugDescription)")
         // The section now says where those totals come from and that a period completed before they
         // were frozen says so, which is what stops a missing figure being read as zero.
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Income, expenses and allocations are stated only where the period froze them")).firstMatch.exists, "The not-stated section lost its income, expense and allocation sentence.")
+        //
+        // The sentence is in the row under that header, and a List does not instantiate a row until it
+        // is scrolled into view, so this scrolls to the sentence itself rather than assuming the scroll
+        // that revealed the header carried far enough (#438). The assertion is unchanged.
+        let notStatedSentence = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Income, expenses and allocations are stated only where the period froze them")).firstMatch
+        XCTAssertTrue(scrollToSee(notStatedSentence, in: app, limit: 12), "The not-stated section lost its income, expense and allocation sentence.")
 
         shot(app, "historical-summary-not-stated")
     }

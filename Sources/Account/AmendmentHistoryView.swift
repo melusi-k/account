@@ -8,41 +8,32 @@ struct AmendmentHistoryView: View {
     let lineageKey: String
 
     @Environment(\.modelContext) private var modelContext
-    @State private var events: [AmendmentEventRecord] = []
-    @State private var loadError: String?
+    /// The read, kept as a state rather than a list plus an error string, so a failed read cannot be
+    /// shown as "no amendments yet" (#393).
+    @State private var events: LoadState<[AmendmentEventRecord]> = .loaded([])
+
+    private var listed: [AmendmentEventRecord] { events.value ?? [] }
 
     var body: some View {
         List {
-            if events.isEmpty && loadError == nil {
+            if let failure = events.failure {
+                CouldNotLoadSection(subject: "Amendment history", reason: failure, retry: reload)
+            }
+            if events.value?.isEmpty == true {
                 ContentUnavailableView(
                     "No amendments yet",
                     systemImage: "clock.arrow.circlepath",
                     description: Text("Changes made in a completed amendment appear here, field by field.")
                 )
             }
-            ForEach(events, id: \.id) { event in
+            ForEach(listed, id: \.id) { event in
                 Section(event.occurredAt.formatted(date: .abbreviated, time: .shortened)) {
-                    let changes = (try? AccountHistoryEngine.decodeFieldChanges(event.fieldChangesJSON)) ?? []
-                    ForEach(changes, id: \.fieldKey) { change in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(change.commitmentName) · \(change.fieldLabel)")
-                                .font(.subheadline)
-                            Text("\(change.before ?? "None") → \(change.after ?? "None")")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+                    changes(for: event)
                     if event.toSnapshotID != nil {
                         Text(versionLine(event: event))
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
-                }
-            }
-            if let loadError {
-                Section {
-                    Text("Amendment history could not be loaded. \(loadError)")
-                        .foregroundStyle(.secondary)
                 }
             }
         }
@@ -59,12 +50,37 @@ struct AmendmentHistoryView: View {
         return String(id.uuidString.prefix(8))
     }
 
+    /// One event's recorded changes, or the reason they could not be read.
+    ///
+    /// This used to be `(try? decodeFieldChanges(…)) ?? []`, so a payload that would not decode drew
+    /// an event with nothing under it: a failed read shown as "nothing changed" (#393).
+    @ViewBuilder
+    private func changes(for event: AmendmentEventRecord) -> some View {
+        switch StoreRead.load("amendment-changes", { try AccountHistoryEngine.decodeFieldChanges(event.fieldChangesJSON) }) {
+        case .loaded(let fieldChanges):
+            ForEach(fieldChanges, id: \.fieldKey) { change in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(change.commitmentName) · \(change.fieldLabel)")
+                        .font(.subheadline)
+                    Text("\(change.before ?? "None") → \(change.after ?? "None")")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        case .failed(let reason):
+            VStack(alignment: .leading, spacing: 2) {
+                Text("The changes recorded here could not be read.")
+                    .font(.subheadline)
+                Text(reason)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
     private func reload() {
-        do {
-            events = try AccountHistoryStore.amendmentEvents(lineageKey: lineageKey, in: modelContext)
-            loadError = nil
-        } catch {
-            loadError = error.localizedDescription
+        events = StoreRead.load("amendment-history") {
+            try AccountHistoryStore.amendmentEvents(lineageKey: lineageKey, in: modelContext)
         }
     }
 }

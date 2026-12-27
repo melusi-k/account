@@ -46,7 +46,19 @@ final class OnboardingBackupStatusLineUITests: XCTestCase {
             confirmField.waitForExistence(timeout: 10),
             "The confirmation field is missing. \(app.debugDescription)"
         )
+        // A tap on a field that is sliding into place, or that still sits under the keyboard, leaves nothing
+        // focused and typing throws "Neither element nor any descendant has keyboard focus" instead of
+        // telling us anything about the screen (run 52143453015). Bring it into view, tap, and only type
+        // once the keyboard is up.
+        scrollToElement(confirmField, in: app)
         confirmField.tap()
+        if !app.keyboards.element.waitForExistence(timeout: 3) {
+            confirmField.tap()
+            XCTAssertTrue(
+                app.keyboards.element.waitForExistence(timeout: 3),
+                "The confirmation field never took focus. \(app.debugDescription)"
+            )
+        }
         confirmField.typeText("correct horse battery")
 
         // The button in the form, not the one on the keyboard: #449 recorded the sheet closing from this

@@ -20,14 +20,14 @@ final class BackupSettingsUITests: XCTestCase {
         let automaticBackup = try openBackupSettings(in: app)
         if automaticBackup.value as? String == "1" {
             // Start from off, so it is the passphrase sheet that turns it on.
-            automaticBackup.tap()
+            tapSwitch(automaticBackup)
             XCTAssertEqual(
                 automaticBackup.value as? String, "0",
                 "Turning automatic backup off in Settings did not take. \(app.debugDescription)"
             )
         }
 
-        automaticBackup.tap()
+        tapSwitch(automaticBackup)
         let passphrase = app.secureTextFields["Passphrase"]
         XCTAssertTrue(
             passphrase.waitForExistence(timeout: 15),
@@ -66,6 +66,13 @@ final class BackupSettingsUITests: XCTestCase {
             automaticBackupAgain.value as? String, "1",
             "Automatic backup was not on after a relaunch, so the preference or the Keychain entry did not persist. \(relaunched.debugDescription)"
         )
+    }
+
+    /// Toggle a Form switch by tapping the control itself. The element the label matches is the whole
+    /// row, and a tap at its centre lands on the label, which does not move the switch.
+    @MainActor
+    private func tapSwitch(_ toggle: XCUIElement) {
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
     }
 
     /// Open Settings > Backup and restore and hand back the automatic backup switch.

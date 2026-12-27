@@ -38,4 +38,34 @@ enum StoreRead {
             return .failed(error.localizedDescription)
         }
     }
+
+    /// The same read, named, so a UI test can arm it and drive the failed state (#393).
+    ///
+    /// The name is only ever read by `StoreReadFault`, which does nothing unless the launch
+    /// arguments ask for that name. A normal launch behaves exactly as the plain overload.
+    static func load<Value>(_ label: String, _ read: () throws -> Value) -> LoadState<Value> {
+        if StoreReadFault.isArmed(label) { return .failed(StoreReadFault.reason) }
+        return load(read)
+    }
+}
+
+/// A read a UI test has asked to fail, so the "could not load" state can be seen on a screen and
+/// not only asserted in a unit test (#393).
+///
+/// Inert unless the launch arguments carry `-uiTestFailRead <label>`, the same `-key value` shape as
+/// the app's other `-uiTest…` switches. The reason says a test armed it, so a screenshot of this
+/// state can never be mistaken for a real store failure.
+enum StoreReadFault {
+    static let defaultsKey = "uiTestFailRead"
+
+    /// The one read a test has armed, or nil for a normal launch.
+    static var armedLabel: String? {
+        UserDefaults.standard.string(forKey: defaultsKey)
+    }
+
+    static func isArmed(_ label: String) -> Bool {
+        armedLabel == label
+    }
+
+    static let reason = "The store could not be read. This failure was armed by a UI test."
 }

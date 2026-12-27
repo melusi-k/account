@@ -7,26 +7,32 @@ import SwiftUI
 struct PastAccountsView: View {
     @Environment(\.modelContext) private var modelContext
 
-    @State private var overviews: [PastAccountOverview] = []
-    @State private var loadError: String?
+    /// The read, kept as a state rather than a list plus an error string, so a failed read cannot be
+    /// shown as a shorter history (#393).
+    @State private var overviews: LoadState<[PastAccountOverview]> = .loaded([])
+
+    private var listed: [PastAccountOverview] { overviews.value ?? [] }
 
     var body: some View {
         List {
-            if !overviews.isEmpty {
+            if !listed.isEmpty {
                 Section {
                     NavigationLink("Insights") {
                         InsightsView()
                     }
                 }
             }
-            if overviews.isEmpty && loadError == nil {
+            if let failure = overviews.failure {
+                CouldNotLoadSection(subject: "Past accounts", reason: failure, retry: reload)
+            }
+            if overviews.value?.isEmpty == true {
                 ContentUnavailableView(
                     "No past accounts",
                     systemImage: "calendar",
                     description: Text("Completed monthly accounts appear here.")
                 )
             }
-            ForEach(overviews) { overview in
+            ForEach(listed) { overview in
                 Section(overview.periodLabel) {
                     NavigationLink {
                         CompletedAccountDetailView(snapshotID: overview.latestSnapshotID)
@@ -60,23 +66,14 @@ struct PastAccountsView: View {
                     }
                 }
             }
-            if let loadError {
-                Section {
-                    Text("Past accounts could not be loaded. \(loadError)")
-                        .foregroundStyle(.secondary)
-                }
-            }
         }
         .navigationTitle("Past accounts")
         .onAppear(perform: reload)
     }
 
     private func reload() {
-        do {
-            overviews = try AccountHistoryStore.pastAccountOverviews(in: modelContext)
-            loadError = nil
-        } catch {
-            loadError = error.localizedDescription
+        overviews = StoreRead.load("past-accounts") {
+            try AccountHistoryStore.pastAccountOverviews(in: modelContext)
         }
     }
 }

@@ -121,6 +121,11 @@ jobs:
           # Boot the simulator ahead of time and run one small suite first so those
           # cold launches land here. The warm-up result is discarded on purpose:
           # the full run below executes every test and stays the result of record.
+          #
+          # Signing is on for the simulator build in this job, and only here. An unsigned app has no
+          # application-identifier entitlement, so the Keychain refuses every write with OSStatus
+          # -34018 - and the automatic backup passphrase is the only secret the app stores, which
+          # makes every backup test unprovable on this runner (#454).
           xcrun simctl boot "${{ steps.simulator.outputs.id }}" || true
           xcrun simctl bootstatus "${{ steps.simulator.outputs.id }}" -b
           xcodebuild build-for-testing \
@@ -128,14 +133,14 @@ jobs:
             -scheme Account \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
             -enableCodeCoverage YES \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
           xcodebuild test-without-building \
             -project account.xcodeproj \
             -scheme Account \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
             -only-testing:AccountTests/AccountAppTests \
             -resultBundlePath "$RUNNER_TEMP/AccountWarmUp.xcresult" \
-            CODE_SIGNING_ALLOWED=NO || true
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- || true
 
       - name: Run the unit suite (AccountTests)
         run: |
@@ -148,7 +153,7 @@ jobs:
             -only-testing:AccountTests \
             -resultBundlePath "$RUNNER_TEMP/AccountTestsUnit.xcresult" \
             -enableCodeCoverage YES \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/tests-unit.log"
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- 2>&1 | tee "$RUNNER_TEMP/tests-unit.log"
 
       - name: Run the UI suite (AccountUITests, gating)
         run: |
@@ -169,7 +174,7 @@ jobs:
             -only-testing:AccountUITests \
             -skip-testing:AccountUITests/ScreenCaptureUITests \
             -resultBundlePath "$RUNNER_TEMP/AccountUITests.xcresult" \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/tests-ui.log"
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- 2>&1 | tee "$RUNNER_TEMP/tests-ui.log"
 
       - name: Fail when a suite ran no tests
         # A step that executes zero tests exits successfully, which makes an empty run look like a

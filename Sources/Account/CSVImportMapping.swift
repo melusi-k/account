@@ -273,9 +273,15 @@ enum CSVDateText {
     }
 }
 
-/// Parses an amount cell under a declared decimal convention. Grouping separators are accepted only in
-/// the position the convention allows, so a European-formatted value is refused under a dot-decimal
-/// mapping rather than silently read as a different number.
+/// Parses an amount cell under a declared decimal convention.
+///
+/// A grouping separator is accepted only where the convention allows one: the first group is one to
+/// three digits and every group after it is exactly three, the same rule the app's amount field uses
+/// (`CurrencyPrecision.groupsAreThousands`, shared rather than copied). Anything else - `1,2,3`,
+/// `12,34`, `1,23,456`, `,500`, `500,`, `1,,000`, `1234,567` under a dot-decimal mapping - is refused
+/// so the row is reported as an unreadable amount instead of being imported as a plausible, wrong
+/// number. A value written in the other convention (`1.234,56` under a dot-decimal mapping) is refused
+/// for the same reason.
 enum CSVDecimalText {
     struct Parsed: Equatable, Sendable {
         let isNegative: Bool
@@ -301,9 +307,20 @@ enum CSVDecimalText {
 
         // A grouping character after the decimal separator means the value is written in the other
         // convention, so it is refused instead of being read as a different magnitude.
+        let integerPart: Substring
         if let separatorIndex = text.firstIndex(of: decimalSeparator) {
             let afterSeparator = text[text.index(after: separatorIndex)...]
             if afterSeparator.contains(grouping) { return nil }
+            integerPart = text[..<separatorIndex]
+        } else {
+            integerPart = text[...]
+        }
+
+        // The separators in the whole-number part must sit where thousands separators sit. Stripping
+        // them without that check turns a malformed cell into a different, plausible amount (#433).
+        if integerPart.contains(grouping),
+           !CurrencyPrecision.groupsAreThousands(String(integerPart), separator: grouping) {
+            return nil
         }
 
         let withoutGrouping = text.filter { $0 != grouping }

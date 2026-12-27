@@ -122,9 +122,31 @@ struct CSVImportMappingTests {
             == CSVDecimalText.Parsed(isNegative: true, magnitude: "4.25"))
         #expect(CSVDecimalText.parse("1.234,56", convention: .commaDecimalPoint)
             == CSVDecimalText.Parsed(isNegative: false, magnitude: "1234.56"))
+        #expect(CSVDecimalText.parse("1.234.567,89", convention: .commaDecimalPoint)
+            == CSVDecimalText.Parsed(isNegative: false, magnitude: "1234567.89"))
         #expect(CSVDecimalText.parse("1.234,56", convention: .dotDecimalPoint) == nil)
         #expect(CSVDecimalText.parse("12.34.56", convention: .dotDecimalPoint) == nil)
         #expect(CSVDecimalText.parse("12.", convention: .dotDecimalPoint) == nil)
         #expect(CSVDecimalText.parse("R 12.00", convention: .dotDecimalPoint) == nil)
+    }
+
+    @Test("A grouping separator out of position is refused, never stripped into another amount")
+    func malformedGroupingIsRefused() {
+        // #433 AC-1/AC-3: each of these used to lose its separators and be imported as a different,
+        // plausible amount. They are now unreadable amounts, so the row is reported rather than stored.
+        for cell in ["1,2,3", "12,34", "1,23,456", ",500", "500,", "1,,000", "1234,567"] {
+            #expect(CSVDecimalText.parse(cell, convention: .dotDecimalPoint) == nil,
+                    "expected \(cell) to be refused under a dot-decimal convention")
+        }
+        // The same rule holds under a comma-decimal convention, where the dot is the grouping character.
+        for cell in ["1.2.3", "12.34", "1.23.456", ".500", "500.", "1..000", "1234.567"] {
+            #expect(CSVDecimalText.parse(cell, convention: .commaDecimalPoint) == nil,
+                    "expected \(cell) to be refused under a comma-decimal convention")
+        }
+        // Well-formed grouping keeps working in both conventions.
+        #expect(CSVDecimalText.parse("1,234,567.89", convention: .dotDecimalPoint)
+            == CSVDecimalText.Parsed(isNegative: false, magnitude: "1234567.89"))
+        #expect(CSVDecimalText.parse("12,345", convention: .dotDecimalPoint)
+            == CSVDecimalText.Parsed(isNegative: false, magnitude: "12345"))
     }
 }

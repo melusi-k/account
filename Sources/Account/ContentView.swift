@@ -13,6 +13,10 @@ struct ContentView: View {
     /// carries where its figures live, so a tap opens that screen rather than the app's first one.
     @State private var selectedTab = 0
     @State private var showingBudget = false
+    /// #437: automatic backup that is on with no passphrase behind it is turned off at launch, and the
+    /// person is told once. The path is owned here so the notice can land on the screen that fixes it.
+    @State private var showingBackupRepairNotice = false
+    @State private var settingsPath = NavigationPath()
     @State private var appLock: AppLockCoordinator
     @State private var privacyWindow = PrivacyWindowPresenter()
 
@@ -45,8 +49,14 @@ struct ContentView: View {
                 Label("Account", systemImage: "calendar.badge.checkmark")
             }
             .tag(1)
-            NavigationStack {
+            NavigationStack(path: $settingsPath) {
                 SettingsView()
+                    .navigationDestination(for: SettingsRoute.self) { route in
+                        switch route {
+                        case .backupAndRestore:
+                            BackupRestoreView()
+                        }
+                    }
             }
             .tabItem {
                 Label("Settings", systemImage: "gear")
@@ -118,6 +128,18 @@ struct ContentView: View {
         }
         .onChange(of: appLock.isLocked) { _, _ in syncPrivacyWindow() }
         .onChange(of: appLock.isObscured) { _, _ in syncPrivacyWindow() }
+        .alert(AutomaticBackupRepair.noticeTitle, isPresented: $showingBackupRepairNotice) {
+            Button(AutomaticBackupRepair.noticeSettingsAction) {
+                AutomaticBackupRepair.noticeWasShown(in: .standard)
+                selectedTab = 2
+                settingsPath.append(SettingsRoute.backupAndRestore)
+            }
+            Button(AutomaticBackupRepair.noticeDismissAction, role: .cancel) {
+                AutomaticBackupRepair.noticeWasShown(in: .standard)
+            }
+        } message: {
+            Text(AutomaticBackupRepair.noticeMessage)
+        }
         .sheet(isPresented: $showingFirstLaunchSetup) {
             FirstLaunchSetupView {
                 hasCompletedFirstLaunchSetup = true
@@ -127,8 +149,15 @@ struct ContentView: View {
         }
         .onAppear {
             syncPrivacyWindow()
+            // #437: a preference that says automatic backup is on with nothing in the vault is turned off
+            // here, before anything reads it, and the person is told once.
+            let repairedBackupPreference = AutomaticBackupRepair.repairIfNeeded()
             if !hasCompletedFirstLaunchSetup {
                 showingFirstLaunchSetup = true
+            } else if repairedBackupPreference || AutomaticBackupRepair.noticeIsPending(in: .standard) {
+                // The notice waits rather than competing with the setup sheet: it is only cleared once it
+                // has actually been shown, so a launch mid-setup keeps it for the next one.
+                showingBackupRepairNotice = true
             }
             // #284 SETUP-01: the first successful launch records the checklist cohort, not the first
             // visit to Commitments, so a person who never opens the tab still has a stable first week.

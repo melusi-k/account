@@ -116,7 +116,9 @@ struct BackupRestoreView: View {
                                                                       defaults: .standard)
                                 showingPassphraseSheet = false
                             } catch {
-                                passphraseError = "The two passphrases must match and neither can be empty."
+                                // A save that did not happen says so, instead of asking the person to
+                                // fix a passphrase that is already right.
+                                passphraseError = BackupSectionCopy.refusalMessage(for: error)
                             }
                         }
                     }

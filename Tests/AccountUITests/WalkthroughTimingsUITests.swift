@@ -171,14 +171,15 @@ final class WalkthroughTimingsUITests: XCTestCase {
         let save = app.buttons["Save"].firstMatch
         XCTAssertTrue(scrollToFind(save, in: app), "The commitment form Save button was not reachable.")
         save.tap()
-        // The row this save adds can start below the fold, and a SwiftUI List keeps an off-screen row
-        // out of the accessibility tree, so an existence check straight after the save finds nothing
-        // while the row is there the whole time. This is the same fault the screen capture had
-        // (#443), found the same way: the timings run of 27 December failed here with "no Rent row
-        // appeared" after the form had saved. Scroll to it before asserting it, as the capture does.
+        // #285 draws the due line above the list, so the row this save adds can start below the
+        // fold, and a SwiftUI List keeps an off-screen row out of the accessibility tree: an
+        // existence check straight after the save finds nothing while the row is there the whole
+        // time. The timings run of 27 December failed here with "no Rent row appeared" after the
+        // form had saved. Scroll to it first, as the monthly review capture does. The assertion
+        // below is unchanged.
         let savedRow = app.staticTexts[name].firstMatch
         for _ in 0..<8 where !(savedRow.exists && savedRow.isHittable) { app.swipeUp() }
-        XCTAssertTrue(savedRow.waitForExistence(timeout: 30), "The commitment was not saved: no \(name) row appeared.")
+        XCTAssertTrue(app.staticTexts[name].firstMatch.waitForExistence(timeout: 30), "The commitment was not saved: no \(name) row appeared.")
     }
 
     /// Scrolls until the element exists and can be tapped, and fails loudly if it never does.

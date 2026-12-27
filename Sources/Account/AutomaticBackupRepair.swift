@@ -25,8 +25,9 @@ enum AutomaticBackupRepair {
     /// vault - there is nothing there by definition - so this cannot destroy a secret.
     @discardableResult
     static func repairIfNeeded(vault: AutomaticBackupPassphraseVault = KeychainAutomaticBackupPassphraseVault(),
-                               defaults: UserDefaults = .standard) -> Bool {
-        guard !isOverriddenByLaunchArgument(defaults) else { return false }
+                               defaults: UserDefaults = .standard,
+                               isOverridden: (UserDefaults) -> Bool = isOverriddenByLaunchArgument) -> Bool {
+        guard !isOverridden(defaults) else { return false }
         guard AutomaticBackupPreferences.isEnabled(in: defaults) else { return false }
         guard vault.passphrase() == nil else { return false }
         AutomaticBackupPreferences.setEnabled(false, in: defaults)
@@ -38,8 +39,13 @@ enum AutomaticBackupRepair {
     /// repaired either: writing the persistent value would not change what the app reads while the argument
     /// is there, so the repair would fire on every launch of that run. It is skipped instead.
     static func isOverriddenByLaunchArgument(_ defaults: UserDefaults = .standard) -> Bool {
-        let arguments = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
-        return arguments[AutomaticBackupPreferences.enabledKey] != nil
+        isOverridden(launchArguments: defaults.volatileDomain(forName: UserDefaults.argumentDomain))
+    }
+
+    /// The same check over a plain dictionary, so the rule can be tested without writing to the argument
+    /// domain, which is process-wide.
+    static func isOverridden(launchArguments: [String: Any]) -> Bool {
+        launchArguments[AutomaticBackupPreferences.enabledKey] != nil
     }
 
     /// True when a repair happened and the person has not been told. Reading it does not consume it.

@@ -83,18 +83,31 @@ struct AutomaticBackupRepairTests {
 
     /// A launch argument is not the app's own state: it wins over anything the app writes, so a repair
     /// would fire on every launch of that run and never stick. The repair stays out of the way.
+    ///
+    /// The override is passed in rather than written to the argument domain: that domain is process-wide,
+    /// so a test that set it would change what every other test in the run reads, and the whole suite
+    /// would see automatic backup on. That is exactly what happened on the first attempt at this branch.
     @Test func ignoresAPreferenceSetByLaunchArgument() throws {
         let (defaults, name) = try freshDefaults()
         defer { defaults.removePersistentDomain(forName: name) }
-        defaults.setVolatileDomain([AutomaticBackupPreferences.enabledKey: true],
-                                   forName: UserDefaults.argumentDomain)
-        defer { defaults.removeVolatileDomain(forName: UserDefaults.argumentDomain) }
-        #expect(AutomaticBackupPreferences.isEnabled(in: defaults))
+        AutomaticBackupPreferences.setEnabled(true, in: defaults)
 
-        let repaired = AutomaticBackupRepair.repairIfNeeded(vault: MemoryVault(), defaults: defaults)
+        let repaired = AutomaticBackupRepair.repairIfNeeded(vault: MemoryVault(), defaults: defaults,
+                                                            isOverridden: { _ in true })
 
         #expect(repaired == false)
+        #expect(AutomaticBackupPreferences.isEnabled(in: defaults))
         #expect(AutomaticBackupRepair.noticeIsPending(in: defaults) == false)
+    }
+
+    /// The check itself: an argument for the preference is an override, anything else is not. It is tested
+    /// through the dictionary form because writing to the argument domain would change what every other
+    /// test in the run reads.
+    @Test func recognisesTheLaunchArgumentForThePreference() {
+        #expect(AutomaticBackupRepair.isOverridden(launchArguments:
+            [AutomaticBackupPreferences.enabledKey: true]))
+        #expect(AutomaticBackupRepair.isOverridden(launchArguments: ["hasCompletedFirstLaunchSetup": false]) == false)
+        #expect(AutomaticBackupRepair.isOverridden(launchArguments: [:]) == false)
     }
 
     /// AC-5: the repair touches the one preference it is about. The recorded backup state, which is what

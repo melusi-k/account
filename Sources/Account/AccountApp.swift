@@ -119,6 +119,9 @@ struct AccountApp: App {
             case .success(let container):
                 ContentView()
                     .modelContainer(container)
+                    // #197: when the diagnostic flag is already on at launch, the stall probe starts
+                    // with the app rather than waiting for the switch to be touched again.
+                    .task { MainThreadStallProbe.startIfEnabled() }
             case .failure(let error):
                 DataStoreRecoveryView(error: error) {
                     opener.retry()

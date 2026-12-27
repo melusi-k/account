@@ -134,6 +134,16 @@ struct AccountApp: App {
             if phase == .active {
                 SharedEvidenceInboxSweeper.sweep()
             }
+            // #197: the probe measures time the main actor was unavailable, and a suspended app is
+            // not that. A tick that could not be resumed while the app was in the background would
+            // otherwise be recorded as a stall as long as the suspension, which would be the loudest
+            // line in the log and would mean nothing. Stopped on leaving the foreground and started
+            // again with a fresh baseline on return, so the log only ever holds foreground time.
+            if phase == .active {
+                MainThreadStallProbe.startIfEnabled()
+            } else {
+                MainThreadStallProbe.stop()
+            }
         }
     }
 }

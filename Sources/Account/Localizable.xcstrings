@@ -22,6 +22,9 @@
     "Income source": {
       "extractionState": "manual"
     },
+    "Part of this review could not be read, so its figures are not shown.": {
+      "extractionState": "manual"
+    },
     "That date could not be read.": {
       "extractionState": "manual"
     },

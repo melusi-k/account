@@ -208,4 +208,19 @@ struct BackupRestoreViewModelTests {
         #expect(BackupSectionCopy.deletionWarning.contains("backup or export"))
         #expect(BackupSectionCopy.deletionWarning.contains("may be lost"))
     }
+
+    @Test func theSettingsSheetSaysAStorageFailureInItsOwnWords() {
+        // The Settings sheet answered every failure with the mismatch line, so a Keychain that refused
+        // the save told the person to fix a passphrase that was already right. A save that did not
+        // happen now says so, and a passphrase that really does not match still says that.
+        #expect(BackupSectionCopy.refusalMessage(for: AutomaticBackupError.keychain(-34018))
+                == BackupSectionCopy.passphraseStorageFailureMessage)
+        #expect(BackupSectionCopy.refusalMessage(for: AutomaticBackupError.noPassphrase)
+                == BackupSectionCopy.passphraseMismatchMessage)
+        #expect(BackupSectionCopy.refusalMessage(for: AutomaticBackupError.keychain(-34018))
+                != BackupSectionCopy.refusalMessage(for: AutomaticBackupError.noPassphrase))
+        #expect(BackupSectionCopy.passphraseStorageFailureMessage
+                != BackupSectionCopy.passphraseMismatchMessage)
+    }
+
 }

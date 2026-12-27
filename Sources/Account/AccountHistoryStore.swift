@@ -11,6 +11,21 @@ enum AccountHistoryStoreError: Error, Equatable {
     case unsavedChangesMustBeSaved
 }
 
+/// A completed period whose stored dates cannot be read.
+///
+/// Its own type, with its own words: the alternative was to keep skipping the period, which took a
+/// finished account out of Past accounts and left the list looking complete (#393).
+enum PastAccountsReadError: Error, LocalizedError, Equatable {
+    case unreadablePeriodDates(periodLineageKey: String)
+
+    var errorDescription: String? {
+        switch self {
+        case .unreadablePeriodDates:
+            return "A completed period's dates could not be read, so this list would have been incomplete."
+        }
+    }
+}
+
 /// One row of Past Accounts: a period lineage's authoritative state.
 struct PastAccountOverview: Equatable, Sendable, Identifiable {
     let id: UUID
@@ -303,11 +318,19 @@ enum AccountHistoryStore {
         let byLineage = Dictionary(grouping: snapshots, by: \.periodLineageKey)
         var overviews: [PastAccountOverview] = []
         for (lineageKey, lineageSnapshots) in byLineage {
-            guard let latest = lineageSnapshots.max(by: { $0.versionNumber < $1.versionNumber }),
-                  let start = try? CivilDate(iso8601: latest.periodStartDateISO),
-                  let end = try? CivilDate(iso8601: latest.periodEndDateISO),
-                  let period = try? AccountingPeriod(startDate: start, endDate: end) else {
+            guard let latest = lineageSnapshots.max(by: { $0.versionNumber < $1.versionNumber }) else {
                 continue
+            }
+            // A lineage whose stored dates cannot be read is reported, not skipped (#393). Skipping it
+            // took a completed period out of this list and left the list looking complete, which is a
+            // failed read wearing the face of a shorter history.
+            let period: AccountingPeriod
+            do {
+                let start = try CivilDate(iso8601: latest.periodStartDateISO)
+                let end = try CivilDate(iso8601: latest.periodEndDateISO)
+                period = try AccountingPeriod(startDate: start, endDate: end)
+            } catch {
+                throw PastAccountsReadError.unreadablePeriodDates(periodLineageKey: lineageKey)
             }
             let amendment = try context.fetch(FetchDescriptor<WorkingAccountRecord>(
                 predicate: #Predicate {

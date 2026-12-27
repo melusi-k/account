@@ -475,43 +475,70 @@ final class ScreenCaptureUITests: XCTestCase {
             settingsTab.tap()
             shot(app, "07-settings-\(suffix)")
 
-            // What the Settings sheet says when the passphrase cannot be saved. It is shot only when
-            // the refusal appears: on a machine whose Keychain accepts a passphrase the sheet closes
-            // instead, and a capture that gates nothing must not turn that into a failure.
+            // What the Settings sheet says when the passphrase cannot be saved. The row is below the
+            // fold and Settings realises rows lazily, so it has to be scrolled to before it exists at
+            // all: the first version of this block looked for it where it was not, skipped silently,
+            // and published a set with no refusal image and no failure. Anything that stops the walk
+            // here is an assertion with the tree attached, not a skip.
             let backupRow = app.buttons["Backup and restore"].firstMatch
-            if backupRow.waitForExistence(timeout: 10) {
-                backupRow.tap()
-                let automaticBackup = app.switches["Automatic backup"]
-                if automaticBackup.waitForExistence(timeout: 20) {
-                    // The switch element matches the whole row, and a tap at its centre lands on the
-                    // label, which does not move the switch.
-                    automaticBackup.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-                    let passphrase = app.secureTextFields["Passphrase"]
-                    if passphrase.waitForExistence(timeout: 15) {
-                        passphrase.tap()
-                        passphrase.typeText("correct horse battery")
-                        let confirmField = app.secureTextFields["Repeat passphrase"]
-                        if confirmField.waitForExistence(timeout: 10) {
-                            confirmField.tap()
-                            confirmField.typeText("correct horse battery")
-                            let turnOn = app.buttons["Turn on automatic backup"]
-                            if turnOn.waitForExistence(timeout: 10) { turnOn.tap() }
-                            let refusal = app.staticTexts[
-                                "The passphrase could not be saved to this device's Keychain, so automatic backup stays off."
-                            ]
-                            if refusal.waitForExistence(timeout: 10) {
-                                shot(app, "07b-backup-passphrase-refusal-\(suffix)")
-                            }
-                        }
-                    }
-                }
-                // Leave the sheet and the screen however it ended, so the rest of the walk starts
-                // from the Settings list it expects.
-                let cancel = app.buttons["Cancel"]
-                if cancel.exists { cancel.tap() }
-                let back = app.navigationBars.buttons.element(boundBy: 0)
-                if back.exists { back.tap() }
+            XCTAssertTrue(
+                scrollToFind(backupRow, in: app),
+                "Settings has no Backup and restore row, so the refusal could not be photographed. \(app.debugDescription)"
+            )
+            backupRow.tap()
+            let automaticBackup = app.switches["Automatic backup"]
+            XCTAssertTrue(
+                automaticBackup.waitForExistence(timeout: 20),
+                "The backup screen has no automatic backup switch. \(app.debugDescription)"
+            )
+            // The switch element matches the whole row, and a tap at its centre lands on the label,
+            // which does not move the switch.
+            automaticBackup.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+            let passphrase = app.secureTextFields["Passphrase"]
+            XCTAssertTrue(
+                passphrase.waitForExistence(timeout: 15),
+                "Turning automatic backup on in Settings did not ask for a passphrase. \(app.debugDescription)"
+            )
+            passphrase.tap()
+            passphrase.typeText("correct horse battery")
+            let confirmField = app.secureTextFields["Repeat passphrase"]
+            XCTAssertTrue(
+                confirmField.waitForExistence(timeout: 10),
+                "The passphrase sheet has no confirmation field. \(app.debugDescription)"
+            )
+            confirmField.tap()
+            confirmField.typeText("correct horse battery")
+            let turnOn = app.buttons["Turn on automatic backup"]
+            XCTAssertTrue(
+                turnOn.waitForExistence(timeout: 10),
+                "The passphrase sheet has no button that turns automatic backup on. \(app.debugDescription)"
+            )
+            turnOn.tap()
+            // Two outcomes are possible and both are photographed, so the set never quietly lacks the
+            // screen: a Keychain that refuses the save shows the refusal line, and one that accepts it
+            // turns the switch on and says nothing.
+            let refusal = app.staticTexts[
+                "The passphrase could not be saved to this device's Keychain, so automatic backup stays off."
+            ]
+            if refusal.waitForExistence(timeout: 10) {
+                shot(app, "07b-backup-passphrase-refusal-\(suffix)")
+            } else {
+                // The switch cannot be read back here: this capture launches with
+                // -automaticBackupEnabled NO, and a launch argument sits in the argument domain, which
+                // wins over the value the app writes. So a saved passphrase would still read off. What
+                // can be read is that the sheet closed without a refusal.
+                XCTAssertFalse(
+                    passphrase.exists,
+                    "The sheet neither refused the passphrase nor closed, so there is no state to photograph. \(app.debugDescription)"
+                )
+                shot(app, "07b-backup-passphrase-accepted-\(suffix)")
             }
+            // Leave the sheet and the screen however it ended, so the rest of the walk starts from
+            // the Settings list it expects.
+            let cancel = app.buttons["Cancel"]
+            if cancel.exists { cancel.tap() }
+            let back = app.navigationBars.buttons.element(boundBy: 0)
+            if back.exists { back.tap() }
         }
 
         // The register itself (#394). No other screen in this tour photographs it: the CSV captures

@@ -94,7 +94,11 @@ enum CurrencyPrecision {
 
     /// True when every group after the first separator is exactly three digits, which is what makes
     /// a repeated separator grouping rather than a typo.
-    private static func groupsAreThousands(_ body: String, separator: Character) -> Bool {
+    ///
+    /// Shared with the CSV importer (#433) so the grouping rule exists once in the app: the amount
+    /// field and an imported amount cell accept a separator in the same positions and refuse it
+    /// everywhere else.
+    static func groupsAreThousands(_ body: String, separator: Character) -> Bool {
         let parts = body.split(separator: separator, omittingEmptySubsequences: false)
         guard parts.count >= 2, !parts[0].isEmpty, (1...3).contains(parts[0].count) else { return false }
         return parts.dropFirst().allSatisfy { $0.count == 3 && $0.allSatisfy { $0.isASCII && $0.isNumber } }

@@ -74,15 +74,17 @@ enum OnboardingBackupOffer {
     static let passphrasePrompt = "Passphrase"
     static let confirmPrompt = "Repeat passphrase"
     static let passphraseConfirmTitle = "Turn on backup"
-    static let passphraseMismatchMessage = "The two passphrases must match and neither can be empty."
+    /// The wording is not written here. It lives with the rest of the backup copy in
+    /// `BackupSectionCopy`, which the Settings sheet already uses, so one place decides it rather than
+    /// two that happen to agree today (#452, #432).
+    static var passphraseMismatchMessage: String { BackupSectionCopy.passphraseMismatchMessage }
     /// Why the offer asks at all, in the same terms Settings uses. One sentence, catalogued whole, so a
     /// translator can reorder it rather than being handed two fragments.
     static let passphraseFooter =
         "An automatic backup always uses a passphrase. It is kept in this device's Keychain so the daily backup can run without asking, and it is removed if you turn automatic backup off."
     /// A Keychain failure is not a validation error: the passphrases may have matched perfectly, so the
     /// person must not be sent back to fix something that is not wrong.
-    static let passphraseStorageFailureMessage =
-        "The passphrase could not be saved to this device's Keychain, so automatic backup stays off."
+    static var passphraseStorageFailureMessage: String { BackupSectionCopy.passphraseStorageFailureMessage }
 
     /// Applies the user's choice to the shared preference. `.later` is an explicit decline: it
     /// leaves the preference off (it defaults off) and stores nothing, so no backup is ever created.
@@ -114,10 +116,7 @@ enum OnboardingBackupOffer {
     /// What the offer says when it refuses. Empty and mismatched passphrases are the person's input to
     /// fix; anything else is a storage failure and says so.
     static func message(for error: Error) -> String {
-        if let automaticBackupError = error as? AutomaticBackupError, automaticBackupError == .noPassphrase {
-            return passphraseMismatchMessage
-        }
-        return passphraseStorageFailureMessage
+        BackupSectionCopy.refusalMessage(for: error)
     }
 
     /// The one-line state the offer collapses to once answered.

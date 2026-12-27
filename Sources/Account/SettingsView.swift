@@ -6,6 +6,12 @@ import SwiftUI
 /// and the local reminders (BL-06, Decisions 24–26, 90). Conversion of totals into
 /// the primary currency arrives with the Stage 4 currency work; amounts are always
 /// stored in their own currency.
+/// Where the Settings tab can be opened straight to. The root view owns the path so a notice elsewhere in
+/// the app can land on a screen rather than on the list (#437).
+enum SettingsRoute: Hashable {
+    case backupAndRestore
+}
+
 struct SettingsView: View {
     @AppStorage("accountingDay") private var accountingDay = 1
     @AppStorage("primaryCurrencyCode") private var primaryCurrencyCode = ""
@@ -282,9 +288,7 @@ struct SettingsView: View {
                 Text("Categories label spending, income and savings for budgets and transactions. Transactions is the register of money that actually moved: income, expenses, refunds and transfers, recorded by hand with no bank connection. Archiving keeps a category's past labels and reporting; a category that has been used can be archived but not deleted.")
             }
             Section {
-                NavigationLink("Backup and restore") {
-                    BackupRestoreView()
-                }
+                NavigationLink("Backup and restore", value: SettingsRoute.backupAndRestore)
             } footer: {
                 Text("A backup is a file you control. Save it and open it with the Files app; iCloud Drive is used when it is available.")
             }

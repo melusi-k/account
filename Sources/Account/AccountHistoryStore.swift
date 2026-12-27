@@ -21,7 +21,9 @@ enum PastAccountsReadError: Error, LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .unreadablePeriodDates:
-            return "A completed period's dates could not be read, so this list would have been incomplete."
+            // A computed reason is not a view literal, so it is not extracted automatically: the whole
+            // sentence goes through an explicit key (AGENTS.md, Localisation).
+            return String(localized: "A completed period's dates could not be read, so this list would have been incomplete.")
         }
     }
 }

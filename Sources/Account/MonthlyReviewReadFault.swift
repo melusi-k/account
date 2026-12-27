@@ -51,7 +51,9 @@ enum MonthlyReviewReadError: Error, LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .armedByTest:
-            return "Part of this review could not be read, so its figures are not shown. This failure was armed by a test."
+            // A computed reason is not a view literal, so it is not extracted automatically: the whole
+            // sentence goes through an explicit key (AGENTS.md, Localisation).
+            return String(localized: "Part of this review could not be read, so its figures are not shown.")
         }
     }
 }

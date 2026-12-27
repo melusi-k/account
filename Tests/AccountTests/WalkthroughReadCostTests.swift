@@ -14,6 +14,10 @@ import Testing
 /// This measures the marginal cost of one more commitment and compares it with the cost of one
 /// fetch on the same store, so it does not depend on how fast the machine is and does not care what
 /// the fixed cost of a read is. One more commitment may cost a little; it may not cost a fetch.
+///
+/// It measures the store read and nothing else. The snapshot publish is not in it: its file write is
+/// the contract the widget and the Watch rely on, and its timeline reload is off the main thread
+/// after this change, which no unit test here can observe.
 @MainActor
 struct WalkthroughReadCostTests {
     /// Each fixture is its own store on disk, so the two sizes cannot see each other's commitments.

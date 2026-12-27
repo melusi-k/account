@@ -38,6 +38,19 @@ final class BackupSettingsUITests: XCTestCase {
         let confirmField = app.secureTextFields["Repeat passphrase"]
         confirmField.tap()
         confirmField.typeText("correct horse battery")
+        // What the two fields actually hold. A secure field reports its value masked, so the length is
+        // what can be checked. It matters here because the sheet answers every failure with the same
+        // "the two passphrases must match" line (ArchiveSettingsViews.swift:119 catches whatever the
+        // enable call throws), so without this a field that never took the text and a Keychain that
+        // refused the save look identical.
+        let expectedLength = "correct horse battery".count
+        for (field, name) in [(passphrase, "passphrase"), (confirmField, "confirmation")] {
+            let value = field.value as? String ?? ""
+            XCTAssertEqual(
+                value.count, expectedLength,
+                "The \(name) field holds \(value.count) characters, not \(expectedLength), so what was typed did not land in it. \(app.debugDescription)"
+            )
+        }
 
         let turnOn = app.buttons["Turn on automatic backup"]
         scrollToElement(turnOn, in: app)
@@ -49,7 +62,7 @@ final class BackupSettingsUITests: XCTestCase {
 
         XCTAssertFalse(
             app.staticTexts["The two passphrases must match and neither can be empty."].exists,
-            "The passphrase was refused, so the save did not happen. \(app.debugDescription)"
+            "Both fields held the same \(expectedLength) characters and the sheet still refused, so the save itself failed. \(app.debugDescription)"
         )
         XCTAssertEqual(
             automaticBackup.value as? String, "1",

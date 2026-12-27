@@ -48,8 +48,28 @@ enum WalkthroughSignposts {
         static let loggingEnabled = "logging-enabled"
         static let loggingDisabled = "logging-disabled"
         static let restore = "restore"
+        /// #197: a gap on the main actor long enough to be the app holding it, written by
+        /// `MainThreadStallProbe` so a focus loss can be read against what the actor was doing.
+        static let mainThreadStall = "main-thread-stall"
+        /// #197: the note field's focus, so the file says when it was gained and lost rather than
+        /// only that typing failed afterwards.
+        static let noteFocusGained = "note-focus-gained"
+        static let noteFocusLost = "note-focus-lost"
+        /// Whether a reload put focus back, which is the difference between a field that was rebuilt
+        /// and a field that was never focused in the first place.
+        static let noteFocusRestored = "note-focus-restored"
+        static let noteFocusNotRestored = "note-focus-not-restored"
 
-        static let all: [String] = [loggingEnabled, loggingDisabled, restore]
+        static let all: [String] = [
+            loggingEnabled,
+            loggingDisabled,
+            restore,
+            mainThreadStall,
+            noteFocusGained,
+            noteFocusLost,
+            noteFocusRestored,
+            noteFocusNotRestored
+        ]
     }
 
     static func isEnabled(in defaults: UserDefaults = .standard) -> Bool {

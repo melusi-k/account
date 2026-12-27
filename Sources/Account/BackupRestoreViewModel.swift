@@ -12,12 +12,18 @@ enum BackupSectionCopy {
         "If you lose this passphrase, the backup cannot be recovered. There is no reset and no other way in."
     /// The refusal shown under the passphrase fields. The two passphrases must match and neither can
     /// be empty, so there is something for the person to fix.
-    static let passphraseMismatchMessage =
-        "The two passphrases must match and neither can be empty."
+    ///
+    /// Both refusals are computed strings rather than plain view literals, so SwiftUI's literal
+    /// extraction cannot see them: they carry their own key, the whole sentence, as AGENTS.md requires
+    /// of error reasons.
+    static let passphraseMismatchMessage = String(
+        localized: "The two passphrases must match and neither can be empty."
+    )
     /// A Keychain failure is not a validation error: the passphrases may have matched perfectly, so the
     /// person must not be sent back to fix something that is not wrong. Shown instead of the line above.
-    static let passphraseStorageFailureMessage =
-        "The passphrase could not be saved to this device's Keychain, so automatic backup stays off."
+    static let passphraseStorageFailureMessage = String(
+        localized: "The passphrase could not be saved to this device's Keychain, so automatic backup stays off."
+    )
     /// Which of the two a failure is shown in. Input to fix is the person's to correct; anything else
     /// is the save not happening, and saying "they do not match" there would be a lie about their input.
     static func refusalMessage(for error: Error) -> String {

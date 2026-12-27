@@ -122,10 +122,10 @@ jobs:
           # cold launches land here. The warm-up result is discarded on purpose:
           # the full run below executes every test and stays the result of record.
           #
-          # Signing is on for the simulator build in this job, and only here. An unsigned app has no
-          # application-identifier entitlement, so the Keychain refuses every write with OSStatus
-          # -34018 - and the automatic backup passphrase is the only secret the app stores, which
-          # makes every backup test unprovable on this runner (#454).
+          # Signing is on for the simulator build here and in thread-sanitizer, nowhere else. An
+          # unsigned app has no application-identifier entitlement, so the Keychain refuses every
+          # write with OSStatus -34018 - and the automatic backup passphrase is the only secret the
+          # app stores, which makes every backup test unprovable on this runner (#454).
           xcrun simctl boot "${{ steps.simulator.outputs.id }}" || true
           xcrun simctl bootstatus "${{ steps.simulator.outputs.id }}" -b
           xcodebuild build-for-testing \
@@ -326,6 +326,10 @@ jobs:
           # Same cold-simulator protection as the build-and-test job. The warm-up
           # result is discarded on purpose; the full sanitizer run below stays the
           # result of record.
+          #
+          # Signing is on here for the same reason as in build-and-test (#454): an
+          # unsigned app has no application-identifier entitlement and the Keychain
+          # refuses every write, so the passphrase probe fails in this job too.
           xcrun simctl boot "${{ steps.simulator.outputs.id }}" || true
           xcrun simctl bootstatus "${{ steps.simulator.outputs.id }}" -b
           xcodebuild build-for-testing \
@@ -333,7 +337,7 @@ jobs:
             -scheme Account \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
             -enableThreadSanitizer YES \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
           xcodebuild test-without-building \
             -project account.xcodeproj \
             -scheme Account \
@@ -341,7 +345,7 @@ jobs:
             -only-testing:AccountTests/AccountAppTests \
             -enableThreadSanitizer YES \
             -resultBundlePath "$RUNNER_TEMP/AccountThreadSanitizerWarmUp.xcresult" \
-            CODE_SIGNING_ALLOWED=NO || true
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- || true
 
       - name: Run unit tests with Thread Sanitizer
         env:
@@ -359,7 +363,7 @@ jobs:
             -only-testing:AccountTests \
             -enableThreadSanitizer YES \
             -resultBundlePath "$RUNNER_TEMP/AccountThreadSanitizer.xcresult" \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/sanitizer.log"
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- 2>&1 | tee "$RUNNER_TEMP/sanitizer.log"
 
       - name: Name the failing test when the sanitizer suite fails
         if: always()

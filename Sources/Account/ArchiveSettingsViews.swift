@@ -137,6 +137,10 @@ struct BackupRestoreView: View {
             Text(errorMessage ?? "")
         }
         .task {
+            // #437: this screen is where the preference is read, so a preference that cannot back anything
+            // up is repaired before the switch is drawn. Launch repairs it too; this covers the state
+            // arriving while the app is already running.
+            AutomaticBackupRepair.repairIfNeeded(vault: passphraseVault)
             backupState = AutomaticBackupPreferences.state(in: .standard)
             // The first iCloud lookup can block, so it runs off the main thread.
             iCloudAvailable = await Task.detached(priority: .utility) {

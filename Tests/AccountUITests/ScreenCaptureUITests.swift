@@ -523,9 +523,13 @@ final class ScreenCaptureUITests: XCTestCase {
             if refusal.waitForExistence(timeout: 10) {
                 shot(app, "07b-backup-passphrase-refusal-\(suffix)")
             } else {
-                XCTAssertEqual(
-                    automaticBackup.value as? String, "1",
-                    "The sheet neither refused the passphrase nor turned automatic backup on, so there is no state to photograph. \(app.debugDescription)"
+                // The switch cannot be read back here: this capture launches with
+                // -automaticBackupEnabled NO, and a launch argument sits in the argument domain, which
+                // wins over the value the app writes. So a saved passphrase would still read off. What
+                // can be read is that the sheet closed without a refusal.
+                XCTAssertFalse(
+                    passphrase.exists,
+                    "The sheet neither refused the passphrase nor closed, so there is no state to photograph. \(app.debugDescription)"
                 )
                 shot(app, "07b-backup-passphrase-accepted-\(suffix)")
             }

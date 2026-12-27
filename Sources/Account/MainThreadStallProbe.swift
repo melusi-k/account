@@ -13,6 +13,10 @@ import Foundation
 ///
 /// Off unless the diagnostic flag is on, like every other part of the timings file, and inert twice
 /// over: a caller never has to know whether it is already running.
+///
+/// It measures foreground time only. A suspended app cannot resume a tick, so the gap across a
+/// suspension would be recorded as a stall as long as the suspension and would mean nothing; the app
+/// stops the probe when the scene leaves the foreground and starts it again on return.
 @MainActor
 enum MainThreadStallProbe {
     /// A gap this long is the actor being unavailable, not a tick arriving late by a hair.

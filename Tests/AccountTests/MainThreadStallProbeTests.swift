@@ -47,20 +47,27 @@ struct MainThreadStallProbeTests {
         let directory = temporaryDirectory()
         WalkthroughTimingsLog.clear(in: directory)
 
-        MainThreadStallProbe.note(gapMilliseconds: 260, enabled: true, in: directory)
+        MainThreadStallProbe.note(gapMilliseconds: 260)
 
         #expect(WalkthroughTimingsLog.lines(in: directory).isEmpty)
         #expect(MainThreadStallProbe.recentStalls.count == 1)
     }
 
-    @Test("A gap long enough to be the actor held is written where it happened")
-    func aHeldActorIsWrittenImmediately() {
+    @Test("Even a long gap is written only beside the event it explains, never on its own")
+    func aLongGapWaitsForItsEvent() {
         MainThreadStallProbe.resetRecentStalls()
         let directory = temporaryDirectory()
         WalkthroughTimingsLog.clear(in: directory)
+        let now = Date()
 
-        MainThreadStallProbe.note(gapMilliseconds: 1400, enabled: true, in: directory)
+        MainThreadStallProbe.note(gapMilliseconds: 1400, at: now)
+        // A run whose note field is never focused must add nothing to the file: the measured steps
+        // are what the timings screen is for, and a page of stalls moves them out of reach.
+        #expect(WalkthroughTimingsLog.lines(in: directory).isEmpty)
 
+        let written = MainThreadStallProbe.recordWorstRecentStall(before: now, enabled: true, in: directory)
+
+        #expect(written == 1400)
         let lines = WalkthroughTimingsLog.lines(in: directory)
         #expect(lines.count == 1)
         #expect(lines.first?.contains("main-thread-stall 1400.0ms") == true)
@@ -73,7 +80,7 @@ struct MainThreadStallProbeTests {
         WalkthroughTimingsLog.clear(in: directory)
 
         for step in 1...12 {
-            MainThreadStallProbe.note(gapMilliseconds: 200 + Double(step), enabled: true, in: directory)
+            MainThreadStallProbe.note(gapMilliseconds: 200 + Double(step))
         }
 
         #expect(MainThreadStallProbe.recentStalls.count == MainThreadStallProbe.recentLimit)
@@ -88,9 +95,9 @@ struct MainThreadStallProbeTests {
         WalkthroughTimingsLog.clear(in: directory)
         let now = Date()
 
-        MainThreadStallProbe.note(gapMilliseconds: 200, at: now.addingTimeInterval(-0.2), enabled: true, in: directory)
-        MainThreadStallProbe.note(gapMilliseconds: 900, at: now.addingTimeInterval(-0.1), enabled: true, in: directory)
-        MainThreadStallProbe.note(gapMilliseconds: 300, at: now.addingTimeInterval(-0.05), enabled: true, in: directory)
+        MainThreadStallProbe.note(gapMilliseconds: 200, at: now.addingTimeInterval(-0.2))
+        MainThreadStallProbe.note(gapMilliseconds: 900, at: now.addingTimeInterval(-0.1))
+        MainThreadStallProbe.note(gapMilliseconds: 300, at: now.addingTimeInterval(-0.05))
 
         let written = MainThreadStallProbe.recordWorstRecentStall(before: now, enabled: true, in: directory)
 
@@ -108,7 +115,7 @@ struct MainThreadStallProbeTests {
         WalkthroughTimingsLog.clear(in: directory)
         let now = Date()
 
-        MainThreadStallProbe.note(gapMilliseconds: 900, at: now.addingTimeInterval(-10), enabled: true, in: directory)
+        MainThreadStallProbe.note(gapMilliseconds: 900, at: now.addingTimeInterval(-10))
 
         let written = MainThreadStallProbe.recordWorstRecentStall(before: now, enabled: true, in: directory)
 

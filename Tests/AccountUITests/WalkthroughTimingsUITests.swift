@@ -184,12 +184,22 @@ final class WalkthroughTimingsUITests: XCTestCase {
 
     /// Scrolls until the element exists and can be tapped, and fails loudly if it never does.
     @MainActor
+    /// Finds a row anywhere in the list, searching from the top down.
+    ///
+    /// The steps are looked for in the order they are named, and the first of them, `answer-total`,
+    /// is the last line of the file, so the list is already at its end by the time the others are
+    /// looked for. Swiping only downwards from there cannot reach a row above the window, and the
+    /// file grows with every publish, so one screenful of it is not the same as the whole of it.
+    /// This starts at the top and then sweeps to the end before failing.
     private func scrollToFind(_ element: XCUIElement, in app: XCUIApplication, limit: Int = 15) -> Bool {
-        var scrolls = 0
-        while !(element.exists && element.isHittable) && scrolls < limit {
-            let list = app.collectionViews.firstMatch
+        let list = app.collectionViews.firstMatch
+        for _ in 0..<limit {
+            if element.exists && element.isHittable { return true }
+            if list.exists { list.swipeDown() } else { app.swipeDown() }
+        }
+        for _ in 0..<limit {
+            if element.exists && element.isHittable { return true }
             if list.exists { list.swipeUp() } else { app.swipeUp() }
-            scrolls += 1
         }
         return element.exists && element.isHittable
     }

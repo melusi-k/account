@@ -27,9 +27,9 @@ struct FirstLaunchSetupView: View {
     @State private var reminderPermissionAsked = false
     @State private var backupOfferAnswered = false
     @State private var askingForBackupPassphrase = false
-    @State private var backupPassphrase = ""
-    @State private var backupConfirm = ""
-    @State private var backupPassphraseError: String?
+    /// The two passphrase fields and the refusal line, in one value so the refusal can be retired when
+    /// the text changes rather than outliving it (#447).
+    @State private var passphraseEntry = OnboardingPassphraseEntry()
     /// Which passphrase field holds the keyboard. The keyboard carries its own Done button, so the
     /// confirmation button underneath can be reached without knowing that Return closes it (#432).
     @FocusState private var focusedBackupField: BackupPassphraseField?
@@ -110,15 +110,21 @@ struct FirstLaunchSetupView: View {
                         // The offer asks for the passphrase before it turns anything on, so the
                         // preference can never be on without a secret behind it (#432).
                         VStack(alignment: .leading, spacing: 0) {
-                            SecureField(OnboardingBackupOffer.passphrasePrompt, text: $backupPassphrase)
+                            SecureField(OnboardingBackupOffer.passphrasePrompt, text: $passphraseEntry.passphrase)
                                 .focused($focusedBackupField, equals: .passphrase)
                                 .accessibilityIdentifier("OnboardingBackupPassphraseField")
+                                .onChange(of: passphraseEntry.passphrase) { _, _ in
+                                    passphraseEntry.textDidChange()
+                                }
                         }
                         .accessibilityElement(children: .contain)
                         VStack(alignment: .leading, spacing: 0) {
-                            SecureField(OnboardingBackupOffer.confirmPrompt, text: $backupConfirm)
+                            SecureField(OnboardingBackupOffer.confirmPrompt, text: $passphraseEntry.confirm)
                                 .focused($focusedBackupField, equals: .confirm)
                                 .accessibilityIdentifier("OnboardingBackupConfirmField")
+                                .onChange(of: passphraseEntry.confirm) { _, _ in
+                                    passphraseEntry.textDidChange()
+                                }
                         }
                         .accessibilityElement(children: .contain)
                         // The warning is its own row, not the section footer: a footer's second Text is
@@ -129,8 +135,8 @@ struct FirstLaunchSetupView: View {
                         Text(OnboardingBackupOffer.passphraseFooter)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
-                        if let backupPassphraseError {
-                            Text(backupPassphraseError).foregroundStyle(.red)
+                        if let refusal = passphraseEntry.refusal {
+                            Text(refusal).foregroundStyle(.red)
                         }
                         Button(OnboardingBackupOffer.passphraseConfirmTitle) {
                             enableAutomaticBackup()
@@ -138,16 +144,12 @@ struct FirstLaunchSetupView: View {
                         .accessibilityIdentifier("OnboardingBackupConfirmButton")
                         Button("Cancel") {
                             askingForBackupPassphrase = false
-                            backupPassphrase = ""
-                            backupConfirm = ""
-                            backupPassphraseError = nil
+                            passphraseEntry = OnboardingPassphraseEntry()
                         }
                         .accessibilityIdentifier("OnboardingBackupCancelButton")
                     } else {
                         Button(OnboardingBackupOffer.enableTitle) {
-                            backupPassphrase = ""
-                            backupConfirm = ""
-                            backupPassphraseError = nil
+                            passphraseEntry = OnboardingPassphraseEntry()
                             askingForBackupPassphrase = true
                         }
                         .accessibilityIdentifier("OnboardingBackupEnableButton")
@@ -207,13 +209,11 @@ struct FirstLaunchSetupView: View {
     private func enableAutomaticBackup() {
         do {
             try OnboardingBackupOffer.apply(.enable,
-                                            passphrase: backupPassphrase,
-                                            confirm: backupConfirm,
+                                            passphrase: passphraseEntry.passphrase,
+                                            confirm: passphraseEntry.confirm,
                                             vault: backupPassphraseVault,
                                             defaults: .standard)
-            backupPassphrase = ""
-            backupConfirm = ""
-            backupPassphraseError = nil
+            passphraseEntry = OnboardingPassphraseEntry()
             askingForBackupPassphrase = false
             backupOfferAnswered = true
             // Focus is deliberately not cleared here. The fields go away when
@@ -221,7 +221,7 @@ struct FirstLaunchSetupView: View {
             // keyboard tap invoked dismisses the keyboard, which lifts the form under the finger that
             // dismissed it - and the row that arrives there is "Save and start".
         } catch {
-            backupPassphraseError = OnboardingBackupOffer.message(for: error)
+            passphraseEntry.record(refusal: OnboardingBackupOffer.message(for: error))
         }
     }
 

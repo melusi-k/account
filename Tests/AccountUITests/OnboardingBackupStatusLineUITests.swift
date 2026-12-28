@@ -20,7 +20,10 @@ final class OnboardingBackupStatusLineUITests: XCTestCase {
     @MainActor
     func testTurningBackupOnFromThePassphraseStepShowsTheStatusLine() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-hasCompletedFirstLaunchSetup", "NO", "-automaticBackupEnabled", "NO"]
+        // No -automaticBackupEnabled argument: it would sit in the argument domain and mask what the app
+        // writes, and the whole point of this walk is what the screen says with the preference the app
+        // itself set. The simulator state is fresh, so nothing else has touched it.
+        app.launchArguments = ["-hasCompletedFirstLaunchSetup", "NO"]
         app.launch()
 
         XCTAssertTrue(app.staticTexts["Welcome"].waitForExistence(timeout: 15))
@@ -91,21 +94,11 @@ final class OnboardingBackupStatusLineUITests: XCTestCase {
             "The setup screen closed when automatic backup was turned on. \(app.debugDescription)"
         )
 
-        // The line itself cannot be read on this launch: this test starts the app with
-        // -automaticBackupEnabled NO, and a launch argument sits in the argument domain, which wins over
-        // the value the app writes. So the same screen would say "Backup stays off" with a passphrase
-        // saved behind it. Relaunching without the argument reads what a person would actually see.
-        app.terminate()
-        let relaunched = XCUIApplication()
-        relaunched.launchArguments = []
-        relaunched.launch()
+        // The line itself, read in this session, before anything else touches the screen. This is the
+        // assertion #449 is about: the person turned backup on and the setup screen has to say so.
         XCTAssertTrue(
-            relaunched.staticTexts["Welcome"].waitForExistence(timeout: 15),
-            "The relaunch did not come back to the setup screen, so the status line could not be read. \(relaunched.debugDescription)"
-        )
-        XCTAssertTrue(
-            relaunched.staticTexts["Automatic backup is on."].waitForExistence(timeout: 10),
-            "The status line does not say automatic backup is on, with the preference written and the passphrase saved. \(relaunched.debugDescription)"
+            app.staticTexts["Automatic backup is on."].waitForExistence(timeout: 10),
+            "The status line does not say automatic backup is on, with the preference written and the passphrase saved. \(app.debugDescription)"
         )
     }
 

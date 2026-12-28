@@ -286,6 +286,7 @@ enum IncomeError: Error, Equatable {
     case expectedAmountRequired
     case amountNotPositive
     case invalidAmountText
+    case ambiguousAmountSeparator
     case sourceNotFound
     case eventNotFound
     case receiptNotFound

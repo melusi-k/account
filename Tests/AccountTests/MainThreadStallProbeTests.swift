@@ -30,6 +30,92 @@ struct MainThreadStallProbeTests {
         #expect(MainThreadStallProbe.isRunning == false)
     }
 
+    private func temporaryDirectory() -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("stall-probe-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    // The file is the thing the owner reads. One line per hiccup filled it during a real run and
+    // pushed the measured steps out of it, so what is written is bounded on purpose and these
+    // cases hold that boundary.
+
+    @Test("A hiccup is held in memory, not written, so the file keeps room for the measured steps")
+    func aHiccupIsHeldRatherThanWritten() {
+        MainThreadStallProbe.resetRecentStalls()
+        let directory = temporaryDirectory()
+        WalkthroughTimingsLog.clear(in: directory)
+
+        MainThreadStallProbe.note(gapMilliseconds: 260, enabled: true, in: directory)
+
+        #expect(WalkthroughTimingsLog.lines(in: directory).isEmpty)
+        #expect(MainThreadStallProbe.recentStalls.count == 1)
+    }
+
+    @Test("A gap long enough to be the actor held is written where it happened")
+    func aHeldActorIsWrittenImmediately() {
+        MainThreadStallProbe.resetRecentStalls()
+        let directory = temporaryDirectory()
+        WalkthroughTimingsLog.clear(in: directory)
+
+        MainThreadStallProbe.note(gapMilliseconds: 1400, enabled: true, in: directory)
+
+        let lines = WalkthroughTimingsLog.lines(in: directory)
+        #expect(lines.count == 1)
+        #expect(lines.first?.contains("main-thread-stall 1400.0ms") == true)
+    }
+
+    @Test("The held gaps are bounded, so a busy session cannot grow them without limit")
+    func theHeldGapsAreBounded() {
+        MainThreadStallProbe.resetRecentStalls()
+        let directory = temporaryDirectory()
+        WalkthroughTimingsLog.clear(in: directory)
+
+        for step in 1...12 {
+            MainThreadStallProbe.note(gapMilliseconds: 200 + Double(step), enabled: true, in: directory)
+        }
+
+        #expect(MainThreadStallProbe.recentStalls.count == MainThreadStallProbe.recentLimit)
+        #expect(MainThreadStallProbe.recentStalls.last?.milliseconds == 212)
+        #expect(WalkthroughTimingsLog.lines(in: directory).isEmpty)
+    }
+
+    @Test("A focus loss writes the one gap that explains it, and forgets the rest")
+    func aFocusLossWritesTheWorstRecentGap() {
+        MainThreadStallProbe.resetRecentStalls()
+        let directory = temporaryDirectory()
+        WalkthroughTimingsLog.clear(in: directory)
+        let now = Date()
+
+        MainThreadStallProbe.note(gapMilliseconds: 200, at: now.addingTimeInterval(-0.2), enabled: true, in: directory)
+        MainThreadStallProbe.note(gapMilliseconds: 900, at: now.addingTimeInterval(-0.1), enabled: true, in: directory)
+        MainThreadStallProbe.note(gapMilliseconds: 300, at: now.addingTimeInterval(-0.05), enabled: true, in: directory)
+
+        let written = MainThreadStallProbe.recordWorstRecentStall(before: now, enabled: true, in: directory)
+
+        #expect(written == 900)
+        let lines = WalkthroughTimingsLog.lines(in: directory)
+        #expect(lines.count == 1)
+        #expect(lines.first?.contains("main-thread-stall 900.0ms") == true)
+        #expect(MainThreadStallProbe.recentStalls.isEmpty)
+    }
+
+    @Test("A gap from before the window is not offered as the cause of a focus loss")
+    func anOldGapIsNotBlamedForAFocusLoss() {
+        MainThreadStallProbe.resetRecentStalls()
+        let directory = temporaryDirectory()
+        WalkthroughTimingsLog.clear(in: directory)
+        let now = Date()
+
+        MainThreadStallProbe.note(gapMilliseconds: 900, at: now.addingTimeInterval(-10), enabled: true, in: directory)
+
+        let written = MainThreadStallProbe.recordWorstRecentStall(before: now, enabled: true, in: directory)
+
+        #expect(written == nil)
+        #expect(WalkthroughTimingsLog.lines(in: directory).isEmpty)
+    }
+
     @Test("The probe starts once when the flag is on, and stops")
     func probeStartsAndStops() {
         MainThreadStallProbe.stop()

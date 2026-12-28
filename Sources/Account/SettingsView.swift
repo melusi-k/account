@@ -351,6 +351,13 @@ struct SettingsView: View {
             // #197: the first publish happened at launch, before this switch could be on. Its number
             // is written now, so a device run carries both the cold cost and the warm ones.
             if isOn { WalkthroughSignposts.flushFirstPublishIfNeeded() }
+            // #197: the stall probe runs only while the diagnostic flag is on, so turning logging off
+            // stops measuring as well as writing.
+            if isOn {
+                MainThreadStallProbe.startIfEnabled()
+            } else {
+                MainThreadStallProbe.stop()
+            }
         }
     }
 

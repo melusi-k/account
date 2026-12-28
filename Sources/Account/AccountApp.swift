@@ -119,6 +119,9 @@ struct AccountApp: App {
             case .success(let container):
                 ContentView()
                     .modelContainer(container)
+                    // #197: when the diagnostic flag is already on at launch, the stall probe starts
+                    // with the app rather than waiting for the switch to be touched again.
+                    .task { MainThreadStallProbe.startIfEnabled() }
             case .failure(let error):
                 DataStoreRecoveryView(error: error) {
                     opener.retry()
@@ -130,6 +133,16 @@ struct AccountApp: App {
             // app was suspended does not sit there for a whole session.
             if phase == .active {
                 SharedEvidenceInboxSweeper.sweep()
+            }
+            // #197: the probe measures time the main actor was unavailable, and a suspended app is
+            // not that. A tick that could not be resumed while the app was in the background would
+            // otherwise be recorded as a stall as long as the suspension, which would be the loudest
+            // line in the log and would mean nothing. Stopped on leaving the foreground and started
+            // again with a fresh baseline on return, so the log only ever holds foreground time.
+            if phase == .active {
+                MainThreadStallProbe.startIfEnabled()
+            } else {
+                MainThreadStallProbe.stop()
             }
         }
     }

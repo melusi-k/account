@@ -304,6 +304,19 @@ struct MonthlyWalkthroughView: View {
                         .accessibilityIdentifier("walkthrough.note")
                         .disabled(entry.answer == nil)
                         .onSubmit { saveNoteIfPossible() }
+                        // #197: the file has to say when the field held focus and when it lost it,
+                        // or "the field stopped accepting input" is the only thing a log can report.
+                        .onChange(of: noteFieldFocused) { _, focused in
+                            if focused {
+                                WalkthroughTimingsLog.mark(WalkthroughSignposts.Marker.noteFocusGained)
+                            } else {
+                                // What the actor was doing just before focus went is the thing a
+                                // stall has to be read against, so the worst recent gap is written
+                                // beside the loss rather than on its own (#197).
+                                MainThreadStallProbe.recordWorstRecentStall()
+                                WalkthroughTimingsLog.mark(WalkthroughSignposts.Marker.noteFocusLost)
+                            }
+                        }
                     if entry.answer == nil {
                         Text("Choose an answer first; the note saves with it.")
                             .font(.footnote)
@@ -585,7 +598,12 @@ struct MonthlyWalkthroughView: View {
     /// Put focus back on the note field after a reload rebuilt the page under the keyboard.
     /// Only restores focus that was already there: this never steals it from anywhere else.
     private func restoreNoteFocus(_ hadFocus: Bool) {
+        // #197: a restore is worth a line only when there was focus to put back. Writing one for
+        // every rebuild that had none said "nothing to restore" each time, which is not an event,
+        // and it filled the timings list until the measured steps it sits beside could not be
+        // reached on the screen. A field that lost focus says so through the focus markers above.
         guard hadFocus else { return }
+        WalkthroughTimingsLog.mark(WalkthroughSignposts.Marker.noteFocusRestored)
         Task { @MainActor in
             noteFieldFocused = true
         }

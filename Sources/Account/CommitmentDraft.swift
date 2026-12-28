@@ -110,7 +110,7 @@ enum CommitmentDraftValidation {
                 // "enter it as a number" which reading the app refused (#467).
                 issues.append(CommitmentDraftIssue(
                     field: .amount,
-                    message: "That comma could be a thousands separator or a decimal point. Type the amount without it, or group every three digits, for example 1234567 or 1,234,567."
+                    message: CurrencyPrecision.ambiguousSeparatorGuidance
                 ))
             case .failure(.invalidNumber):
                 issues.append(CommitmentDraftIssue(field: .amount, message: "Enter the amount as a number, for example 1250 or 1250.50."))

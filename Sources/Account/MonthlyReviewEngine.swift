@@ -21,12 +21,12 @@ enum MonthlyReviewEngine {
             periodStartISO: report.periodStartISO,
             periodEndISO: report.periodEndISO,
             sections: [
-                incomeSection(period: period, report: report, explanations: explanations, in: context)
+                try incomeSection(period: period, report: report, explanations: explanations, in: context)
                     .section(report: report),
                 try commitmentSection(period: period, today: today, explanations: explanations, in: context, evidence: evidence)
                     .section(report: report),
                 categorySection(report: report, explanations: explanations).section(report: report),
-                savingsSection(period: period, explanations: explanations, in: context).section(report: report)
+                try savingsSection(period: period, explanations: explanations, in: context).section(report: report)
             ]
         )
     }
@@ -76,10 +76,14 @@ enum MonthlyReviewEngine {
         report: BudgetVersusActual,
         explanations: [String: String],
         in context: ModelContext
-    ) -> SectionDraft {
+    ) throws -> SectionDraft {
         // The expectation events and the receipts behind each currency, so the line names its sources.
-        let events = (try? IncomeManagement.events(in: context, period: period)) ?? []
-        let receipts = (try? IncomeManagement.receipts(in: context, period: period)) ?? []
+        // Both are read, not swallowed: a source list built from a failed read names the wrong records,
+        // and the review is supposed to be the place a figure can be traced back (#393).
+        try MonthlyReviewReadFault.check(MonthlyReviewReadFault.Read.incomeEvents)
+        let events = try IncomeManagement.events(in: context, period: period)
+        try MonthlyReviewReadFault.check(MonthlyReviewReadFault.Read.incomeReceipts)
+        let receipts = try IncomeManagement.receipts(in: context, period: period)
 
         let codes = Set(report.plannedIncome.keys).union(report.receivedIncome.keys).sorted()
         let lines = codes.map { code -> ReviewLine in
@@ -205,8 +209,11 @@ enum MonthlyReviewEngine {
         period: AccountingPeriod,
         explanations: [String: String],
         in context: ModelContext
-    ) -> SectionDraft {
-        let goals = (try? SavingsGoalManagement.goals(in: context, includeArchived: true)) ?? []
+    ) throws -> SectionDraft {
+        // A failed read here used to arrive as "no goals are configured" and the section printed that
+        // sentence over what was really a read that did not happen (#393).
+        try MonthlyReviewReadFault.check(MonthlyReviewReadFault.Read.savingsGoals)
+        let goals = try SavingsGoalManagement.goals(in: context, includeArchived: true)
         guard !goals.isEmpty else {
             return SectionDraft(
                 kind: .savings,
@@ -224,11 +231,13 @@ enum MonthlyReviewEngine {
         // category row of 1000, and February carrying the -400 in its own row. The goal's progress is
         // the running balance and nets by link instead (FIN-11). Two figures for one period, side by
         // side and disagreeing, is the thing this avoids.
-        let periodRows = (try? TransactionManagement.transactions(in: period, in: context)) ?? []
+        try MonthlyReviewReadFault.check(MonthlyReviewReadFault.Read.periodTransactions)
+        let periodRows = try TransactionManagement.transactions(in: period, in: context)
 
         var lines: [ReviewLine] = []
         for goal in goals {
-            let contributions = (try? SavingsGoalManagement.contributions(forGoalID: goal.id, in: context)) ?? []
+            try MonthlyReviewReadFault.check(MonthlyReviewReadFault.Read.savingsContributions)
+            let contributions = try SavingsGoalManagement.contributions(forGoalID: goal.id, in: context)
             let contributionIDs = Set(contributions.map(\.id))
             var contributed: [String: Decimal] = [:]
             var thisPeriod: [TransactionRecord] = []

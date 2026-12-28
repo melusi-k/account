@@ -307,11 +307,15 @@ struct MonthlyWalkthroughView: View {
                         // #197: the file has to say when the field held focus and when it lost it,
                         // or "the field stopped accepting input" is the only thing a log can report.
                         .onChange(of: noteFieldFocused) { _, focused in
-                            WalkthroughTimingsLog.mark(
-                                focused
-                                    ? WalkthroughSignposts.Marker.noteFocusGained
-                                    : WalkthroughSignposts.Marker.noteFocusLost
-                            )
+                            if focused {
+                                WalkthroughTimingsLog.mark(WalkthroughSignposts.Marker.noteFocusGained)
+                            } else {
+                                // What the actor was doing just before focus went is the thing a
+                                // stall has to be read against, so the worst recent gap is written
+                                // beside the loss rather than on its own (#197).
+                                MainThreadStallProbe.recordWorstRecentStall()
+                                WalkthroughTimingsLog.mark(WalkthroughSignposts.Marker.noteFocusLost)
+                            }
                         }
                     if entry.answer == nil {
                         Text("Choose an answer first; the note saves with it.")
@@ -596,6 +600,11 @@ struct MonthlyWalkthroughView: View {
     private func restoreNoteFocus(_ hadFocus: Bool) {
         // #197: whether there was focus to restore is the difference between a field that was rebuilt
         // under the keyboard and a field that was never focused, so the file records which happened.
+        if !hadFocus {
+            // A field that was never focused is the other half of the fault, and the actor's state
+            // at that moment is as much part of it as it is for a loss.
+            MainThreadStallProbe.recordWorstRecentStall()
+        }
         WalkthroughTimingsLog.mark(
             hadFocus
                 ? WalkthroughSignposts.Marker.noteFocusRestored

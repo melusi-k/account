@@ -15,6 +15,19 @@ env:
 
 on:
   workflow_dispatch:
+    inputs:
+      suite:
+        description: 'Which walkthrough run records the file'
+        type: choice
+        options:
+          # The timings test photographs the screen and answers one entry. It never focuses the note
+          # field, so it cannot show what happens to focus during typing.
+          - timings
+          # The labelled journey types a note, which is where #197's focus loss happens. It runs with
+          # -walkthroughSignpostsEnabled YES of its own accord, so the file carries the stall and
+          # focus markers that a diagnosis needs.
+          - journey
+        default: timings
 
 permissions:
   contents: write
@@ -56,15 +69,20 @@ jobs:
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
             CODE_SIGNING_ALLOWED=NO
 
-      - name: Run the timings capture
+      - name: Run the walkthrough capture
         run: |
           set -o pipefail
           xcrun simctl ui "${{ steps.simulator.outputs.id }}" appearance light
+          if [ "${{ inputs.suite }}" = "journey" ]; then
+            ONLY=(-only-testing:AccountUITests/ReminderAndAccessibilityUITests/testTheMonthlyAccountAndHistoryJourneyUsesLabelledControlsOnly)
+          else
+            ONLY=(-only-testing:AccountUITests/WalkthroughTimingsUITests)
+          fi
           xcodebuild test-without-building \
             -project account.xcodeproj \
             -scheme Account \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
-            -only-testing:AccountUITests/WalkthroughTimingsUITests \
+            "${ONLY[@]}" \
             -resultBundlePath "$RUNNER_TEMP/Timings.xcresult" \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/timings.log"
 
@@ -139,7 +157,18 @@ jobs:
             echo "- Head this was taken from: \`${{ github.sha }}\`"
             echo "- Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
             echo ""
-            echo "The images show the screen with nothing recorded and with one answer recorded."
+            echo "Suite: ${{ inputs.suite }}"
+            echo ""
+            echo "With \`timings\` the images show the screen with nothing recorded and with one answer recorded."
+            echo "With \`journey\` the file is what the labelled journey wrote while it typed a note, which is"
+            echo "where #197's focus loss happens. A main-thread-stall line immediately before a"
+            echo "note-focus-lost means the app held the main thread at that moment."
+            echo ""
+            echo "A focus loss with no stall in front of it is inconclusive, not the opposite finding: the"
+            echo "probe keeps only gaps over 150ms and looks back three seconds, so a brief stall, one just"
+            echo "outside that window, or a focus change from outside the app leaves the same shape. Read"
+            echo "the lines around the loss before concluding anything from it."
+            echo ""
             echo "walkthrough-timings.log is the file the app wrote, which is what the export hands out."
           } > "docs/timings/$BRANCH/README.md"
           git add "docs/timings/$BRANCH"

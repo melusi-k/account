@@ -318,6 +318,8 @@ enum AccountCopy {
         switch CurrencyPrecision.validate(trimmed, currencyCode: currencyCode) {
         case .success(let amount):
             return amount
+        case .failure(.ambiguousSeparator):
+            throw FinancialAccountError.ambiguousAmountSeparator
         case .failure:
             throw FinancialAccountError.invalidAmountText
         }
@@ -344,6 +346,8 @@ enum AccountCopy {
             return "An opening balance needs the date it was true on."
         case .openingBalanceDateWithoutBalance:
             return "An opening date without an opening balance says nothing. Add the amount or clear the date."
+        case .ambiguousAmountSeparator:
+            return CurrencyPrecision.ambiguousSeparatorGuidance
         case .invalidAmountText:
             return "Enter an amount like 1200.00, with no currency symbol."
         case .accountInUse(let count):

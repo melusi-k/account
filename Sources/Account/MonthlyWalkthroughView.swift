@@ -598,19 +598,12 @@ struct MonthlyWalkthroughView: View {
     /// Put focus back on the note field after a reload rebuilt the page under the keyboard.
     /// Only restores focus that was already there: this never steals it from anywhere else.
     private func restoreNoteFocus(_ hadFocus: Bool) {
-        // #197: whether there was focus to restore is the difference between a field that was rebuilt
-        // under the keyboard and a field that was never focused, so the file records which happened.
-        if !hadFocus {
-            // A field that was never focused is the other half of the fault, and the actor's state
-            // at that moment is as much part of it as it is for a loss.
-            MainThreadStallProbe.recordWorstRecentStall()
-        }
-        WalkthroughTimingsLog.mark(
-            hadFocus
-                ? WalkthroughSignposts.Marker.noteFocusRestored
-                : WalkthroughSignposts.Marker.noteFocusNotRestored
-        )
+        // #197: a restore is worth a line only when there was focus to put back. Writing one for
+        // every rebuild that had none said "nothing to restore" each time, which is not an event,
+        // and it filled the timings list until the measured steps it sits beside could not be
+        // reached on the screen. A field that lost focus says so through the focus markers above.
         guard hadFocus else { return }
+        WalkthroughTimingsLog.mark(WalkthroughSignposts.Marker.noteFocusRestored)
         Task { @MainActor in
             noteFieldFocused = true
         }

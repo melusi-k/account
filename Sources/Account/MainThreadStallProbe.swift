@@ -18,18 +18,19 @@ import Foundation
 /// suspension would be recorded as a stall as long as the suspension and would mean nothing; the app
 /// stops the probe when the scene leaves the foreground and starts it again on return.
 ///
-/// It does not write every gap it sees. A starved simulator hiccups constantly, and a file with a
+/// It does not write the gaps it sees. A starved simulator hiccups constantly, and a file with a
 /// line per hiccup buries the measured steps it is meant to sit beside: the first version of this
-/// filled the file's 400-line budget during one run, and the answer's own steps fell out of it. So a
-/// gap is held in memory, only a gap long enough to be the actor genuinely held is written on its
-/// own, and the gaps before a focus loss are written beside that loss, which is the moment they are
-/// there to explain.
+/// filled the file's 400-line budget during one run, and the answer's own steps fell out of it. The
+/// second version wrote only the longest gaps and still added rows to every run, which moved the
+/// steps out of reach of the test that asserts they are on the screen.
+///
+/// So a gap is held in memory and written only beside the event it explains: a note field that lost
+/// focus, or one that was not given it back. A run where neither happens writes nothing from here at
+/// all, and the file keeps exactly the measured steps it had before this existed.
 @MainActor
 enum MainThreadStallProbe {
     /// A gap this long is the actor being unavailable, not a tick arriving late by a hair.
     static let thresholdMilliseconds: Double = 150
-    /// A gap this long is the actor held rather than a hiccup, and is written to the file on its own.
-    static let recordThresholdMilliseconds: Double = 1000
     /// How often the probe asks to be resumed: short enough that a stall is measured from its start.
     static let tickMilliseconds: UInt64 = 50
     /// How many gaps are kept in memory to answer "what was the actor doing just before this?".
@@ -72,27 +73,14 @@ enum MainThreadStallProbe {
         recentStalls.removeAll()
     }
 
-    /// Takes one measured gap. Held in memory unless it is long enough to be the actor held, in
-    /// which case it is written where it happened.
-    static func note(
-        gapMilliseconds: Double,
-        at date: Date = .now,
-        enabled: Bool = WalkthroughSignposts.isEnabled(),
-        in directory: URL? = nil
-    ) {
+    /// Takes one measured gap and holds it. Nothing is written here: a gap is only worth a line when
+    /// there is an event beside it to read it against, which is what `recordWorstRecentStall` does.
+    static func note(gapMilliseconds: Double, at date: Date = .now) {
         guard gapMilliseconds > thresholdMilliseconds else { return }
         recentStalls.append(Stall(milliseconds: gapMilliseconds, at: date))
         if recentStalls.count > recentLimit {
             recentStalls.removeFirst(recentStalls.count - recentLimit)
         }
-        guard gapMilliseconds >= recordThresholdMilliseconds else { return }
-        WalkthroughTimingsLog.record(
-            WalkthroughSignposts.Marker.mainThreadStall,
-            milliseconds: gapMilliseconds,
-            enabled: enabled,
-            in: directory,
-            now: date
-        )
     }
 
     /// Writes the one gap that best explains what just happened, and forgets what it read.

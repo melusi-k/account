@@ -78,6 +78,13 @@ final class FirstLaunchBackupPassphraseUITests: XCTestCase {
                 "The \(name) field holds \(value.count) characters, not \(expectedLength), so what was typed did not land in it. \(app.debugDescription)"
             )
         }
+        // #447: the refusal belongs to the text that was submitted, so it has to be gone once the fields
+        // hold different text. It used to stay on screen while the person typed the matching passphrase,
+        // telling someone who was correcting the mistake that they were still wrong.
+        XCTAssertFalse(
+            refusal.exists,
+            "The refusal is still on screen after both fields were corrected. \(app.debugDescription)"
+        )
         // The action that turns backup on sits on the keyboard itself, so the walk taps a control whose
         // position cannot move with the form. The button in the form stays for people who tap it; this
         // is a second way to do the same thing.

@@ -116,6 +116,7 @@ enum FinancialAccountError: Error, Equatable {
     case openingBalanceNeedsADate
     case openingBalanceDateWithoutBalance
     case invalidAmountText
+    case ambiguousAmountSeparator
     case accountInUse(count: Int)
 }
 

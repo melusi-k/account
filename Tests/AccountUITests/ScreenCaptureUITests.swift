@@ -318,7 +318,12 @@ final class ScreenCaptureUITests: XCTestCase {
             // stayed open, and the "Rent" the test then waited on was the text in the form rather
             // than a row in the list. It could never become hittable, which is the failure the
             // capture has been reporting at line 91.
-            "-uiTestStoreName", "capture-\(dark ? "dark" : "light")-\(UUID().uuidString)"
+            "-uiTestStoreName", "capture-\(dark ? "dark" : "light")-\(UUID().uuidString)",
+            // #197: this tour types into `walkthrough.note`, which is where the field has twice
+            // stopped taking input. With the signposts on, the app writes the note field's focus and
+            // any main-actor stall to its timings file, so the next occurrence of that arrives with
+            // the lines before the loss rather than as a screenshot of a stuck keyboard.
+            "-walkthroughSignpostsEnabled", "YES"
         ]
         // The appearance is not passed here. `-AppleInterfaceStyle Dark` stopped being honoured by
         // this simulator and Xcode combination, and the dark pass went on publishing light images

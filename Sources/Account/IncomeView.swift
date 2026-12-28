@@ -788,6 +788,8 @@ enum IncomeCopy {
         switch CurrencyPrecision.validate(trimmed, currencyCode: currencyCode) {
         case .success(let amount):
             return amount
+        case .failure(.ambiguousSeparator):
+            throw IncomeError.ambiguousAmountSeparator
         case .failure:
             throw IncomeError.invalidAmountText
         }
@@ -804,6 +806,8 @@ enum IncomeCopy {
             return "A repeating source needs an expected amount. Choose irregular if what arrives varies."
         case .amountNotPositive:
             return "Enter an amount greater than zero."
+        case .ambiguousAmountSeparator:
+            return CurrencyPrecision.ambiguousSeparatorGuidance
         case .invalidAmountText:
             return "Enter an amount like 1200.00 or 1200,00, with no currency symbol."
         case .sourceNotFound:

@@ -33,6 +33,24 @@ final class OnboardingBackupStatusLineUITests: XCTestCase {
         )
         enableButton.tap()
 
+        // The way into this form that is already green on main, from FirstLaunchBackupPassphraseUITests:
+        // submit it empty first, so the refusal lands and the form settles, then fill both fields and
+        // submit again. Typing straight after the offer's tap left the confirmation field under the
+        // keyboard with nothing focused, twice (runs 52143453015 and 52185993630), and this walk is about
+        // #449, not about the typing.
+        let confirmButton = app.buttons["OnboardingBackupConfirmButton"]
+        scrollToElement(confirmButton, in: app)
+        XCTAssertTrue(
+            confirmButton.waitForExistence(timeout: 15),
+            "The passphrase step has no confirmation button. \(app.debugDescription)"
+        )
+        confirmButton.tap()
+        let refusal = app.staticTexts["The two passphrases must match and neither can be empty."]
+        XCTAssertTrue(
+            refusal.waitForExistence(timeout: 15),
+            "An empty passphrase did not say why. \(app.debugDescription)"
+        )
+
         let passphrase = app.secureTextFields["OnboardingBackupPassphraseField"]
         scrollToElement(passphrase, in: app)
         XCTAssertTrue(
@@ -43,32 +61,26 @@ final class OnboardingBackupStatusLineUITests: XCTestCase {
         passphrase.typeText("correct horse battery")
         let confirmField = app.secureTextFields["OnboardingBackupConfirmField"]
         XCTAssertTrue(
-            confirmField.waitForExistence(timeout: 10),
+            confirmField.waitForExistence(timeout: 15),
             "The confirmation field is missing. \(app.debugDescription)"
         )
-        // A tap on a field that is sliding into place, or that still sits under the keyboard, leaves nothing
-        // focused and typing throws "Neither element nor any descendant has keyboard focus" instead of
-        // telling us anything about the screen (run 52143453015). Bring it into view, tap, and only type
-        // once the keyboard is up.
-        scrollToElement(confirmField, in: app)
         confirmField.tap()
-        if !app.keyboards.element.waitForExistence(timeout: 3) {
-            confirmField.tap()
-            XCTAssertTrue(
-                app.keyboards.element.waitForExistence(timeout: 3),
-                "The confirmation field never took focus. \(app.debugDescription)"
+        confirmField.typeText("correct horse battery")
+
+        // What the fields actually hold, before anything is tapped. A secure field masks its value, so the
+        // length is what can be checked: a field that never received the text still reports its
+        // placeholder, and a typing fault would otherwise be indistinguishable from an enable fault.
+        for field in [passphrase, confirmField] {
+            let value = (field.value as? String) ?? ""
+            XCTAssertFalse(
+                value.isEmpty || value.contains("passphrase") || value.contains("Repeat"),
+                "The passphrase did not reach the field. \(app.debugDescription)"
             )
         }
-        confirmField.typeText("correct horse battery")
 
         // The button in the form, not the one on the keyboard: #449 recorded the sheet closing from this
         // one too, and this is the path a person takes when the button is not under the keyboard.
-        let confirmButton = app.buttons["OnboardingBackupConfirmButton"]
         scrollToElement(confirmButton, in: app)
-        XCTAssertTrue(
-            confirmButton.waitForExistence(timeout: 15),
-            "The passphrase step has no confirmation button. \(app.debugDescription)"
-        )
         confirmButton.tap()
 
         // #449 is about the screen: turning backup on must leave the person in setup, where the status

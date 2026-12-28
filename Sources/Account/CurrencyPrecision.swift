@@ -34,6 +34,10 @@ enum CurrencyPrecision {
         minorUnits[currencyCode]
     }
 
+    /// What to tell the person when a separator could be a decimal point or a thousands separator. One
+    /// string, used by every amount field, so the guidance is the same wherever an amount is typed (#467).
+    static let ambiguousSeparatorGuidance = "That comma could be a thousands separator or a decimal point. Type the amount without it, or group every three digits, for example 1234567 or 1,234,567."
+
     /// Characters a person uses to group digits, always grouping and never a decimal point.
     static let groupingCharacters: Set<Character> = [" ", "\u{00A0}", "\u{202F}", "\u{2019}", "'"]
 

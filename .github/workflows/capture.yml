@@ -243,6 +243,29 @@ jobs:
             exit 1
           fi
 
+      - name: Collect the timings the app wrote
+        # #197: this tour types into `walkthrough.note`, which is where the field has stopped taking
+        # input. With the signposts on it writes its focus changes and any main-actor stall to this
+        # file, and a screenshot of a stuck keyboard is not evidence. The file comes from the app's
+        # own container on the simulator, the same one the timings capture publishes.
+        if: always()
+        run: |
+          mkdir -p shots
+          CONTAINER="$(xcrun simctl get_app_container "${{ steps.simulator.outputs.id }}" com.melusi.account data 2>/dev/null || true)"
+          if [ -z "$CONTAINER" ]; then
+            echo "The app container was not found on the simulator, so no timings file could be collected."
+            exit 0
+          fi
+          LOG="$CONTAINER/Library/Application Support/walkthrough-timings.log"
+          if [ -f "$LOG" ]; then
+            cp "$LOG" shots/walkthrough-timings.log
+            echo "---- walkthrough-timings.log ----"
+            cat shots/walkthrough-timings.log
+            echo "---------------------------------"
+          else
+            echo "No walkthrough-timings.log was written by this run."
+          fi
+
       - name: Publish the screenshots on a branch
         if: always()
         env:
@@ -258,7 +281,7 @@ jobs:
           mkdir -p "docs/screenshots/$BRANCH"
           # The manifest carries the mapping from export to name, so it is published with the set:
           # if a name is ever rewritten, the original is still recoverable (#445).
-          find shots -maxdepth 2 \( -name '*.png' -o -name 'manifest-*.json' \) -exec cp {} "docs/screenshots/$BRANCH/" \;
+          find shots -maxdepth 2 \( -name '*.png' -o -name 'manifest-*.json' -o -name 'walkthrough-timings.log' \) -exec cp {} "docs/screenshots/$BRANCH/" \;
           # The set names the head it shot, and says so if main moved while the run was going.
           # A screenshot set that implies a build it was not taken from is worse than none.
           HEAD_SHA="${{ github.sha }}"
@@ -276,6 +299,13 @@ jobs:
             echo "- Triggered by: ${{ github.event_name }}"
             echo "- main at publish time: \`$TIP\`"
             echo "- main moved during the run: $MOVED"
+            if [ -f "docs/screenshots/$BRANCH/walkthrough-timings.log" ]; then
+              echo ""
+              echo "walkthrough-timings.log is what the app wrote while the tour typed into the note field"
+              echo "(#197). A main-thread-stall line immediately before a note-focus-lost means the app held"
+              echo "the main thread at that moment. A focus loss with no stall in front of it is"
+              echo "inconclusive: the probe keeps only gaps over 150ms and looks back three seconds."
+            fi
           } > "docs/screenshots/$BRANCH/README.md"
           ls -la "docs/screenshots/$BRANCH"
           git add docs/screenshots

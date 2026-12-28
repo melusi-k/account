@@ -55,10 +55,9 @@ enum WalkthroughSignposts {
         /// only that typing failed afterwards.
         static let noteFocusGained = "note-focus-gained"
         static let noteFocusLost = "note-focus-lost"
-        /// Whether a reload put focus back, which is the difference between a field that was rebuilt
-        /// and a field that was never focused in the first place.
+        /// Whether a reload put focus back. Only written when there was focus to put back: a reload
+        /// with none is not an event, and a line for it filled the timings list.
         static let noteFocusRestored = "note-focus-restored"
-        static let noteFocusNotRestored = "note-focus-not-restored"
 
         static let all: [String] = [
             loggingEnabled,
@@ -67,8 +66,7 @@ enum WalkthroughSignposts {
             mainThreadStall,
             noteFocusGained,
             noteFocusLost,
-            noteFocusRestored,
-            noteFocusNotRestored
+            noteFocusRestored
         ]
     }
 

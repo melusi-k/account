@@ -40,13 +40,17 @@ struct WalkthroughNoteFocus: Equatable {
 
     /// The page is about to be rebuilt under the keyboard. True means put focus back afterwards.
     ///
-    /// Today's rule, kept exactly as the view had it so the test beside it can fail before the rule
-    /// changes: focus comes back only when the field still had it at the moment of the rebuild.
+    /// A reload asks for the caret back while the person still wants it, whether or not the field
+    /// happened to hold focus at that instant. The rule used to read the last observation instead
+    /// of the person's intent, so the moment a rebuild dropped focus the page could never ask for
+    /// it again - which is the state run 52512301257 ended in.
     mutating func pageWillRebuild(_ rebuild: Rebuild) -> Bool {
         switch rebuild {
         case .reload:
-            guard fieldHasFocus else { return false }
+            guard noteWantsFocus else { return false }
         case .answerTapped:
+            // The person's own hand left the field for a button. Putting the keyboard back under
+            // that finger is not what they asked for, so this keeps the old rule.
             guard fieldHasFocus else { return false }
         }
         restoresRequested += 1

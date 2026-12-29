@@ -348,13 +348,13 @@ final class ScreenCaptureUITests: XCTestCase {
             // refusal" would be unreadable by name alone (#443, #445).
             let enableBackup = app.buttons["OnboardingBackupEnableButton"]
             XCTAssertTrue(
-                scrollToFind(enableBackup, in: app),
+                scrollFormToFind(enableBackup, in: app),
                 "The first-launch offer has no button that turns automatic backup on, so the passphrase refusal cannot be photographed. \(app.debugDescription)"
             )
             enableBackup.tap()
             let confirmBackup = app.buttons["OnboardingBackupConfirmButton"]
             XCTAssertTrue(
-                scrollToFind(confirmBackup, in: app),
+                scrollFormToFind(confirmBackup, in: app),
                 "Accepting the offer did not show the passphrase step, so the refusal cannot be photographed. \(app.debugDescription)"
             )
             confirmBackup.tap()
@@ -367,7 +367,7 @@ final class ScreenCaptureUITests: XCTestCase {
             // Back to the unanswered offer, so the rest of the capture starts where it used to.
             let cancelOffer = app.buttons["OnboardingBackupCancelButton"]
             XCTAssertTrue(
-                scrollToFind(cancelOffer, in: app),
+                scrollFormToFind(cancelOffer, in: app),
                 "The passphrase step has no Cancel button, so the capture cannot get back to the offer. \(app.debugDescription)"
             )
             cancelOffer.tap()
@@ -695,6 +695,27 @@ final class ScreenCaptureUITests: XCTestCase {
     /// A SwiftUI List keeps rows below the fold out of the accessibility tree, so a plain wait finds
     /// nothing on a long screen. That is not a failure the run reports: the capture simply ends one
     /// screen short and publishes a clean set without it, which is how the comparison screen was
+    /// Scroll the first-launch form by dragging inside it, and say whether `element` got there.
+    ///
+    /// Not `scrollToFind`: that falls back to an app-level swipe, and on this form an app-level swipe can
+    /// land on "Save and start" and finish setup before the offer is reached - the hazard the onboarding
+    /// walks already document. The drag starts on the rows near the top and stays inside the container.
+    @MainActor
+    private func scrollFormToFind(_ element: XCUIElement, in app: XCUIApplication, limit: Int = 12) -> Bool {
+        var scrolls = 0
+        while !(element.exists && element.isHittable) && scrolls < limit {
+            let container = app.collectionViews.firstMatch.exists
+                ? app.collectionViews.firstMatch
+                : app.tables.firstMatch
+            guard container.exists else { break }
+            let start = container.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+            let end = container.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.35))
+            start.press(forDuration: 0.05, thenDragTo: end)
+            scrolls += 1
+        }
+        return element.exists && element.isHittable
+    }
+
     /// missing from run 15 even though the step was there. Scrolling to the row is the same thing a
     /// person does, and it is what the first-launch step already does for "Save and start".
     @MainActor

@@ -146,6 +146,18 @@ final class IncomeEditUITests: XCTestCase {
 
         XCTAssertTrue(app.navigationBars["Income"].waitForExistence(timeout: 15), "Saving the receipt edit did not return to the income screen. \(app.debugDescription)")
 
+        // #482: the app can refuse this save with its own error alert and keep the old amount, and
+        // XCTest's interruption handling dismisses that alert as an obstacle, so the run reports only
+        // that the value did not change. Name the app's own words here, before the next tap dismisses
+        // them. The wait is only as long as the alert took to appear on the run that failed (about
+        // three seconds after the list came back), and it costs that on a passing run.
+        let saveErrorAlert = app.alerts["Income"].firstMatch
+        if saveErrorAlert.waitForExistence(timeout: 5) {
+            let alertWords = ([saveErrorAlert.label] + saveErrorAlert.staticTexts.allElementsBoundByIndex.map(\.label))
+                .joined(separator: " | ")
+            XCTFail("The app raised its own error alert while saving the edited receipt: \(alertWords)")
+        }
+
         let reopenedRow = app.staticTexts["Not expected"].firstMatch
         XCTAssertTrue(reopenedRow.waitForExistence(timeout: 15), "The received row disappeared after the edit. \(app.debugDescription)")
         reopenedRow.tap()

@@ -26,6 +26,10 @@ struct CommitmentDraftValidationTests {
         draft.categoryID = UUID()
         draft.kind = .onceOff
         draft.onceOffDueDate = try date("2027-01-15")
+        // A currency, or the first issue is the missing one and the separator is never reached:
+        // the run on 29 December failed here with "Choose a currency for the amount." instead of
+        // the guidance this test is about.
+        draft.currencyCode = "ZAR"
         draft.amountText = "1234,567"
 
         let issues = CommitmentDraftValidation.issues(in: draft)

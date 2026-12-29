@@ -28,6 +28,10 @@ struct MonthlyWalkthroughView: View {
     /// typed, which is how the note ends up holding a prefix ("Paid from t" on run e95e68a). The
     /// field's identity is already pinned to the entry; this keeps the keyboard pointed at it too.
     @FocusState private var noteFieldFocused: Bool
+    /// #197: whether a rebuild of the page should give the note field its focus back. The rule
+    /// lives in `WalkthroughNoteFocus` so it can be read and tested without a simulator, and every
+    /// path that rebuilds the page asks it rather than deciding for itself.
+    @State private var noteFocus = WalkthroughNoteFocus()
     @State private var saveError: String?
     @State private var loadError: String?
     @State private var carryForwardEntry: WalkthroughEntry?
@@ -307,6 +311,7 @@ struct MonthlyWalkthroughView: View {
                         // #197: the file has to say when the field held focus and when it lost it,
                         // or "the field stopped accepting input" is the only thing a log can report.
                         .onChange(of: noteFieldFocused) { _, focused in
+                            noteFocus.focusChanged(focused)
                             if focused {
                                 WalkthroughTimingsLog.mark(WalkthroughSignposts.Marker.noteFocusGained)
                             } else {
@@ -346,6 +351,8 @@ struct MonthlyWalkthroughView: View {
             .padding()
         }
         .onChange(of: currentIndex) { _, _ in
+            // A different entry is a different field: the caret is not ours to keep.
+            noteFocus.movedToAnotherEntry()
             noteDraft.move(to: entries, at: currentIndex)
         }
     }
@@ -533,7 +540,7 @@ struct MonthlyWalkthroughView: View {
         // come back in milliseconds, so this is where the rest of the screen's work would show up.
         let interval = WalkthroughSignposts.begin(WalkthroughSignposts.Step.reloadEntries)
         defer { interval.end() }
-        let noteHadFocus = noteFieldFocused
+        let restoreFocus = noteFocus.pageWillRebuild(.reload)
         do {
             entries = try MonthlyAccountStore.walkthroughEntries(
                 for: accountID,
@@ -546,7 +553,7 @@ struct MonthlyWalkthroughView: View {
             pendingChanges = (try? AccountHistoryStore.pendingChanges(workingAccountID: accountID, in: modelContext)) ?? []
             loadLatestCompleted()
             refreshAnswerComparison()
-            restoreNoteFocus(noteHadFocus)
+            restoreNoteFocus(restoreFocus)
         } catch {
             loadError = "The account could not be reloaded. \(error.localizedDescription)"
         }
@@ -558,7 +565,7 @@ struct MonthlyWalkthroughView: View {
         // blocks the main thread while a note is being typed.
         let total = WalkthroughSignposts.begin(WalkthroughSignposts.Step.answerTotal)
         defer { total.end() }
-        let noteHadFocus = noteFieldFocused
+        let restoreFocus = noteFocus.pageWillRebuild(.answerTapped)
         do {
             try WalkthroughSignposts.measure(WalkthroughSignposts.Step.answerWrite) {
                 try MonthlyAccountStore.recordAnswer(
@@ -582,7 +589,7 @@ struct MonthlyWalkthroughView: View {
             pendingChanges = WalkthroughSignposts.measure(WalkthroughSignposts.Step.answerPending) {
                 (try? AccountHistoryStore.pendingChanges(workingAccountID: accountID, in: modelContext)) ?? []
             }
-            restoreNoteFocus(noteHadFocus)
+            restoreNoteFocus(restoreFocus)
             if currentIndex < entries.count,
                MonthlyAccountEngine.requiresOnceOffDecision(entries[currentIndex]) {
                 carryForwardEntry = entries[currentIndex]
@@ -595,14 +602,16 @@ struct MonthlyWalkthroughView: View {
         }
     }
 
-    /// Put focus back on the note field after a reload rebuilt the page under the keyboard.
-    /// Only restores focus that was already there: this never steals it from anywhere else.
-    private func restoreNoteFocus(_ hadFocus: Bool) {
+    /// Put focus back on the note field after a rebuild took it away.
+    ///
+    /// `shouldRestore` comes from `WalkthroughNoteFocus`, which is the only place that decides.
+    /// Nothing here decides for itself, and nothing here steals focus from anywhere else.
+    private func restoreNoteFocus(_ shouldRestore: Bool) {
         // #197: a restore is worth a line only when there was focus to put back. Writing one for
         // every rebuild that had none said "nothing to restore" each time, which is not an event,
         // and it filled the timings list until the measured steps it sits beside could not be
         // reached on the screen. A field that lost focus says so through the focus markers above.
-        guard hadFocus else { return }
+        guard shouldRestore else { return }
         WalkthroughTimingsLog.mark(WalkthroughSignposts.Marker.noteFocusRestored)
         Task { @MainActor in
             noteFieldFocused = true

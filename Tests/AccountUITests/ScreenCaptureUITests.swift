@@ -338,6 +338,44 @@ final class ScreenCaptureUITests: XCTestCase {
         // First launch, as it actually opens.
         if app.staticTexts["Welcome"].waitForExistence(timeout: 30) {
             shot(app, "01-first-launch-\(suffix)")
+
+            // #447: the passphrase refusal on the onboarding offer. It belongs to the text that was
+            // submitted and retires when either field changes, so the shot is taken while it is still
+            // the answer - immediately after the empty submit, before anything else touches the form.
+            //
+            // The name says onboarding: the set already has 07b-backup-passphrase-refusal, which is the
+            // Settings sheet's Keychain refusal (#453), and two images called "backup passphrase
+            // refusal" would be unreadable by name alone (#443, #445).
+            let enableBackup = app.buttons["OnboardingBackupEnableButton"]
+            XCTAssertTrue(
+                scrollFormToFind(enableBackup, in: app),
+                "The first-launch offer has no button that turns automatic backup on, so the passphrase refusal cannot be photographed. \(app.debugDescription)"
+            )
+            enableBackup.tap()
+            let confirmBackup = app.buttons["OnboardingBackupConfirmButton"]
+            XCTAssertTrue(
+                scrollFormToFind(confirmBackup, in: app),
+                "Accepting the offer did not show the passphrase step, so the refusal cannot be photographed. \(app.debugDescription)"
+            )
+            confirmBackup.tap()
+            XCTAssertTrue(
+                app.staticTexts["The two passphrases must match and neither can be empty."].waitForExistence(timeout: 15),
+                "An empty passphrase did not produce the refusal line, so there is nothing to photograph. \(app.debugDescription)"
+            )
+            shot(app, "01b-onboarding-passphrase-refusal-\(suffix)")
+
+            // Back to the unanswered offer, so the rest of the capture starts where it used to.
+            let cancelOffer = app.buttons["OnboardingBackupCancelButton"]
+            XCTAssertTrue(
+                scrollFormToFind(cancelOffer, in: app),
+                "The passphrase step has no Cancel button, so the capture cannot get back to the offer. \(app.debugDescription)"
+            )
+            cancelOffer.tap()
+            XCTAssertTrue(
+                enableBackup.waitForExistence(timeout: 10),
+                "Cancelling the passphrase step did not bring the offer back. \(app.debugDescription)"
+            )
+
             let saveButton = app.buttons["Save and start"]
             var scrolls = 0
             while !saveButton.isHittable && scrolls < 12 {
@@ -668,6 +706,28 @@ final class ScreenCaptureUITests: XCTestCase {
             // to a row that is not there.
             let list = app.collectionViews.firstMatch
             if list.exists { list.swipeUp() } else { app.swipeUp() }
+            scrolls += 1
+        }
+        return element.exists && element.isHittable
+    }
+
+    /// Scroll the first-launch form by dragging inside it, and say whether `element` got there.
+    ///
+    /// Not `scrollToFind`: that falls back to an app-level swipe, and on this form an app-level swipe
+    /// can land on "Save and start" and finish setup before the offer is reached - the hazard the
+    /// onboarding walks already document. The drag starts near the top of the form's own scroll
+    /// container and stays inside it, so it can only move the form.
+    @MainActor
+    private func scrollFormToFind(_ element: XCUIElement, in app: XCUIApplication, limit: Int = 12) -> Bool {
+        var scrolls = 0
+        while !(element.exists && element.isHittable) && scrolls < limit {
+            let container = app.collectionViews.firstMatch.exists
+                ? app.collectionViews.firstMatch
+                : app.tables.firstMatch
+            guard container.exists else { break }
+            let start = container.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+            let end = container.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.35))
+            start.press(forDuration: 0.05, thenDragTo: end)
             scrolls += 1
         }
         return element.exists && element.isHittable

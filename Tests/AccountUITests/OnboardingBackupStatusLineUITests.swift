@@ -96,8 +96,16 @@ final class OnboardingBackupStatusLineUITests: XCTestCase {
 
         // The line itself, read in this session, before anything else touches the screen. This is the
         // assertion #449 is about: the person turned backup on and the setup screen has to say so.
+        //
+        // Scroll the form to the row before waiting on it. A SwiftUI List keeps rows below the fold out
+        // of the accessibility tree, so a plain wait cannot tell a row below the fold from a row that is
+        // not there. Run 52293014474 (attempt 3) failed exactly here with the setup screen still up and a
+        // "Backup" label at the bottom edge of the screen, which is the row above this one. The drag only
+        // ever moves the form, so it cannot finish setup.
+        let statusLine = app.staticTexts["Automatic backup is on."]
+        scrollToElement(statusLine, in: app)
         XCTAssertTrue(
-            app.staticTexts["Automatic backup is on."].waitForExistence(timeout: 10),
+            statusLine.waitForExistence(timeout: 10),
             "The status line does not say automatic backup is on, with the preference written and the passphrase saved. \(app.debugDescription)"
         )
     }

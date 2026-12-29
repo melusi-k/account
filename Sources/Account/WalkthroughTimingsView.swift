@@ -47,6 +47,15 @@ struct WalkthroughTimingsView: View {
                             if let milliseconds = step.milliseconds {
                                 Text(Self.milliseconds(milliseconds))
                                     .font(.footnote.monospaced())
+                                if step.count > 1 {
+                                    // How many times this step was recorded, which is what says
+                                    // whether the number beside it is one answer or the latest of
+                                    // several.
+                                    Text("\u{00d7}\(step.count)")
+                                        .font(.footnote)
+                                        .foregroundStyle(.secondary)
+                                        .accessibilityIdentifier("walkthroughTimings.step.\(step.name).count")
+                                }
                             } else {
                                 Text("not recorded")
                                     .font(.footnote)
@@ -57,7 +66,7 @@ struct WalkthroughTimingsView: View {
                 } header: {
                     Text("Steps")
                 } footer: {
-                    Text("The latest reading of each step an answer measures, in the order the answer takes them. A step reads not recorded until an answer has written it.")
+                    Text("The latest reading of each step an answer measures, in the order the answer takes them, with how many times it was recorded. A step reads not recorded until an answer has written it.")
                 }
 
                 Section {

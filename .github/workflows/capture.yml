@@ -111,7 +111,19 @@ jobs:
           # needs, and the test itself now fails an image whose pixels do not match its name.
           run_pass() {
             local appearance="$1"; shift
+            # Each pass starts with an app of its own. The pass before leaves its app running, and a
+            # new test session that attaches to that instance does not get the launch arguments it
+            # asked for: on 29 December the dark pass opened on a completed setup, with no Welcome
+            # screen and an empty list, and its first screenshot request hung until it timed out
+            # (#484, runs 52464383498 and 52487170540, both at ScreenCaptureUITests.swift:678).
+            # Terminating the app and removing its container before the pass, and terminating it
+            # after, is what makes a pass start where it says it starts.
+            xcrun simctl terminate "$DEVICE" com.melusi.account >/dev/null 2>&1 || true
+            xcrun simctl uninstall "$DEVICE" com.melusi.account >/dev/null 2>&1 || true
             xcrun simctl ui "$DEVICE" appearance "$appearance"
+            # The appearance change repaints the whole device, and launching into it puts the first
+            # screenshot of the pass in the middle of that repaint.
+            sleep 5
             xcodebuild test-without-building \
               -project account.xcodeproj \
               -scheme Account \
@@ -119,6 +131,10 @@ jobs:
               "$@" \
               -resultBundlePath "$RUNNER_TEMP/Capture-$appearance.xcresult" \
               CODE_SIGNING_ALLOWED=NO 2>&1 | tee -a "$RUNNER_TEMP/capture.log"
+            local status=$?
+            # Leave nothing behind for the next pass, whether this one passed or failed.
+            xcrun simctl terminate "$DEVICE" com.melusi.account >/dev/null 2>&1 || true
+            return "$status"
           }
 
           # Light first: the tour's light test, the comparison screen and, on a manual "all" dispatch,
@@ -291,6 +307,7 @@ jobs:
           else
             MOVED="yes, main is now $TIP"
           fi
+          APPEARANCES="$(find "docs/screenshots/$BRANCH" -name '*-light.png' -o -name '*-dark.png' | sed -E 's/.*-(light|dark)\.png/\1/' | sort -u | tr '\n' ' ')"
           {
             echo "# Screenshots from run ${{ github.run_number }}"
             echo ""
@@ -299,6 +316,7 @@ jobs:
             echo "- Triggered by: ${{ github.event_name }}"
             echo "- main at publish time: \`$TIP\`"
             echo "- main moved during the run: $MOVED"
+            echo "- appearances present: $APPEARANCES"
             if [ -f "docs/screenshots/$BRANCH/walkthrough-timings.log" ]; then
               echo ""
               echo "walkthrough-timings.log is what the app wrote while the tour typed into the note field"
@@ -308,6 +326,25 @@ jobs:
             fi
           } > "docs/screenshots/$BRANCH/README.md"
           ls -la "docs/screenshots/$BRANCH"
+          # A set that carries one appearance and not the other is worse than no set: its name says
+          # the screens were checked in both and the missing half reads as "nothing to see" (#484).
+          # A run that asked for the tour therefore publishes nothing unless both passes produced
+          # images; the run is red either way, and its images stay in the result bundle.
+          EXPECTED=()
+          case "${{ inputs.screen }}" in
+            comparison|plan|commitments|historical) EXPECTED=() ;;
+            *) EXPECTED=(light dark) ;;
+          esac
+          MISSING=()
+          for appearance in "${EXPECTED[@]}"; do
+            count="$(find "docs/screenshots/$BRANCH" -name "*-$appearance.png" | wc -l | tr -d ' ')"
+            echo "--- $appearance images: $count"
+            if [ "$count" -eq 0 ]; then MISSING+=("$appearance"); fi
+          done
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            echo "This run asked for both appearances and produced no ${MISSING[*]} images, so the set is half of one and is not published." >&2
+            exit 1
+          fi
           git add docs/screenshots
           git commit -m "Screenshots from run ${{ github.run_number }}" || echo "nothing to commit"
           git push origin "HEAD:refs/heads/$BRANCH"

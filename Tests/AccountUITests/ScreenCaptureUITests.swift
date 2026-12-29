@@ -335,55 +335,61 @@ final class ScreenCaptureUITests: XCTestCase {
 
         let suffix = dark ? "dark" : "light"
 
-        // First launch, as it actually opens.
-        if app.staticTexts["Welcome"].waitForExistence(timeout: 30) {
-            shot(app, "01-first-launch-\(suffix)")
+        // First launch, as it actually opens. This used to be an `if`: a pass that opened on a
+        // completed setup skipped the shot and took every later screen anyway, so the set was
+        // published without its first screen and nothing said so (#484, run 52464383498). A pass
+        // that cannot photograph the screen it starts on is a red run, not a shorter set.
+        XCTAssertTrue(
+            app.staticTexts["Welcome"].waitForExistence(timeout: 30),
+            "The first-launch screen did not open, so this pass is not starting where the set says it does. \(app.debugDescription)"
+        )
+        shot(app, "01-first-launch-\(suffix)")
 
-            // #447: the passphrase refusal on the onboarding offer. It belongs to the text that was
-            // submitted and retires when either field changes, so the shot is taken while it is still
-            // the answer - immediately after the empty submit, before anything else touches the form.
-            //
-            // The name says onboarding: the set already has 07b-backup-passphrase-refusal, which is the
-            // Settings sheet's Keychain refusal (#453), and two images called "backup passphrase
-            // refusal" would be unreadable by name alone (#443, #445).
-            let enableBackup = app.buttons["OnboardingBackupEnableButton"]
-            XCTAssertTrue(
-                scrollFormToFind(enableBackup, in: app),
-                "The first-launch offer has no button that turns automatic backup on, so the passphrase refusal cannot be photographed. \(app.debugDescription)"
-            )
-            enableBackup.tap()
-            let confirmBackup = app.buttons["OnboardingBackupConfirmButton"]
-            XCTAssertTrue(
-                scrollFormToFind(confirmBackup, in: app),
-                "Accepting the offer did not show the passphrase step, so the refusal cannot be photographed. \(app.debugDescription)"
-            )
-            confirmBackup.tap()
-            XCTAssertTrue(
-                app.staticTexts["The two passphrases must match and neither can be empty."].waitForExistence(timeout: 15),
-                "An empty passphrase did not produce the refusal line, so there is nothing to photograph. \(app.debugDescription)"
-            )
-            shot(app, "01b-onboarding-passphrase-refusal-\(suffix)")
+        // #447: the passphrase refusal on the onboarding offer. It belongs to the text that was
+        // submitted and retires when either field changes, so the shot is taken while it is still
+        // the answer - immediately after the empty submit, before anything else touches the form.
+        //
+        // The name says onboarding: the set already has 07b-backup-passphrase-refusal, which is the
+        // Settings sheet's Keychain refusal (#453), and two images called "backup passphrase
+        // refusal" would be unreadable by name alone (#443, #445).
+        let enableBackup = app.buttons["OnboardingBackupEnableButton"]
+        XCTAssertTrue(
+            scrollFormToFind(enableBackup, in: app),
+            "The first-launch offer has no button that turns automatic backup on, so the passphrase refusal cannot be photographed. \(app.debugDescription)"
+        )
+        enableBackup.tap()
+        let confirmBackup = app.buttons["OnboardingBackupConfirmButton"]
+        XCTAssertTrue(
+            scrollFormToFind(confirmBackup, in: app),
+            "Accepting the offer did not show the passphrase step, so the refusal cannot be photographed. \(app.debugDescription)"
+        )
+        confirmBackup.tap()
+        XCTAssertTrue(
+            app.staticTexts["The two passphrases must match and neither can be empty."].waitForExistence(timeout: 15),
+            "An empty passphrase did not produce the refusal line, so there is nothing to photograph. \(app.debugDescription)"
+        )
+        shot(app, "01b-onboarding-passphrase-refusal-\(suffix)")
 
-            // Back to the unanswered offer, so the rest of the capture starts where it used to.
-            let cancelOffer = app.buttons["OnboardingBackupCancelButton"]
-            XCTAssertTrue(
-                scrollFormToFind(cancelOffer, in: app),
-                "The passphrase step has no Cancel button, so the capture cannot get back to the offer. \(app.debugDescription)"
-            )
-            cancelOffer.tap()
-            XCTAssertTrue(
-                enableBackup.waitForExistence(timeout: 10),
-                "Cancelling the passphrase step did not bring the offer back. \(app.debugDescription)"
-            )
+        // Back to the unanswered offer, so the rest of the capture starts where it used to.
+        let cancelOffer = app.buttons["OnboardingBackupCancelButton"]
+        XCTAssertTrue(
+            scrollFormToFind(cancelOffer, in: app),
+            "The passphrase step has no Cancel button, so the capture cannot get back to the offer. \(app.debugDescription)"
+        )
+        cancelOffer.tap()
+        XCTAssertTrue(
+            enableBackup.waitForExistence(timeout: 10),
+            "Cancelling the passphrase step did not bring the offer back. \(app.debugDescription)"
+        )
 
-            let saveButton = app.buttons["Save and start"]
-            var scrolls = 0
-            while !saveButton.isHittable && scrolls < 12 {
-                app.swipeUp()
-                scrolls += 1
-            }
-            saveButton.tap()
-        }
+        let saveButton = app.buttons["Save and start"]
+        // The form's own drag, not `app.swipeUp()`: an app-level swipe on this form lands on the row
+        // under its centre, and that row is the submit row that finishes setup.
+        XCTAssertTrue(
+            scrollFormToFind(saveButton, in: app),
+            "The first-launch form has no Save and start row, so setup cannot be finished. \(app.debugDescription)"
+        )
+        saveButton.tap()
 
         XCTAssertTrue(app.tabBars.buttons["Commitments"].waitForExistence(timeout: 30))
         // The store is this capture's own only while the app honours `-uiTestStoreName`. If it stops,

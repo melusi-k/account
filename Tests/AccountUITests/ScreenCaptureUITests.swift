@@ -695,27 +695,6 @@ final class ScreenCaptureUITests: XCTestCase {
     /// A SwiftUI List keeps rows below the fold out of the accessibility tree, so a plain wait finds
     /// nothing on a long screen. That is not a failure the run reports: the capture simply ends one
     /// screen short and publishes a clean set without it, which is how the comparison screen was
-    /// Scroll the first-launch form by dragging inside it, and say whether `element` got there.
-    ///
-    /// Not `scrollToFind`: that falls back to an app-level swipe, and on this form an app-level swipe can
-    /// land on "Save and start" and finish setup before the offer is reached - the hazard the onboarding
-    /// walks already document. The drag starts on the rows near the top and stays inside the container.
-    @MainActor
-    private func scrollFormToFind(_ element: XCUIElement, in app: XCUIApplication, limit: Int = 12) -> Bool {
-        var scrolls = 0
-        while !(element.exists && element.isHittable) && scrolls < limit {
-            let container = app.collectionViews.firstMatch.exists
-                ? app.collectionViews.firstMatch
-                : app.tables.firstMatch
-            guard container.exists else { break }
-            let start = container.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
-            let end = container.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.35))
-            start.press(forDuration: 0.05, thenDragTo: end)
-            scrolls += 1
-        }
-        return element.exists && element.isHittable
-    }
-
     /// missing from run 15 even though the step was there. Scrolling to the row is the same thing a
     /// person does, and it is what the first-launch step already does for "Save and start".
     @MainActor
@@ -727,6 +706,28 @@ final class ScreenCaptureUITests: XCTestCase {
             // to a row that is not there.
             let list = app.collectionViews.firstMatch
             if list.exists { list.swipeUp() } else { app.swipeUp() }
+            scrolls += 1
+        }
+        return element.exists && element.isHittable
+    }
+
+    /// Scroll the first-launch form by dragging inside it, and say whether `element` got there.
+    ///
+    /// Not `scrollToFind`: that falls back to an app-level swipe, and on this form an app-level swipe
+    /// can land on "Save and start" and finish setup before the offer is reached - the hazard the
+    /// onboarding walks already document. The drag starts near the top of the form's own scroll
+    /// container and stays inside it, so it can only move the form.
+    @MainActor
+    private func scrollFormToFind(_ element: XCUIElement, in app: XCUIApplication, limit: Int = 12) -> Bool {
+        var scrolls = 0
+        while !(element.exists && element.isHittable) && scrolls < limit {
+            let container = app.collectionViews.firstMatch.exists
+                ? app.collectionViews.firstMatch
+                : app.tables.firstMatch
+            guard container.exists else { break }
+            let start = container.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+            let end = container.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.35))
+            start.press(forDuration: 0.05, thenDragTo: end)
             scrolls += 1
         }
         return element.exists && element.isHittable

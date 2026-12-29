@@ -127,6 +127,24 @@ jobs:
           if [[ -n "$REQUESTED_HEAD" ]]; then
             SHA="$(gh api "repos/$REPO/commits/$REQUESTED_HEAD" --jq .sha)"
             say "back-fill requested for $REQUESTED_HEAD, resolved to \`$SHA\`"
+            # Only a head on main's first-parent chain can ever be settled. As of 2026-12-29 the
+            # settle step pays a record only when the release carries that head on the release's own
+            # first-parent chain, so a record for any other head would stay open with nothing that
+            # could close it, and this workflow would be the thing breaking its own invariant that
+            # an open debt means a head still owes a release. A merge of main into a pull request
+            # branch is the case that produced this: it reaches main as a second parent, so it is
+            # carried by every later release and settled by none of them.
+            git rev-list --first-parent "$TIP" > "$RUNNER_TEMP/main-chain.txt"
+            if ! grep -Fxq "$SHA" "$RUNNER_TEMP/main-chain.txt"; then
+              if git cat-file -e "$SHA^{commit}" 2>/dev/null && git merge-base --is-ancestor "$SHA" "$TIP"; then
+                WHY="it is carried into main as a second parent, not on main's first-parent chain"
+              else
+                WHY="it is not in main's history"
+              fi
+              say "refused the back-fill for $SHA: $WHY"
+              say "a release settles only heads on its own first-parent chain, so a record for this head could never close"
+              exit 1
+            fi
             record_debt "$SHA" "recorded on request, for the record"
             exit 0
           fi

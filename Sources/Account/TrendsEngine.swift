@@ -128,7 +128,7 @@ enum TrendsEngine {
                 counts: counts,
                 categories: categories
             ))
-            totals += counts
+            totals = totals + counts
         }
 
         return TrendsSummary(

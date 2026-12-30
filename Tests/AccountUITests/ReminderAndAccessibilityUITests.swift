@@ -45,7 +45,7 @@ final class ReminderAndAccessibilityUITests: XCTestCase {
     @MainActor
     private func waitForTransitionsToSettle(_ app: XCUIApplication, timeout: TimeInterval = 10) {
         let deadline = Date().addingTimeInterval(timeout)
-        while !app.sheets.isEmpty && Date() < deadline {
+        while app.sheets.count > 0 && Date() < deadline {
             Thread.sleep(forTimeInterval: 0.2)
         }
     }

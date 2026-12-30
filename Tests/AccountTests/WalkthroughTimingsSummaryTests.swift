@@ -17,7 +17,7 @@ struct WalkthroughTimingsSummaryTests {
         let summary = WalkthroughTimingsSummary(lines: [])
         #expect(summary.steps.map(\.name) == WalkthroughSignposts.Step.all.map { String(describing: $0) })
         #expect(summary.steps.allSatisfy { !$0.isRecorded })
-        #expect(summary.steps.allSatisfy { $0.isEmpty })
+        #expect(summary.steps.allSatisfy { $0.count == 0 })
         #expect(summary.markers.isEmpty)
         #expect(summary.lineCount == 0)
     }
@@ -56,7 +56,7 @@ struct WalkthroughTimingsSummaryTests {
 
     @Test func aMarkerIsNeverCountedAsAStep() {
         let summary = WalkthroughTimingsSummary(lines: [line("main-thread-stall", 240.0)])
-        #expect(summary.steps.allSatisfy { $0.isEmpty })
+        #expect(summary.steps.allSatisfy { $0.count == 0 })
         #expect(summary.markers == [line("main-thread-stall", 240.0)])
     }
 

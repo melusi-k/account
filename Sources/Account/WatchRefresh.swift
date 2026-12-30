@@ -24,6 +24,6 @@ enum WatchRefresh {
             publish(container)
             return
         }
-        reportUnavailable(failure ?? "The app's store is not open yet.")
+        reportUnavailable(failure ?? String(localized: "The app's store is not open yet."))
     }
 }

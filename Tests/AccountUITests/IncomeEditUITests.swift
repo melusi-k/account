@@ -29,6 +29,20 @@ final class IncomeEditUITests: XCTestCase {
         ]
         app.launch()
 
+        // #482: the alert that dismissed the receipt edit was never read, because XCTest's default
+        // handler got to it first. This reads it: the title, then every static text, so a different
+        // alert cannot be mistaken for this one. It prints in the test process, which is the one
+        // place whose output the CI log always carries. An alert that never appears costs nothing.
+        addUIInterruptionMonitor(withDescription: "Income alert") { alert in
+            let texts = alert.staticTexts.allElementsBoundByIndex.map { $0.label }
+            print("INCOME-ALERT title='\(alert.label)' texts=\(texts)")
+            if alert.buttons["OK"].exists {
+                alert.buttons["OK"].tap()
+                return true
+            }
+            return false
+        }
+
         let settings = app.tabBars.buttons["Settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 30), "Settings tab not reachable. \(app.debugDescription)")
         settings.tap()

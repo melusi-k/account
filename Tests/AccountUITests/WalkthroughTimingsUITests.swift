@@ -8,13 +8,18 @@ import XCTest
 /// show every step that answer measures. Both images are kept, and the run is red if either state is
 /// not what it claims.
 final class WalkthroughTimingsUITests: XCTestCase {
+    /// #470: every step the instrumentation names, in the order the screen lists them. The screen
+    /// shows all of them whether or not this run recorded one, so a step that is missing is a screen
+    /// that lost a row rather than a run that did not reach that step.
     private let steps = [
         "answer-total",
         "answer-write",
         "answer-reread",
         "answer-pending",
+        "snapshot-publish-first",
         "snapshot-publish",
-        "live-activity-sync"
+        "live-activity-sync",
+        "reload-entries"
     ]
 
     @MainActor
@@ -89,9 +94,13 @@ final class WalkthroughTimingsUITests: XCTestCase {
         // Back to the same screen, which now has to show every step.
         openTimingsScreen(in: app)
         for step in steps {
+            // #470: the row is looked for by its own identifier, so a step cannot be satisfied by a
+            // marker line that happens to contain the same words. A missing step fails here with the
+            // tree attached rather than being skipped.
+            let row = app.staticTexts["walkthroughTimings.step.\(step)"]
             XCTAssertTrue(
-                scrollToFind(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", step)).firstMatch, in: app),
-                "The timings screen does not show \(step). \(app.debugDescription)"
+                scrollToFind(row, in: app),
+                "The timings screen does not list \(step) among its steps. \(app.debugDescription)"
             )
         }
         // #225: the numbers themselves, so a run's log carries what each step cost and the split

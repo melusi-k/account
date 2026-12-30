@@ -379,4 +379,49 @@ struct WidgetQuickActionTests {
         let legacy = SharedSnapshotEntry(id: UUID(), name: "Old row", isAnswered: false)
         #expect(legacy.quickAction == nil)
     }
+
+    // MARK: The store that will not open
+
+    /// #386's shape, in the widget: the intent used to open its own container with `try?` and
+    /// return when that failed, so a quick action that could not reach the store did nothing and
+    /// said nothing. This is the test that fails if that silence comes back.
+    @Test("An intent whose store will not open reports it instead of returning as if it had worked")
+    @MainActor
+    func storeThatWillNotOpenIsReported() {
+        var applied = false
+        let outcome = WidgetQuickActionPerformer.runFromIntent(
+            .pause,
+            commitmentIDString: UUID().uuidString,
+            openStore: { throw CocoaError(.fileReadNoSuchFile) },
+            apply: { action, _, _, _ in
+                applied = true
+                return .applied(action: action, commitmentName: "Gym")
+            }
+        )
+
+        #expect(outcome == .unavailable(reason: WidgetQuickActionPerformer.storeUnavailableReason))
+        #expect(applied == false, "Nothing may be applied when the store did not open.")
+    }
+
+    @Test("An intent with a store applies the action and carries its outcome back")
+    @MainActor
+    func storeThatOpensAppliesTheAction() throws {
+        let container = try makeContainer()
+        let record = try makeWeeklyCommitment(in: container)
+        var seen: (WidgetQuickAction, UUID?)?
+
+        let outcome = WidgetQuickActionPerformer.runFromIntent(
+            .pause,
+            commitmentIDString: record.id.uuidString,
+            openStore: { container },
+            apply: { action, commitmentID, _, _ in
+                seen = (action, commitmentID)
+                return .applied(action: action, commitmentName: "Gym")
+            }
+        )
+
+        #expect(outcome == .applied(action: .pause, commitmentName: "Gym"))
+        #expect(seen?.0 == .pause)
+        #expect(seen?.1 == record.id)
+    }
 }

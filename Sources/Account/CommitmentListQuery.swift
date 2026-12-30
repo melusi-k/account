@@ -17,7 +17,7 @@ enum CommitmentKindFilter: String, CaseIterable, Sendable {
 /// sorting uses the shared preference that the monthly walkthrough also applies.
 struct CommitmentListQuery: Equatable, Sendable {
     var searchText: String = ""
-    var categoryID: UUID? = nil
+    var categoryID: UUID?
     var kindFilter: CommitmentKindFilter = .all
     var statusFilter: CommitmentStatusFilter = .active
     var groupingEnabled: Bool = true

@@ -170,8 +170,8 @@ extension CSVColumnMapping {
             .split(whereSeparator: { $0 == " " || $0 == "-" || $0 == "." })
             .joined(separator: " ")
 
-        for field in CSVImportField.allCases {
-            if aliases(for: field).contains(normalised) { return field }
+        for field in CSVImportField.allCases where aliases(for: field).contains(normalised) {
+            return field
         }
         return nil
     }

@@ -18,7 +18,7 @@ struct CommitmentDetailView: View {
     @State private var showingEndSheet = false
     @State private var endDate = Date()
     @State private var showingDeleteConfirmation = false
-    @State private var actionErrorMessage: String? = nil
+    @State private var actionErrorMessage: String?
     @State private var occurrenceStates: [CommitmentOccurrenceState] = []
 
     init(commitmentID: UUID) {

@@ -345,10 +345,8 @@ enum ArchiveCodec {
             }
         }
         let candidateIDs = Set((payload.categoryCandidates ?? []).map(\.id))
-        for suggestion in payload.categorySuggestions ?? [] {
-            if !candidateIDs.contains(suggestion.candidateID) {
-                problems.append("category suggestion \(suggestion.id) points at a candidate the archive does not carry")
-            }
+        for suggestion in payload.categorySuggestions ?? [] where !candidateIDs.contains(suggestion.candidateID) {
+            problems.append("category suggestion \(suggestion.id) points at a candidate the archive does not carry")
         }
         return problems
     }

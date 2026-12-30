@@ -31,11 +31,6 @@ struct ArchiveBackupStore {
     let directory: URL
     let requiresEncryption: Bool
 
-    init(directory: URL, requiresEncryption: Bool) {
-        self.directory = directory
-        self.requiresEncryption = requiresEncryption
-    }
-
     /// The app's iCloud Drive backup folder, or nil when iCloud Drive is off, the user is
     /// signed out, or the build has no iCloud entitlement (a sideloaded build usually has none).
     /// Call it off the main thread: the first lookup can block.

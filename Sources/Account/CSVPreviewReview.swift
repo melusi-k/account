@@ -39,7 +39,7 @@ struct CSVPreviewWriteSet: Identifiable, Sendable {
     /// yet. `accountID` is the identity the account will be written with. The account is created inside
     /// the import's transaction and by nothing else, so a cancel, a rollback or a failure leaves no
     /// account behind; a plan with no draft must name an account that is already in the store.
-    var newAccount: NewAccount? = nil
+    var newAccount: NewAccount?
 
     struct NewAccount: Sendable, Equatable {
         let name: String

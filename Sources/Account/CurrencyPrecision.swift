@@ -41,7 +41,6 @@ enum CurrencyPrecision {
     /// Characters a person uses to group digits, always grouping and never a decimal point.
     static let groupingCharacters: Set<Character> = [" ", "\u{00A0}", "\u{202F}", "\u{2019}", "'"]
 
-
     /// Entered text as the plain `digits.digits` form `DecimalAmount` requires.
     ///
     /// A person types an amount the way their keyboard and their country write it: `67322,66` on a

@@ -747,7 +747,6 @@ struct MonthlyAccountStoreTests {
         #expect(resumed[0].eligibleOccurrenceDates.count == 3)
     }
 
-
     @MainActor
     @Test("AC-024: multiple missed recurring periods remain available newest first and can be started later")
     func multipleMissedRecurringPeriodsRemainAvailableInOrder() throws {

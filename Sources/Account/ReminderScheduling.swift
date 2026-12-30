@@ -58,9 +58,9 @@ struct ReminderPreferences: Equatable, Sendable {
     var monthEndTime: LocalTimeOfDay?
     var midMonthNudgeEnabled: Bool
     var dueMorningEnabled: Bool = false
-    var dueMorningTime: LocalTimeOfDay? = nil
+    var dueMorningTime: LocalTimeOfDay?
     var weeklyDigestEnabled: Bool = false
-    var weeklyDigestTime: LocalTimeOfDay? = nil
+    var weeklyDigestTime: LocalTimeOfDay?
     /// Defaults to Monday, so turning the digest on without choosing a day still schedules one.
     var weeklyDigestWeekday: Int = 1
 

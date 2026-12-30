@@ -291,7 +291,6 @@ struct BudgetVersusActualTests {
         #expect(unavailable.gaps.contains { $0.subject == .committedObligations })
     }
 
-
     // MARK: AC-5: a period with nothing missing reports itself complete
 
     @Test func aCompletePeriodReportsCompleteTotals() throws {

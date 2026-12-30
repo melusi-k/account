@@ -453,7 +453,7 @@ struct CSVPreviewFlow: View {
     @ViewBuilder
     private func repairControl(for row: CSVImportPreviewRow) -> some View {
         switch CSVRowRepair.forRow(row) {
-        case .category(_):
+        case .category:
             Menu {
                 ForEach(categories, id: \.id) { category in
                     Button(category.name) { applyRepair(.category, value: category.name, to: row) }
@@ -489,7 +489,7 @@ struct CSVPreviewFlow: View {
 
     private func repairHint(_ repair: CSVRowRepair) -> String {
         switch repair {
-        case .category(_):
+        case .category:
             return "This sets the category for this row only. The file gave the row none."
         case .amount:
             return "The amount did not read. Type it as the file should have written it; only this row changes."

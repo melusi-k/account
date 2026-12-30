@@ -37,7 +37,7 @@ struct FrozenVersionThirteenSchemaHashTests {
         "TransactionAmendmentRecord": "EqP/S/oTG5Q8XaJzTY4SbpDmkrNp/6pNXu+ElPxZyx0=",
         "TransactionRecord": "TgurOF0C3Nt9WUfBAQrIJbIkce5DRRPhm++1K2KgpGs=",
         "WorkingAccountEntryRecord": "5zd3jsGs16+501fwAVveHMsWeHNLu6NFvGbJk9PwdNQ=",
-        "WorkingAccountRecord": "NvMSf9PVBrh4AApKEcjuqoGa2JLFtg/g7Voz/H7NNg8=",
+        "WorkingAccountRecord": "NvMSf9PVBrh4AApKEcjuqoGa2JLFtg/g7Voz/H7NNg8="
     ]
 
     private func writeFrozenVersionThirteenStore(at storeURL: URL) throws {

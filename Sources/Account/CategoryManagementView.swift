@@ -11,12 +11,12 @@ struct CategoryManagementView: View {
     @Query private var commitments: [CommitmentRecord]
 
     @State private var newCategoryName = ""
-    @State private var renameTarget: CategoryRecord? = nil
+    @State private var renameTarget: CategoryRecord?
     @State private var renameText = ""
-    @State private var deleteSimpleTarget: CategoryRecord? = nil
-    @State private var deleteReassignTarget: CategoryRecord? = nil
-    @State private var reassignmentTargetID: UUID? = nil
-    @State private var actionErrorMessage: String? = nil
+    @State private var deleteSimpleTarget: CategoryRecord?
+    @State private var deleteReassignTarget: CategoryRecord?
+    @State private var reassignmentTargetID: UUID?
+    @State private var actionErrorMessage: String?
 
     private var starterCategories: [CategoryRecord] {
         categories

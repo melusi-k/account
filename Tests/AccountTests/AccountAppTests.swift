@@ -135,7 +135,6 @@ struct AccountAppTests {
         #expect(fetchedWorkingEntry.entryKey == "\(workingAccountID.uuidString)|\(commitmentID.uuidString)")
     }
 
-
     @Test
     func pauseNormalizerMergesOverlappingAndTouchingIntervals() throws {
         let intervals = [
@@ -474,7 +473,6 @@ struct AccountAppTests {
         #expect(first.id != reopened.id)
     }
 
-
     @Test
     func accountingPeriodsClampMonthEndsAndRemainContinuous() throws {
         let january = try AccountingCalendarEngine.period(
@@ -638,7 +636,6 @@ struct AccountAppTests {
         }
     }
 
-
     @Test
     func accountingDayTwentyNineAndThirtyRemainContinuousAcrossLeapAndCommonYears() throws {
         for (day, year, expectedStart, expectedEnd, expectedNextStart) in [
@@ -721,7 +718,6 @@ struct AccountAppTests {
         #expect(normalized[0].startDate.iso8601 == "2027-01-12")
         #expect(normalized[0].endDate?.iso8601 == "2027-02-09")
     }
-
 
     @Test
     func recurrenceExamplesMatchAcceptanceCalendarAnchors() throws {

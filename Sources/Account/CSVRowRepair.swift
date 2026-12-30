@@ -25,11 +25,11 @@ enum CSVRowRepair: Equatable, Sendable {
             return .category(kind: kind)
         case .categoryNotAllowed(let kind):
             return .category(kind: kind)
-        case .unresolvedCategory(_):
+        case .unresolvedCategory:
             return .category(kind: .expense)
-        case .unparseableAmount(_, _):
+        case .unparseableAmount:
             return .amount
-        case .unparseableDate(_, _):
+        case .unparseableDate:
             return .date
         case .missingValue(let field):
             switch field {
@@ -51,7 +51,7 @@ enum CSVRowRepairs {
         preview.rows.filter { row in
             guard row.status != .excluded else { return false }
             return row.issues.contains { issue in
-                if case .missingCategory(_) = issue { return true }
+                if case .missingCategory = issue { return true }
                 return false
             }
         }

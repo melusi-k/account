@@ -4,15 +4,15 @@ import Foundation
 /// validation never loses entered values (AC-005); the form simply keeps its draft.
 struct CommitmentDraft: Equatable, Sendable {
     var name: String = ""
-    var categoryID: UUID? = nil
-    var kind: CommitmentKind? = nil
-    var onceOffDueDate: CivilDate? = nil
-    var recurringFirstDueDate: CivilDate? = nil
-    var recurringActivationDate: CivilDate? = nil
-    var recurringFrequency: RecurrenceFrequency? = nil
+    var categoryID: UUID?
+    var kind: CommitmentKind?
+    var onceOffDueDate: CivilDate?
+    var recurringFirstDueDate: CivilDate?
+    var recurringActivationDate: CivilDate?
+    var recurringFrequency: RecurrenceFrequency?
     /// Raw entered text; blank means no amount, an explicit "0" is an explicit zero (AC-009).
     var amountText: String = ""
-    var currencyCode: String? = nil
+    var currencyCode: String?
     var note: String = ""
 }
 
@@ -140,7 +140,7 @@ enum CommitmentDraftValidation {
         }
         guard let dueDate else { return nil }
 
-        var amount: DecimalAmount? = nil
+        var amount: DecimalAmount?
         let amountText = draft.amountText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !amountText.isEmpty {
             guard let currencyCode = draft.currencyCode,

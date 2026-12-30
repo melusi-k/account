@@ -196,9 +196,9 @@ struct AccountForm: View {
     let existing: FinancialAccountRecord?
     let defaultCurrencyCode: String
     /// Prefilled for a new account only, and only as an editable starting value.
-    var suggestedName: String? = nil
+    var suggestedName: String?
     /// Reports the account that was saved, so a caller can select it.
-    var onSaved: ((UUID) -> Void)? = nil
+    var onSaved: ((UUID) -> Void)?
     let onError: (String) -> Void
 
     @State private var name = ""

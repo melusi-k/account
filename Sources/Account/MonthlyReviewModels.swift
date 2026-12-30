@@ -50,14 +50,14 @@ struct ReviewLine: Equatable, Identifiable, Sendable {
     /// which is a real answer and never replaced with an inferred reason.
     var explanation: String?
     /// The balance carried into this period for this line (FIN-12), nil when nothing carried.
-    var carriedIn: Decimal? = nil
+    var carriedIn: Decimal?
     /// The balance left when the period closes, nil when the line has neither a plan nor a carry.
-    var closing: Decimal? = nil
+    var closing: Decimal?
     /// #286: how many of this line's payments carry proof, counted when the review is built. Nil on a
     /// line that has no payments to carry any, so "no proof" and "nothing to prove" stay different
     /// facts. This is a count of files, never a verdict on the payment: a line with proof is not a
     /// line that is more paid.
-    var evidenceCount: Int? = nil
+    var evidenceCount: Int?
 
     var id: String { key }
 }

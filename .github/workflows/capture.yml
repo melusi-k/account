@@ -75,6 +75,11 @@ jobs:
       - name: Capture the screens
         env:
           CAPTURE_SCREEN: ${{ inputs.screen }}
+          # #197/#490: the typing helper prints one line per character with the field's focus state
+          # before it types, so the line above a line-70 failure is the state that character went
+          # into. Diagnostic only: this branch exists to read one failing run beside the app's own
+          # focus markers in walkthrough-timings.log.
+          TYPING_FOCUS_TRACE: "1"
         run: |
           MONTHLY=()
           if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "${CAPTURE_SCREEN:-all}" == "all" ]]; then

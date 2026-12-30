@@ -666,6 +666,27 @@ private struct ExpectedIncomeEventForm: View {
     }
 }
 
+/// #482: which branch the receipt save took, printed so a failing run names it instead of leaving
+/// two causes to guess between.
+///
+/// The save either cannot parse what the field holds, or it parses and the store refuses the write.
+/// The UI test can only see that the value did not change, two steps later, after XCTest has
+/// dismissed the alert; this prints the branch at the moment it is taken.
+///
+/// Off unless a diagnostic run asks for it, the same shape as the typing trace: a launch argument or
+/// an environment variable, and no workflow sets either.
+private enum IncomeSaveTrace {
+    static var isEnabled: Bool {
+        ProcessInfo.processInfo.arguments.contains("-uiTestTraceIncomeSave")
+            || ProcessInfo.processInfo.environment["INCOME_SAVE_TRACE"] == "1"
+    }
+
+    static func record(_ step: String) {
+        guard isEnabled else { return }
+        print("INCOME-SAVE \(step)")
+    }
+}
+
 /// Record money that arrived, against an expectation or on its own.
 private struct IncomeReceiptForm: View {
     @Environment(\.modelContext) private var modelContext
@@ -730,12 +751,17 @@ private struct IncomeReceiptForm: View {
     }
 
     private func save() {
+        // #482: the branch this save takes is printed before anything else happens, so a failing run
+        // says which of the two causes it was.
+        IncomeSaveTrace.record("save-tapped text='\(amountText)' currency=\(currencyCode) editing=\(receipt != nil)")
         do {
             guard let amount = try IncomeCopy.amount(from: amountText, currencyCode: currencyCode) else {
+                IncomeSaveTrace.record("parse-failed text='\(amountText)' currency=\(currencyCode)")
                 onError("Enter the amount that arrived.")
                 dismiss()
                 return
             }
+            IncomeSaveTrace.record("parse-ok amount=\(amount.canonicalValue) currency=\(amount.currencyCode)")
             guard let civil = IncomeDates.civil(from: date) else {
                 onError("That date could not be read.")
                 dismiss()
@@ -769,8 +795,10 @@ private struct IncomeReceiptForm: View {
                     in: modelContext
                 )
             }
+            IncomeSaveTrace.record("saved")
             dismiss()
         } catch {
+            IncomeSaveTrace.record("save-threw \(error)")
             onError(IncomeCopy.message(for: error))
             dismiss()
         }

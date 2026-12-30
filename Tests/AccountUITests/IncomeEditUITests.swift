@@ -22,9 +22,26 @@ final class IncomeEditUITests: XCTestCase {
         app.launchArguments = [
             "-hasCompletedFirstLaunchSetup", "YES",
             "-accountingDay", "1",
-            "-primaryCurrencyCode", "ZAR"
+            "-primaryCurrencyCode", "ZAR",
+            // #482: print which branch the receipt save takes, so the next failing run names the
+            // cause instead of leaving the alert's words to be dismissed before the log sees them.
+            "-uiTestTraceIncomeSave"
         ]
         app.launch()
+
+        // #482: the alert that dismissed the receipt edit was never read, because XCTest's default
+        // handler got to it first. This reads it: the title, then every static text, so a different
+        // alert cannot be mistaken for this one. It prints in the test process, which is the one
+        // place whose output the CI log always carries. An alert that never appears costs nothing.
+        addUIInterruptionMonitor(withDescription: "Income alert") { alert in
+            let texts = alert.staticTexts.allElementsBoundByIndex.map { $0.label }
+            print("INCOME-ALERT title='\(alert.label)' texts=\(texts)")
+            if alert.buttons["OK"].exists {
+                alert.buttons["OK"].tap()
+                return true
+            }
+            return false
+        }
 
         let settings = app.tabBars.buttons["Settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 30), "Settings tab not reachable. \(app.debugDescription)")
@@ -142,9 +159,27 @@ final class IncomeEditUITests: XCTestCase {
         let editAmount = app.textFields["Amount received"].firstMatch
         XCTAssertTrue(editAmount.waitForExistence(timeout: 10), "The editor did not load the receipt's amount. \(app.debugDescription)")
         replaceText(editAmount, with: "25", in: app)
+        // #482: what the element itself holds going into Save. The app's own trace cannot be read
+        // here - it prints in the app's process, and the walkthrough's markers reach a CI log only
+        // because the workflow copies their file out of the container. This line is printed by the
+        // test, so it lands in the log: if it says 25 and the record still reads 20 afterwards, the
+        // keystrokes reached the element and never reached the app's state.
+        print("INCOME-SAVE element-before-save='\(editAmount.value as? String ?? "nil")'")
         app.navigationBars["Edit income received"].buttons["Save"].firstMatch.tap()
 
         XCTAssertTrue(app.navigationBars["Income"].waitForExistence(timeout: 15), "Saving the receipt edit did not return to the income screen. \(app.debugDescription)")
+
+        // #482: the app can refuse this save with its own error alert and keep the old amount, and
+        // XCTest's interruption handling dismisses that alert as an obstacle, so the run reports only
+        // that the value did not change. Name the app's own words here, before the next tap dismisses
+        // them. The wait is only as long as the alert took to appear on the run that failed (about
+        // three seconds after the list came back), and it costs that on a passing run.
+        let saveErrorAlert = app.alerts["Income"].firstMatch
+        if saveErrorAlert.waitForExistence(timeout: 5) {
+            let alertWords = ([saveErrorAlert.label] + saveErrorAlert.staticTexts.allElementsBoundByIndex.map(\.label))
+                .joined(separator: " | ")
+            XCTFail("The app raised its own error alert while saving the edited receipt: \(alertWords)")
+        }
 
         let reopenedRow = app.staticTexts["Not expected"].firstMatch
         XCTAssertTrue(reopenedRow.waitForExistence(timeout: 15), "The received row disappeared after the edit. \(app.debugDescription)")
@@ -152,6 +187,7 @@ final class IncomeEditUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Edit income received"].waitForExistence(timeout: 15), "The edited receipt did not reopen. \(app.debugDescription)")
         let reopened = app.textFields["Amount received"].firstMatch
         XCTAssertTrue(reopened.waitForExistence(timeout: 10))
+        print("INCOME-SAVE element-after-reopen='\(reopened.value as? String ?? "nil")'")
         XCTAssertEqual(
             reopened.value as? String,
             "25",

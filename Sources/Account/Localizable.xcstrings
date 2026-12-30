@@ -40,6 +40,9 @@
     "The amount has to be more than zero.": {
       "extractionState": "manual"
     },
+    "The app's store is not open yet.": {
+      "extractionState": "manual"
+    },
     "The passphrase could not be saved to this device's Keychain, so automatic backup stays off.": {
       "extractionState": "manual"
     },

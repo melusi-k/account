@@ -21,6 +21,18 @@ final class WatchSnapshotSender: NSObject {
         session.activate()
     }
 
+    /// #386: tells the Watch the app could not build a snapshot, so it can say so rather than
+    /// leaving the last one on screen as if the refresh had worked.
+    ///
+    /// Same two channels as a snapshot, because the Watch listens on both and either one may be the
+    /// only one that arrives.
+    func sendUnavailable(reason: String) {
+        guard let session, session.activationState == .activated else { return }
+        let payload: [String: Any] = ["snapshotUnavailable": reason]
+        session.transferUserInfo(payload)
+        try? session.updateApplicationContext(payload)
+    }
+
     func send(_ snapshot: SharedAccountSnapshot) {
         guard let session, session.activationState == .activated, session.isPaired,
               session.isWatchAppInstalled,

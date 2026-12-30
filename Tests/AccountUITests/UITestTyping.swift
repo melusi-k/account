@@ -67,7 +67,43 @@ extension XCUIElement {
     @MainActor
     func typeAtHumanRate(_ text: String) {
         for character in text {
+            if TypingFocusTrace.isEnabled {
+                // #197: printed before the character, so the last line in the log is the state the
+                // character was typed in. A throw here cannot be caught (XCTest records the failure
+                // rather than throwing), so the evidence has to be in front of it.
+                TypingFocusTrace.record(field: self, character: character)
+            }
             typeText(String(character))
         }
+    }
+}
+
+/// #197: a diagnostic-only trace of whether the field still holds keyboard focus as each character
+/// goes in.
+///
+/// Off unless a diagnostic run asks for it, because it costs one extra accessibility query per
+/// character typed across the whole suite. Turned on, it prints one line per character:
+///
+///     TYPING-FOCUS field='Amount' character='2' focused=true
+///
+/// The value is XCTest's own debug interface, the same one `tapAndTypeText` uses to decide whether to
+/// re-tap, and `nil` means it could not answer. The line before a "Neither element nor any descendant
+/// has keyboard focus" failure is the state that character was typed in, which is the thing the
+/// helper cannot otherwise report: it checks focus once, before the loop.
+enum TypingFocusTrace {
+    /// `-uiTestTraceTypingFocus` in the test runner's arguments, or `TYPING_FOCUS_TRACE=1` in its
+    /// environment. Neither is set by any workflow, so an ordinary run pays nothing.
+    static var isEnabled: Bool {
+        ProcessInfo.processInfo.arguments.contains("-uiTestTraceTypingFocus")
+            || ProcessInfo.processInfo.environment["TYPING_FOCUS_TRACE"] == "1"
+    }
+
+    @MainActor
+    static func record(field: XCUIElement, character: Character) {
+        let name = field.identifier.isEmpty
+            ? (field.placeholderValue ?? field.label)
+            : field.identifier
+        let focused = field.holdsKeyboardFocus.map(String.init) ?? "unknown"
+        print("TYPING-FOCUS field='\(name)' character='\(character)' focused=\(focused)")
     }
 }

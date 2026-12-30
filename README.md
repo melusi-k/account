@@ -50,9 +50,8 @@ xcodebuild test \
   CODE_SIGNING_ALLOWED=NO
 ```
 
-- `build-and-test` runs `AccountTests` as the gate and `AccountUITests` as a report while the typing family ([#225](https://github.com/melusi-k/account/issues/225)) is open.
-- `thread-sanitizer` and `compile-check` run the unit suite only.
-- A UI test that has not run in `build-and-test` has not run at all.
+- `build-and-test` runs both suites and is the gate: `AccountTests` first, then `AccountUITests`. A red UI test fails the pull request.
+- `thread-sanitizer` and `compile-check` run the unit suite only, so a UI test that has not run in `build-and-test` has not run at all.
 
 ## Install on a phone
 
@@ -88,7 +87,7 @@ A free Apple ID signing profile is temporary (typically 7 days) and subject to A
 
 **Transactions**
 - A register with categories, transfers, refunds and amendments.
-- CSV statement import (Discovery Bank adapter, column mapping, preview and duplicate detection) and CSV export.
+- CSV statement import: a Discovery Bank adapter, column mapping, a preview, and duplicate detection.
 - Payment evidence: attach a photo or PDF to a recorded payment, stored on the device only and never uploaded.
 
 **Archive**
@@ -108,6 +107,7 @@ A free Apple ID signing profile is temporary (typically 7 days) and subject to A
 Sources/Account          iOS app
 Sources/AccountWidgets   widget extension and Live Activities
 Sources/AccountWatch     watchOS companion
+Sources/AccountShare     share-extension source; no target builds it yet
 Tests/AccountTests       unit tests (Swift Testing)
 Tests/AccountUITests     UI tests (XCUITest)
 docs/                    PRDs, contracts and policies

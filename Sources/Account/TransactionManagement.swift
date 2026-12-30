@@ -111,6 +111,7 @@ enum TransactionError: Error, Equatable {
     case amountRequired
     case amountNotPositive
     case invalidAmountText
+    case ambiguousAmountSeparator
     case dateRequired
     case categoryRequired(kind: TransactionKind)
     case categoryNotAllowed(kind: TransactionKind)

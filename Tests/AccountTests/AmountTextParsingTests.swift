@@ -78,4 +78,37 @@ struct AmountTextParsingTests {
     @Test func anUnknownCurrencyIsStillRefused() {
         #expect(refused("100", "ZZZ"))
     }
+
+    /// #467: a single comma that could be a thousands separator or a decimal point is refused rather than
+    /// guessed at. `1234,567` reads as 1,234,567 one way and 1,234.567 the other, and the two answers
+    /// differ by a factor of a thousand.
+    @Test func anAmbiguousSingleSeparatorIsRefusedWithItsOwnReason() throws {
+        #expect(refused("1234,567"))
+        #expect(refused("12345,678"))
+        // The specific refusal, not the generic one: the field uses it to say what to type.
+        if case .failure(.ambiguousSeparator) = CurrencyPrecision.validate("1234,567", currencyCode: "ZAR") {
+        } else {
+            Issue.record("expected the ambiguous-separator refusal, not a different failure")
+        }
+        if case .failure(.ambiguousSeparator) = CurrencyPrecision.validate("12345,678", currencyCode: "ZAR") {
+        } else {
+            Issue.record("expected the ambiguous-separator refusal for a five-digit first group")
+        }
+        // Nothing that was readable before became ambiguous.
+        #expect(try canonical("1,234") == "1234")
+        #expect(try canonical("12,345") == "12345")
+        #expect(try canonical("1234,56") == "1234.56")
+        #expect(try canonical("1 234 567,89") == "1234567.89")
+        #expect(try canonical("1,234.56") == "1234.56")
+    }
+
+    /// One rule, two paths: the importer refuses the same cell the amount field refuses, so the two cannot
+    /// drift apart (#467 and #433).
+    @Test func theImporterAndTheAmountFieldRefuseTheSameCell() {
+        #expect(CurrencyPrecision.normalisedDecimalText("1234,567") == nil)
+        #expect(CSVDecimalText.parse("1234,567", convention: .dotDecimalPoint) == nil)
+        #expect(CurrencyPrecision.normalisedDecimalText("1,234") == "1234")
+        #expect(CSVDecimalText.parse("1,234", convention: .dotDecimalPoint)
+            == CSVDecimalText.Parsed(isNegative: false, magnitude: "1234"))
+    }
 }

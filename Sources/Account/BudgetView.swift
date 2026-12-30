@@ -466,6 +466,8 @@ enum BudgetCopy {
         switch CurrencyPrecision.validate(trimmed, currencyCode: currencyCode) {
         case .success(let amount):
             return amount
+        case .failure(.ambiguousSeparator):
+            throw BudgetError.ambiguousAmountSeparator
         case .failure:
             throw BudgetError.invalidAmountText
         }
@@ -498,6 +500,8 @@ enum BudgetCopy {
             return "That period already has a completed account, so its plan can only change through an amendment."
         case .amountNotPositive:
             return "Enter an amount greater than zero. A category with no plan is simply unplanned."
+        case .ambiguousAmountSeparator:
+            return CurrencyPrecision.ambiguousSeparatorGuidance
         case .invalidAmountText:
             return "Enter an amount like 1200.00, with no currency symbol."
         case .currencyNotInPlan(let expected, let given):

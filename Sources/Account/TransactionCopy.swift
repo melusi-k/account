@@ -8,6 +8,8 @@ enum TransactionCopy {
         switch CurrencyPrecision.validate(trimmed, currencyCode: currencyCode) {
         case .success(let amount):
             return amount
+        case .failure(.ambiguousSeparator):
+            throw TransactionError.ambiguousAmountSeparator
         case .failure:
             throw TransactionError.invalidAmountText
         }
@@ -48,6 +50,8 @@ enum TransactionCopy {
             return "Enter the amount."
         case .amountNotPositive:
             return "Enter an amount greater than zero."
+        case .ambiguousAmountSeparator:
+            return CurrencyPrecision.ambiguousSeparatorGuidance
         case .invalidAmountText:
             return "Enter an amount like 1200.00, with no currency symbol."
         case .dateRequired:

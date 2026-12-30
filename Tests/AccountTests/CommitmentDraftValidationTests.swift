@@ -19,6 +19,28 @@ struct CommitmentDraftValidationTests {
         #expect(draft == CommitmentDraft())
     }
 
+    @Test("A separator that could be a decimal point or a thousands separator says what to type")
+    func ambiguousSeparatorSaysWhatToType() throws {
+        var draft = CommitmentDraft()
+        draft.name = "Rent"
+        draft.categoryID = UUID()
+        draft.kind = .onceOff
+        draft.onceOffDueDate = try date("2027-01-15")
+        // A currency, or the first issue is the missing one and the separator is never reached:
+        // the run on 29 December failed here with "Choose a currency for the amount." instead of
+        // the guidance this test is about.
+        draft.currencyCode = "ZAR"
+        draft.amountText = "1234,567"
+
+        let issues = CommitmentDraftValidation.issues(in: draft)
+        #expect(issues.map(\.field) == [.amount])
+        let message = try #require(issues.first?.message)
+        // Not "enter it as a number": the text looks reasonable, so the line has to say what to type.
+        #expect(message.contains("thousands separator"))
+        #expect(message.contains("1,234,567"))
+        #expect(CommitmentDraftValidation.validated(draft) == nil)
+    }
+
     @Test("AC-005 a whitespace-only name is missing")
     func whitespaceNameIsMissing() throws {
         var draft = CommitmentDraft()

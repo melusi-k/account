@@ -105,6 +105,13 @@ enum CommitmentDraftValidation {
                         ? "\(currencyCode) amounts do not use decimal places."
                         : "\(currencyCode) amounts use at most \(allowed) decimal places."
                 ))
+            case .failure(.ambiguousSeparator):
+                // Says what to type, because the text looks reasonable and the person cannot tell from
+                // "enter it as a number" which reading the app refused (#467).
+                issues.append(CommitmentDraftIssue(
+                    field: .amount,
+                    message: CurrencyPrecision.ambiguousSeparatorGuidance
+                ))
             case .failure(.invalidNumber):
                 issues.append(CommitmentDraftIssue(field: .amount, message: "Enter the amount as a number, for example 1250 or 1250.50."))
             }

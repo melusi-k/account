@@ -203,6 +203,7 @@ enum BudgetError: Error, Equatable {
     case completedPeriodRequiresAmendment
     case amountNotPositive
     case invalidAmountText
+    case ambiguousAmountSeparator
     case currencyNotInPlan(expected: [String], given: String)
     case invalidAccountingDay
 }

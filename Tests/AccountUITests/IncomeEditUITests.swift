@@ -22,7 +22,10 @@ final class IncomeEditUITests: XCTestCase {
         app.launchArguments = [
             "-hasCompletedFirstLaunchSetup", "YES",
             "-accountingDay", "1",
-            "-primaryCurrencyCode", "ZAR"
+            "-primaryCurrencyCode", "ZAR",
+            // #482: print which branch the receipt save takes, so the next failing run names the
+            // cause instead of leaving the alert's words to be dismissed before the log sees them.
+            "-uiTestTraceIncomeSave"
         ]
         app.launch()
 

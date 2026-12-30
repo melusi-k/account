@@ -28,14 +28,22 @@ struct AccountApp: App {
         #endif
         _opener = State(initialValue: DataStoreOpener(open: Self.makeContainer))
         // Watch companion: answer refresh requests by republishing the shared snapshot.
+        //
+        // #386: from the store the app already opened, not from a second container of the handler's
+        // own. A refresh that cannot read the store now says so on the Watch instead of returning
+        // into silence and leaving the last snapshot looking current.
         WatchSnapshotSender.shared.refreshHandler = {
-            guard let container = try? ModelContainer(
-                for: Schema(versionedSchema: AccountCurrentSchema.self),
-                migrationPlan: AccountMigrationPlan.self
-            ) else { return }
-            let defaults = UserDefaults.standard
-            let day = defaults.object(forKey: "accountingDay") as? Int ?? 1
-            SharedSnapshotPublisher.publish(in: container.mainContext, accountingDay: day)
+            WatchRefresh.run(
+                container: AppStoreHandle.container,
+                failure: AppStoreHandle.openFailure,
+                publish: { container in
+                    let day = UserDefaults.standard.object(forKey: "accountingDay") as? Int ?? 1
+                    SharedSnapshotPublisher.publish(in: container.mainContext, accountingDay: day)
+                },
+                reportUnavailable: { reason in
+                    WatchSnapshotSender.shared.sendUnavailable(reason: reason)
+                }
+            )
         }
         WatchSnapshotSender.shared.activate()
         // #398: a file shared into the App Group that no import is using does not survive a launch.
@@ -85,6 +93,7 @@ struct AccountApp: App {
     }
     #endif
 
+    @MainActor
     private static func makeContainer() -> Result<ModelContainer, Error> {
         do {
             let schema = Schema(versionedSchema: AccountCurrentSchema.self)
@@ -105,10 +114,16 @@ struct AccountApp: App {
                 )
             }
             DataProtection.protectStoreFiles()
+            // #386: the one place the app's store is built also records the outcome, so the Watch
+            // refresh handler reads this store rather than opening another.
+            AppStoreHandle.container = container
+            AppStoreHandle.openFailure = nil
             return .success(container)
         } catch {
             // The recovery screen shows this, and the log keeps it after the app is gone.
             StoreDiagnostics.report(openFailure: error)
+            AppStoreHandle.container = nil
+            AppStoreHandle.openFailure = error.localizedDescription
             return .failure(error)
         }
     }
@@ -221,4 +236,15 @@ struct ShareSheet: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+/// #386: the store the app opened, kept where the Watch refresh handler can read it.
+///
+/// A refresh request arrives after launch, long after `makeContainer()` decided whether there is a
+/// store. Holding the outcome here means the handler uses that store, and when there is none it can
+/// say why instead of opening a second container and failing quietly.
+@MainActor
+enum AppStoreHandle {
+    static var container: ModelContainer?
+    static var openFailure: String?
 }

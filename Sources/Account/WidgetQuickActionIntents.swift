@@ -79,7 +79,9 @@ extension WidgetQuickActionPerformer {
     /// What an intent says when the store it needs will not open.
     ///
     /// Named once so the intent, the test and any later surface cannot drift apart.
-    static let storeUnavailableReason = "The app's store could not be opened, so nothing was changed. Open the app and try again."
+    static let storeUnavailableReason = String(
+        localized: "The app's store could not be opened, so nothing was changed. Open the app and try again."
+    )
 
     /// The intent-facing entry point: opens the app's store exactly as the app does and
     /// applies the action against it. A store that will not open is reported in the same
@@ -99,7 +101,11 @@ extension WidgetQuickActionPerformer {
     static func message(for outcome: WidgetQuickActionOutcome) -> String {
         switch outcome {
         case .applied(let action, let commitmentName):
-            return action == .pause ? "\(commitmentName) paused." : "\(commitmentName) resumed."
+            // The whole sentence is the key, with the name as its placeholder: a dialog built from a
+            // value is not a view literal, so the catalogue has to carry the sentence (AGENTS.md).
+            return action == .pause
+                ? String(localized: "\(commitmentName) paused.")
+                : String(localized: "\(commitmentName) resumed.")
         case .unavailable(let reason):
             return reason
         }

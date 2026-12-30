@@ -54,6 +54,7 @@ final class WatchSnapshotReceiver: NSObject, WCSessionDelegate {
 
     func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: (any Error)?) {
         isReachable = session.isReachable
+        acceptUnavailable(session.receivedApplicationContext["snapshotUnavailable"] as? String)
         if let context = session.receivedApplicationContext["snapshot"] as? Data {
             accept(context)
         }
@@ -64,11 +65,21 @@ final class WatchSnapshotReceiver: NSObject, WCSessionDelegate {
     }
 
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        acceptUnavailable(userInfo["snapshotUnavailable"] as? String)
         if let data = userInfo["snapshot"] as? Data { accept(data) }
     }
 
     func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+        acceptUnavailable(applicationContext["snapshotUnavailable"] as? String)
         if let data = applicationContext["snapshot"] as? Data { accept(data) }
+    }
+
+    /// #386: the iPhone answered a refresh by saying it could not read the store. That is a state
+    /// the Watch shows, not a message it drops: without this the last snapshot stayed on screen with
+    /// nothing to say the refresh had failed.
+    private func acceptUnavailable(_ reason: String?) {
+        guard let reason else { return }
+        loadFailure = reason
     }
 
     private func accept(_ data: Data) {

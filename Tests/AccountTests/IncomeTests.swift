@@ -138,9 +138,12 @@ struct IncomeTests {
             now: t0
         )
 
+        // The id is captured first: a #Predicate compares against a value, not against another
+        // record's key path, which is what the first version of this test handed the macro.
+        let receiptID = recorded.id
         let reread = try #require(
             try context.fetch(
-                FetchDescriptor<TransactionRecord>(predicate: #Predicate { $0.id == recorded.id })
+                FetchDescriptor<TransactionRecord>(predicate: #Predicate { $0.id == receiptID })
             ).first
         )
         #expect(Decimal(string: reread.amountCanonical) == Decimal(25), "The edited amount did not reach the record.")

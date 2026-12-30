@@ -156,6 +156,15 @@ jobs:
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- 2>&1 | tee "$RUNNER_TEMP/tests-unit.log"
 
       - name: Run the UI suite (AccountUITests, gating)
+        env:
+          # Diagnostic (#449, #197): the typing helper prints one line per character with the
+          # field's focus state before it types, so a "Neither element nor any descendant has
+          # keyboard focus" failure arrives with the state that character was typed in. The name
+          # carries the TEST_RUNNER_ prefix because XCTest only forwards variables with that
+          # prefix to the test runner process, and strips it there - capture 113 proved the
+          # unprefixed name reaches the runner as nothing at all. This branch exists to read one
+          # run; it is not for merging.
+          TEST_RUNNER_TYPING_FOCUS_TRACE: "1"
         run: |
           # The UI suite runs here and nowhere else; thread-sanitizer and compile-check are
           # unit-only. It gates: a failing UI test fails the step, the job and the workflow, and

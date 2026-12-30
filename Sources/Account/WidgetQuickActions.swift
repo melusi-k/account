@@ -44,11 +44,11 @@ enum WidgetQuickActionPerformer {
             } catch let error as CommitmentManagementError {
                 outcome = .unavailable(reason: error.widgetQuickActionReason)
             } catch {
-                outcome = .unavailable(reason: "The action could not be completed. Nothing changed.")
+                outcome = .unavailable(reason: String(localized: "The action could not be completed. Nothing changed."))
             }
         } else {
             // A row from before quick actions existed carries no identity.
-            outcome = .unavailable(reason: "This widget is out of date. Its state has been refreshed.")
+            outcome = .unavailable(reason: String(localized: "This widget is out of date. Its state has been refreshed."))
         }
         SharedSnapshotPublisher.publish(in: context, accountingDay: accountingDay, store: snapshotStore)
         return outcome
@@ -61,17 +61,17 @@ extension CommitmentManagementError {
     var widgetQuickActionReason: String {
         switch self {
         case .commitmentNotFound:
-            return "This commitment no longer exists. The widget has been refreshed."
+            return String(localized: "This commitment no longer exists. The widget has been refreshed.")
         case .notARecurringCommitment:
-            return "It is no longer a recurring commitment. The widget has been refreshed."
+            return String(localized: "It is no longer a recurring commitment. The widget has been refreshed.")
         case .commitmentEnded:
-            return "This commitment has ended. The widget has been refreshed."
+            return String(localized: "This commitment has ended. The widget has been refreshed.")
         case .commitmentAlreadyPaused:
-            return "It is already paused. The widget has been refreshed."
+            return String(localized: "It is already paused. The widget has been refreshed.")
         case .commitmentNotPaused:
-            return "It is not paused. The widget has been refreshed."
+            return String(localized: "It is not paused. The widget has been refreshed.")
         default:
-            return "The action no longer applies. The widget has been refreshed."
+            return String(localized: "The action no longer applies. The widget has been refreshed.")
         }
     }
 }

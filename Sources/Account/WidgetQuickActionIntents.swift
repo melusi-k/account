@@ -39,13 +39,10 @@ struct PauseCommitmentIntent: AppIntent {
         #else
         let outcome = WidgetQuickActionPerformer.runFromIntent(.pause, commitmentIDString: commitmentID)
         WidgetCenter.shared.reloadTimelines(ofKind: "AccountStatusWidget")
-        // The person's answer: nothing when the action applied, the reason when it did not. A quick
-        // action that cannot reach the store used to say nothing at all, which reads as a button
-        // that did nothing rather than as a store that would not open.
-        if case .unavailable(let reason) = outcome {
-            return .result(dialog: IntentDialog(stringLiteral: reason))
-        }
-        return .result()
+        // The person's answer, in one shape: that it applied, or why it did not. A quick action that
+        // could not reach the store used to say nothing at all, which reads as a button that did
+        // nothing rather than as a store that would not open.
+        return .result(dialog: IntentDialog(stringLiteral: WidgetQuickActionPerformer.message(for: outcome)))
         #endif
     }
 }
@@ -72,10 +69,7 @@ struct ResumeCommitmentIntent: AppIntent {
         #else
         let outcome = WidgetQuickActionPerformer.runFromIntent(.resume, commitmentIDString: commitmentID)
         WidgetCenter.shared.reloadTimelines(ofKind: "AccountStatusWidget")
-        if case .unavailable(let reason) = outcome {
-            return .result(dialog: IntentDialog(stringLiteral: reason))
-        }
-        return .result()
+        return .result(dialog: IntentDialog(stringLiteral: WidgetQuickActionPerformer.message(for: outcome)))
         #endif
     }
 }
@@ -99,6 +93,18 @@ extension WidgetQuickActionPerformer {
     ///
     /// The opener and the apply step are parameters so a test can drive the failure and the success
     /// path without a real store, the way `WatchRefresh.run` takes its publish and report closures.
+    /// What the person is told after a quick action: that it applied, or why it did not.
+    ///
+    /// One place, so both intents answer the same way and the outcome's own words reach the person.
+    static func message(for outcome: WidgetQuickActionOutcome) -> String {
+        switch outcome {
+        case .applied(let action, let commitmentName):
+            return action == .pause ? "\(commitmentName) paused." : "\(commitmentName) resumed."
+        case .unavailable(let reason):
+            return reason
+        }
+    }
+
     @MainActor
     static func runFromIntent(
         _ action: WidgetQuickAction,

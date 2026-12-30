@@ -124,13 +124,27 @@ struct IncomeTests {
     func anOrdinaryReceiptEditStoresTheNewAmount() throws {
         let container = try makeContainer()
         let context = container.mainContext
-        let recorded = try receipt(context, eventID: nil, amount: "20", date: "2026-01-07")
+        // A non-ZAR receipt on purpose: a currency check between two ZAR amounts would pass against an
+        // implementation that reset every edited receipt to the app's default currency.
+        let recorded = try IncomeManagement.recordUnlinkedReceipt(
+            amount: try amount("20", "USD"),
+            date: try date("2026-01-07"),
+            note: nil,
+            accountingDay: 1,
+            in: context
+        )
         #expect(Decimal(string: recorded.amountCanonical) == Decimal(20))
+        // Snapshots, not references. `recorded` is the same managed object the update mutates, so
+        // comparing against it afterwards would compare the object with itself and pass whatever the
+        // update did - which is what the first version of this test did.
         let currencyBefore = recorded.currencyCode
+        let periodStartBefore = recorded.periodStartISO
+        let periodEndBefore = recorded.periodEndISO
+        let receiptID = recorded.id
 
         try IncomeManagement.updateReceipt(
-            id: recorded.id,
-            amount: try amount("25"),
+            id: receiptID,
+            amount: try amount("25", "USD"),
             date: try date("2026-01-07"),
             note: nil,
             accountingDay: 1,
@@ -138,9 +152,6 @@ struct IncomeTests {
             now: t0
         )
 
-        // The id is captured first: a #Predicate compares against a value, not against another
-        // record's key path, which is what the first version of this test handed the macro.
-        let receiptID = recorded.id
         let reread = try #require(
             try context.fetch(
                 FetchDescriptor<TransactionRecord>(predicate: #Predicate { $0.id == receiptID })
@@ -148,8 +159,8 @@ struct IncomeTests {
         )
         #expect(Decimal(string: reread.amountCanonical) == Decimal(25), "The edited amount did not reach the record.")
         #expect(reread.currencyCode == currencyBefore, "An amount edit must not change the currency.")
-        #expect(reread.periodStartISO == recorded.periodStartISO)
-        #expect(reread.periodEndISO == recorded.periodEndISO)
+        #expect(reread.periodStartISO == periodStartBefore, "The edit moved the receipt to another period.")
+        #expect(reread.periodEndISO == periodEndBefore, "The edit moved the receipt to another period.")
     }
 
     // MARK: AC-041: several sources, including once-off income

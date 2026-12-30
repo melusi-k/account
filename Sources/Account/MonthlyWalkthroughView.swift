@@ -335,6 +335,10 @@ struct MonthlyWalkthroughView: View {
 
                 HStack {
                     Button("Back") {
+                        // The person is leaving this field. Clear the intent before the save's
+                        // reload runs: that reload asks for the caret back while the person still
+                        // wants it, and the restore would then land on the entry they left.
+                        noteFocus.movedToAnotherEntry()
                         saveNoteIfPossible()
                         currentIndex = max(0, currentIndex - 1)
                         noteDraft.move(to: entries, at: currentIndex)
@@ -342,6 +346,9 @@ struct MonthlyWalkthroughView: View {
                     .disabled(currentIndex == 0)
                     Spacer()
                     Button(currentIndex + 1 < entries.count ? "Next" : "Review") {
+                        // Same as Back: the intent is cleared before the save can ask for a caret
+                        // the person has moved away from.
+                        noteFocus.movedToAnotherEntry()
                         saveNoteIfPossible()
                         currentIndex += 1
                         noteDraft.move(to: entries, at: currentIndex)
@@ -612,8 +619,13 @@ struct MonthlyWalkthroughView: View {
         // and it filled the timings list until the measured steps it sits beside could not be
         // reached on the screen. A field that lost focus says so through the focus markers above.
         guard shouldRestore else { return }
+        // This work runs after the call returns, and by then the page may be showing another
+        // entry. The token says which rebuild asked for the caret; a move between entries refuses
+        // it, so a queued restore cannot pull focus onto the destination entry's field.
+        let token = noteFocus.pendingRestoreToken
         WalkthroughTimingsLog.mark(WalkthroughSignposts.Marker.noteFocusRestored)
         Task { @MainActor in
+            guard noteFocus.mayRestore(token) else { return }
             noteFieldFocused = true
         }
     }

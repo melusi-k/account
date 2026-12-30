@@ -26,6 +26,10 @@ struct WalkthroughNoteFocus: Equatable {
     private(set) var fieldHasFocus = false
     /// How many times this asked the view to put focus back. Read by the tests.
     private(set) var restoresRequested = 0
+    /// Bumped when a restore is asked for and when the person moves to another entry. A restore
+    /// queued with an older value is refused when it runs, so a move cancels work the view has
+    /// already queued.
+    private(set) var restoreEpoch = 0
 
     /// The field gained or lost focus.
     mutating func focusChanged(_ focused: Bool) {
@@ -36,6 +40,8 @@ struct WalkthroughNoteFocus: Equatable {
     /// The person moved to another entry, so this caret is not theirs to keep here.
     mutating func movedToAnotherEntry() {
         noteWantsFocus = false
+        // Anything already queued was asked for by the entry the person has just left.
+        restoreEpoch += 1
     }
 
     /// The page is about to be rebuilt under the keyboard. True means put focus back afterwards.
@@ -54,6 +60,20 @@ struct WalkthroughNoteFocus: Equatable {
             guard fieldHasFocus else { return false }
         }
         restoresRequested += 1
+        restoreEpoch += 1
         return true
     }
+
+    /// The handle for the restore asked for by the last `pageWillRebuild`. The view takes this when
+    /// it queues the work and hands it back before putting focus on the field.
+    var pendingRestoreToken: Int { restoreEpoch }
+
+    /// Whether a restore queued with this token may still run.
+    ///
+    /// A move between entries bumps the epoch, so a restore queued before the move is refused
+    /// rather than landing on the destination entry's field. The token makes a stale restore
+    /// impossible; it does not make the order between the queued task and the view's own updates
+    /// deterministic, which is why the Back and Next handlers also clear the intent before they
+    /// save.
+    func mayRestore(_ token: Int) -> Bool { token == restoreEpoch }
 }

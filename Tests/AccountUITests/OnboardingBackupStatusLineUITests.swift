@@ -61,14 +61,22 @@ final class OnboardingBackupStatusLineUITests: XCTestCase {
             "Accepting the offer did not ask for a passphrase. \(app.debugDescription)"
         )
         passphrase.tap()
+        // #449: the failure this test has shown twice is the field holding nothing at all after typing,
+        // so the focus state either side of the one `typeText` call is what says whether the field ever
+        // took focus. The input is left exactly as it was - one call, not one character per call - so
+        // the path being observed is the path that failed.
+        traceFocus(passphrase, moment: "passphrase-before-typing")
         passphrase.typeText("correct horse battery")
+        traceFocus(passphrase, moment: "passphrase-after-typing")
         let confirmField = app.secureTextFields["OnboardingBackupConfirmField"]
         XCTAssertTrue(
             confirmField.waitForExistence(timeout: 15),
             "The confirmation field is missing. \(app.debugDescription)"
         )
         confirmField.tap()
+        traceFocus(confirmField, moment: "confirm-before-typing")
         confirmField.typeText("correct horse battery")
+        traceFocus(confirmField, moment: "confirm-after-typing")
 
         // What the fields actually hold, before anything is tapped. A secure field masks its value, so the
         // length is what can be checked: a field that never received the text still reports its
@@ -138,5 +146,15 @@ final class OnboardingBackupStatusLineUITests: XCTestCase {
             dragFormUp(app)
         }
         return element.exists && element.isHittable
+    }
+
+    /// #449: prints whether a field holds keyboard focus at a named moment, using the same debug
+    /// interface the typing helper uses. Off unless TYPING_FOCUS_TRACE is set in the test runner's
+    /// environment, so an ordinary run prints nothing.
+    @MainActor
+    private func traceFocus(_ field: XCUIElement, moment: String) {
+        guard TypingFocusTrace.isEnabled else { return }
+        let focused = field.holdsKeyboardFocus.map(String.init) ?? "unknown"
+        print("TYPING-FOCUS field='\(field.identifier)' moment='\(moment)' focused=\(focused)")
     }
 }

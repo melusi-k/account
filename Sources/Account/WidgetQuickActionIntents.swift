@@ -37,8 +37,14 @@ struct PauseCommitmentIntent: AppIntent {
         #if WIDGET_EXTENSION
         return .result()
         #else
-        WidgetQuickActionPerformer.runFromIntent(.pause, commitmentIDString: commitmentID)
+        let outcome = WidgetQuickActionPerformer.runFromIntent(.pause, commitmentIDString: commitmentID)
         WidgetCenter.shared.reloadTimelines(ofKind: "AccountStatusWidget")
+        // The person's answer: nothing when the action applied, the reason when it did not. A quick
+        // action that cannot reach the store used to say nothing at all, which reads as a button
+        // that did nothing rather than as a store that would not open.
+        if case .unavailable(let reason) = outcome {
+            return .result(dialog: IntentDialog(stringLiteral: reason))
+        }
         return .result()
         #endif
     }
@@ -64,8 +70,11 @@ struct ResumeCommitmentIntent: AppIntent {
         #if WIDGET_EXTENSION
         return .result()
         #else
-        WidgetQuickActionPerformer.runFromIntent(.resume, commitmentIDString: commitmentID)
+        let outcome = WidgetQuickActionPerformer.runFromIntent(.resume, commitmentIDString: commitmentID)
         WidgetCenter.shared.reloadTimelines(ofKind: "AccountStatusWidget")
+        if case .unavailable(let reason) = outcome {
+            return .result(dialog: IntentDialog(stringLiteral: reason))
+        }
         return .result()
         #endif
     }
@@ -73,22 +82,51 @@ struct ResumeCommitmentIntent: AppIntent {
 
 #if !WIDGET_EXTENSION
 extension WidgetQuickActionPerformer {
+    /// What an intent says when the store it needs will not open.
+    ///
+    /// Named once so the intent, the test and any later surface cannot drift apart.
+    static let storeUnavailableReason = "The app's store could not be opened, so nothing was changed. Open the app and try again."
+
     /// The intent-facing entry point: opens the app's store exactly as the app does and
-    /// applies the action against it. A store that will not open fails safely: nothing
-    /// is changed.
+    /// applies the action against it. A store that will not open is reported in the same
+    /// outcome vocabulary as every other quick action, so the intent can tell the person
+    /// instead of returning as if the action had worked.
+    ///
+    /// #386 fixed this shape on the Watch refresh: a handler that opened its own container with
+    /// `try?` and returned when that failed did nothing and said nothing, and the last snapshot
+    /// stayed on screen as if the request had worked. The quick actions had the same shape and the
+    /// same consequence - a button that appears to work and changes nothing.
+    ///
+    /// The opener and the apply step are parameters so a test can drive the failure and the success
+    /// path without a real store, the way `WatchRefresh.run` takes its publish and report closures.
     @MainActor
-    static func runFromIntent(_ action: WidgetQuickAction, commitmentIDString: String) {
-        guard let container = try? ModelContainer(
-            for: Schema(versionedSchema: AccountCurrentSchema.self),
-            migrationPlan: AccountMigrationPlan.self
-        ) else { return }
+    static func runFromIntent(
+        _ action: WidgetQuickAction,
+        commitmentIDString: String,
+        openStore: () throws -> ModelContainer = {
+            try ModelContainer(
+                for: Schema(versionedSchema: AccountCurrentSchema.self),
+                migrationPlan: AccountMigrationPlan.self
+            )
+        },
+        apply: (WidgetQuickAction, UUID?, Int, ModelContext) -> WidgetQuickActionOutcome = { action, commitmentID, accountingDay, context in
+            WidgetQuickActionPerformer.perform(
+                action,
+                commitmentID: commitmentID,
+                accountingDay: accountingDay,
+                in: context
+            )
+        }
+    ) -> WidgetQuickActionOutcome {
+        let container: ModelContainer
+        do {
+            container = try openStore()
+        } catch {
+            // Nothing is applied and the failure is carried back rather than swallowed.
+            return .unavailable(reason: storeUnavailableReason)
+        }
         let accountingDay = UserDefaults.standard.object(forKey: FirstLaunchSetup.accountingDayKey) as? Int ?? 1
-        _ = perform(
-            action,
-            commitmentID: UUID(uuidString: commitmentIDString),
-            accountingDay: accountingDay,
-            in: container.mainContext
-        )
+        return apply(action, UUID(uuidString: commitmentIDString), accountingDay, container.mainContext)
     }
 }
 #endif

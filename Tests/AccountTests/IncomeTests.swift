@@ -111,6 +111,58 @@ struct IncomeTests {
         return try CommitmentManagement.createCommitment(validated, accountingDay: 1, in: context)
     }
 
+    // MARK: #482: an ordinary receipt edit
+
+    /// #482: an ordinary receipt amount edit - 20 recorded, then 25 saved, in the same open period -
+    /// put up the app's own error alert and kept the old value. The gating UI test could only see
+    /// that the value had not changed two steps later; the app's words were gone by then.
+    ///
+    /// This is the same edit against the model, with no simulator and no field. If it passes, the
+    /// save path is not what refused the edit, and the fault is above it - in what the field hands
+    /// down. If it throws, the reason it throws is the cause.
+    @Test("#482: a receipt edit from 20 to 25 in an open period stores the new value and keeps the currency")
+    func anOrdinaryReceiptEditStoresTheNewAmount() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        // A non-ZAR receipt on purpose: a currency check between two ZAR amounts would pass against an
+        // implementation that reset every edited receipt to the app's default currency.
+        let recorded = try IncomeManagement.recordUnlinkedReceipt(
+            amount: try amount("20", "USD"),
+            date: try date("2026-01-07"),
+            note: nil,
+            accountingDay: 1,
+            in: context
+        )
+        #expect(Decimal(string: recorded.amountCanonical) == Decimal(20))
+        // Snapshots, not references. `recorded` is the same managed object the update mutates, so
+        // comparing against it afterwards would compare the object with itself and pass whatever the
+        // update did - which is what the first version of this test did.
+        let currencyBefore = recorded.currencyCode
+        let periodStartBefore = recorded.periodStartISO
+        let periodEndBefore = recorded.periodEndISO
+        let receiptID = recorded.id
+
+        try IncomeManagement.updateReceipt(
+            id: receiptID,
+            amount: try amount("25", "USD"),
+            date: try date("2026-01-07"),
+            note: nil,
+            accountingDay: 1,
+            in: context,
+            now: t0
+        )
+
+        let reread = try #require(
+            try context.fetch(
+                FetchDescriptor<TransactionRecord>(predicate: #Predicate { $0.id == receiptID })
+            ).first
+        )
+        #expect(Decimal(string: reread.amountCanonical) == Decimal(25), "The edited amount did not reach the record.")
+        #expect(reread.currencyCode == currencyBefore, "An amount edit must not change the currency.")
+        #expect(reread.periodStartISO == periodStartBefore, "The edit moved the receipt to another period.")
+        #expect(reread.periodEndISO == periodEndBefore, "The edit moved the receipt to another period.")
+    }
+
     // MARK: AC-041: several sources, including once-off income
 
     @Test func severalSourcesAndOnceOffExpectationsLiveSideBySide() throws {

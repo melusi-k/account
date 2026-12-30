@@ -59,4 +59,41 @@ final class WalkthroughNoteFocusTests: XCTestCase {
         XCTAssertFalse(focus.pageWillRebuild(.answerTapped))
         XCTAssertEqual(focus.restoresRequested, 0)
     }
+
+    // MARK: A restore that was queued before a move
+
+    /// The navigation handlers save before they move, and the save's reload asks for the caret
+    /// back. If the person has moved on by the time that restore runs, it must not land on the
+    /// entry they moved to: that is the keyboard reopening under a finger that asked for neither.
+    func testARestoreQueuedBeforeAMoveIsRefusedAfterIt() {
+        var focus = WalkthroughNoteFocus()
+        focus.focusChanged(true)
+        XCTAssertTrue(focus.pageWillRebuild(.reload))
+        let token = focus.pendingRestoreToken
+        XCTAssertTrue(focus.mayRestore(token), "Nothing has moved, so the queued restore may run.")
+        focus.movedToAnotherEntry()
+        XCTAssertFalse(
+            focus.mayRestore(token),
+            "A restore queued before the move must not land on the entry the person moved to."
+        )
+    }
+
+    func testARestoreQueuedWithNoMoveInBetweenIsAllowed() {
+        var focus = WalkthroughNoteFocus()
+        focus.focusChanged(true)
+        XCTAssertTrue(focus.pageWillRebuild(.reload))
+        XCTAssertTrue(focus.mayRestore(focus.pendingRestoreToken))
+    }
+
+    /// Two rebuilds in a row queue two restores. The first is stale as soon as the second asks for
+    /// the caret; the second puts it back, which is the same outcome without the older one running.
+    func testAStaleTokenFromAnEarlierRebuildIsRefusedOnceANewerOneIsQueued() {
+        var focus = WalkthroughNoteFocus()
+        focus.focusChanged(true)
+        XCTAssertTrue(focus.pageWillRebuild(.reload))
+        let first = focus.pendingRestoreToken
+        XCTAssertTrue(focus.pageWillRebuild(.reload))
+        XCTAssertFalse(focus.mayRestore(first))
+        XCTAssertTrue(focus.mayRestore(focus.pendingRestoreToken))
+    }
 }

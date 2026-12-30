@@ -30,9 +30,9 @@ final class FinancialCategoryRecord {
     /// #262: the presentation a category carries. All three are optional so a store written before
     /// they existed opens without a migration of its own; nil means "use the default", which is what
     /// the picker and the archive both read.
-    var colorTokenRawValue: String? = nil
-    var symbolName: String? = nil
-    var summary: String? = nil
+    var colorTokenRawValue: String?
+    var symbolName: String?
+    var summary: String?
     var createdAt: Date
     var updatedAt: Date
 

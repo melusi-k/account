@@ -32,9 +32,9 @@ struct ArchiveFinancialCategory: Codable, Hashable, Sendable {
     var sortOrder: Int
     /// Added in format 10 (#262). Absent in an older archive, which restores to nil and draws the
     /// default token, symbol and no summary.
-    var colorTokenRawValue: String? = nil
-    var symbolName: String? = nil
-    var summary: String? = nil
+    var colorTokenRawValue: String?
+    var symbolName: String?
+    var summary: String?
     var createdAt: Date
     var updatedAt: Date
 
@@ -466,7 +466,7 @@ struct ArchiveCompletedSnapshot: Codable, Hashable, Sendable {
     var totalSummaryCanonicalJSON: String?
     /// #89: the totals this period was closed with, absent on a period completed before they were
     /// frozen and on any file written before format 11.
-    var frozenTotalsCanonicalJSON: String? = nil
+    var frozenTotalsCanonicalJSON: String?
 
     init(_ record: CompletedAccountSnapshotRecord) {
         id = record.id
@@ -613,33 +613,33 @@ struct ArchivePayload: Codable, Hashable, Sendable {
     var completedEntries: [ArchiveCompletedEntry]
     var amendmentEvents: [ArchiveAmendmentEvent]
     /// Added in format 2 (FIN-04). Absent in a format 1 archive, which is still readable.
-    var financialCategories: [ArchiveFinancialCategory]? = nil
+    var financialCategories: [ArchiveFinancialCategory]?
     /// Added in format 3 (FIN-03). Absent in an older archive, which stays readable.
-    var incomeSources: [ArchiveIncomeSource]? = nil
-    var expectedIncomeEvents: [ArchiveExpectedIncomeEvent]? = nil
-    var transactions: [ArchiveTransaction]? = nil
+    var incomeSources: [ArchiveIncomeSource]?
+    var expectedIncomeEvents: [ArchiveExpectedIncomeEvent]?
+    var transactions: [ArchiveTransaction]?
     /// Added in format 4 (FIN-05). Absent in an older archive, which stays readable.
-    var budgets: [ArchiveBudget]? = nil
-    var budgetAllocations: [ArchiveBudgetAllocation]? = nil
+    var budgets: [ArchiveBudget]?
+    var budgetAllocations: [ArchiveBudgetAllocation]?
     /// Added in format 6 (FIN-19). Absent in an older archive, which stays readable.
-    var financialAccounts: [ArchiveFinancialAccount]? = nil
+    var financialAccounts: [ArchiveFinancialAccount]?
     /// Added in format 6 (FIN-07's amendment path). Absent in an older archive, which stays readable.
-    var transactionAmendments: [ArchiveTransactionAmendment]? = nil
+    var transactionAmendments: [ArchiveTransactionAmendment]?
     /// Added in format 7 (FIN-11). Absent in an older archive, which stays readable.
-    var savingsGoals: [ArchiveSavingsGoal]? = nil
+    var savingsGoals: [ArchiveSavingsGoal]?
     /// Added in format 8 (FIN-12). Absent in an older archive, which stays readable.
-    var rolloverEvents: [ArchiveRolloverEvent]? = nil
+    var rolloverEvents: [ArchiveRolloverEvent]?
     /// Added in format 9 (FIN-12). Absent in an older archive, which stays readable and leaves every
     /// category on the default reset.
-    var rolloverRules: [ArchiveRolloverRule]? = nil
+    var rolloverRules: [ArchiveRolloverRule]?
     /// Added in format 10 (#262). Absent in an older archive, which stays readable and restores with
     /// no learned rules, no suggestions and no pending candidates.
-    var categoryRules: [ArchiveCategoryRule]? = nil
-    var categoryCandidates: [ArchiveCategoryCandidate]? = nil
-    var categorySuggestions: [ArchiveCategorySuggestion]? = nil
+    var categoryRules: [ArchiveCategoryRule]?
+    var categoryCandidates: [ArchiveCategoryCandidate]?
+    var categorySuggestions: [ArchiveCategorySuggestion]?
     /// Added in format 7 (FIN-10's review records). Absent in an older archive, which stays readable.
-    var reviewExplanations: [ArchiveReviewExplanation]? = nil
-    var completedReviews: [ArchiveCompletedReview]? = nil
+    var reviewExplanations: [ArchiveReviewExplanation]?
+    var completedReviews: [ArchiveCompletedReview]?
 
     var counts: ArchiveCounts {
         ArchiveCounts(
@@ -698,7 +698,6 @@ struct ArchiveCounts: Hashable, Sendable {
     var categoryCandidates: Int = 0
     var categorySuggestions: Int = 0
 }
-
 
 // MARK: - FIN-11 savings goals and FIN-10's review records
 

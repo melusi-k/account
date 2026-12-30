@@ -215,7 +215,7 @@ final class CompletedAccountSnapshotRecord {
     /// cross-currency arithmetic: a period can hold rows in more than one currency, and each row
     /// carries its own code. Nil on a period completed before V14 recorded them, which reads as
     /// "not recorded" rather than as zero.
-    var frozenTotalsCanonicalJSON: String? = nil
+    var frozenTotalsCanonicalJSON: String?
 
     init(
         id: UUID = UUID(),
@@ -1413,7 +1413,6 @@ enum AccountSchemaV6: VersionedSchema {
         }
     }
 }
-
 
 /// Version 7 adds the FIN-10 review records: the explanations the user writes about a period's lines
 /// while it is open, and the review frozen into a completed period.
@@ -3403,7 +3402,6 @@ enum AccountMigrationPlan: SchemaMigrationPlan {
         fromVersion: AccountSchemaV13.self,
         toVersion: AccountSchemaV14.self
     )
-
 
     /// Lightweight because V2 only adds a record type. A store written at 1.0.0 opens at 2.0.0 with
     /// every existing record intact; the new record starts empty and the defaults are seeded after

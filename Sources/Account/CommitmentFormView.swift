@@ -54,22 +54,22 @@ struct CommitmentFormView: View {
     }
 
     @FocusState private var focusedField: FormField?
-    @State private var selectedCategoryID: UUID? = nil
-    @State private var kind: CommitmentKind? = nil
+    @State private var selectedCategoryID: UUID?
+    @State private var kind: CommitmentKind?
     @State private var onceOffDueDate = Date()
     @State private var activationDate = Date()
     @State private var firstDueDate = Date()
-    @State private var frequency: RecurrenceFrequency? = nil
+    @State private var frequency: RecurrenceFrequency?
     @State private var amountText = ""
-    @State private var currencyCode: String? = nil
+    @State private var currencyCode: String?
     @State private var note = ""
 
     @State private var initialDraft = CommitmentDraft()
     @State private var issues: [CommitmentDraftIssue] = []
     @State private var duplicateNames: [String] = []
     @State private var showingDuplicateAlert = false
-    @State private var blockedPeriodMessage: String? = nil
-    @State private var saveErrorMessage: String? = nil
+    @State private var blockedPeriodMessage: String?
+    @State private var saveErrorMessage: String?
     @State private var showingDiscardConfirmation = false
 
     @AccessibilityFocusState private var errorSummaryFocused: Bool

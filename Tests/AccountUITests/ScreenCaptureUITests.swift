@@ -678,7 +678,7 @@ final class ScreenCaptureUITests: XCTestCase {
         var addButton = app.navigationBars.buttons["Add"]
         if !addButton.waitForExistence(timeout: 10) {
             let toolbarButtons = app.navigationBars.buttons
-            guard toolbarButtons.count > 0 else { return false }
+            guard !toolbarButtons.isEmpty else { return false }
             addButton = toolbarButtons.element(boundBy: toolbarButtons.count - 1)
         }
         guard addButton.waitForExistence(timeout: 10) else { return false }

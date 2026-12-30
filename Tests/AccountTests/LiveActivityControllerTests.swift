@@ -40,7 +40,6 @@ struct LiveActivityControllerTests {
         #expect(LiveActivityPreferences.isEnabled(in: defaults))
     }
 
-
     // MARK: One source for the content
 
     /// An open amendment sits in a lineage that already has a completed snapshot. The activity must

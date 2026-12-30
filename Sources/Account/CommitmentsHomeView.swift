@@ -39,7 +39,7 @@ struct CommitmentsHomeView: View {
     @State private var searchText = ""
     @State private var statusFilter: CommitmentStatusFilter = .active
     @State private var kindFilter: CommitmentKindFilter = .all
-    @State private var categoryFilter: UUID? = nil
+    @State private var categoryFilter: UUID?
     @State private var showingAdd = false
     @State private var showingCategories = false
     @State private var captureOffers: [UUID: CommitmentCaptureOffer] = [:]

@@ -426,7 +426,6 @@ extension ArchiveAmendmentEvent {
     }
 }
 
-
 // MARK: - FIN-11 savings goals and FIN-10's review records
 
 extension ArchiveSavingsGoal {

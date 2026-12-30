@@ -192,7 +192,6 @@ struct CommitmentCaptureTests {
         #expect(try context.fetch(FetchDescriptor<TransactionRecord>()).count == 2)
     }
 
-
     /// Paid records the occurrence's amount, linked to the commitment, and the row stops offering a
     /// paid answer for it.
     @Test func paidRecordsTheOccurrenceAndLeavesNothingToAnswer() throws {

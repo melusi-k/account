@@ -35,7 +35,7 @@ struct FrozenVersionElevenSchemaHashTests {
         "TransactionAmendmentRecord": "EqP/S/oTG5Q8XaJzTY4SbpDmkrNp/6pNXu+ElPxZyx0=",
         "TransactionRecord": "ZsdkevidSc7CEaXtrKyel/a5x7ykrGBW58KE0lFWAzE=",
         "WorkingAccountEntryRecord": "5zd3jsGs16+501fwAVveHMsWeHNLu6NFvGbJk9PwdNQ=",
-        "WorkingAccountRecord": "NvMSf9PVBrh4AApKEcjuqoGa2JLFtg/g7Voz/H7NNg8=",
+        "WorkingAccountRecord": "NvMSf9PVBrh4AApKEcjuqoGa2JLFtg/g7Voz/H7NNg8="
     ]
 
     private func writeFrozenVersionElevenStore(at storeURL: URL) throws {
@@ -98,7 +98,7 @@ struct FrozenVersionElevenSchemaHashTests {
         #expect(schema.entities.count == 22, "version 11 listed twenty-two entities")
 
         let batch = try #require(schema.entities.first { $0.name == "ImportBatchRecord" })
-        #expect(batch.attributes.count > 0, "version 11 stored the import batch")
+        #expect(!batch.attributes.isEmpty, "version 11 stored the import batch")
 
         #expect(
             schema.entities.first { $0.name == "CategoryRuleRecord" } == nil,

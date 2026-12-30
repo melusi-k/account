@@ -397,7 +397,6 @@ struct AccountingCalendarEngineACTests {
         #expect(endedDates.map(\.iso8601) == ["2027-01-05", "2027-01-12", "2027-01-19"])
     }
 
-
     @Test("AC-007 activation date gates an earlier recurrence anchor without shifting its cadence")
     func activationDateGatesAnchoredOccurrences() throws {
         let schedule = try recurring(
@@ -449,7 +448,6 @@ struct AccountingCalendarEngineACTests {
             "2027-02-23"
         ])
     }
-
 
     @MainActor
     @Test("AC-050 non-first accounting day keeps month-end-adjusted periods continuous and non-overlapping")

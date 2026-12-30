@@ -148,7 +148,7 @@ extension TransactionsView {
     }
 
     func categoryLabel(_ categoryID: UUID) -> String {
-        let name = (try? FinancialCategoryManagement.label(for: categoryID, in: modelContext)) ?? nil
+        let name = (try? FinancialCategoryManagement.label(for: categoryID, in: modelContext))
         return name ?? "Unknown category"
     }
 }

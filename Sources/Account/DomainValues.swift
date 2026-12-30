@@ -126,7 +126,7 @@ struct DecimalAmount: Codable, Hashable, Sendable {
         guard parts.count <= 2,
               !parts[0].isEmpty,
               parts[0].allSatisfy({ $0 >= "0" && $0 <= "9" }),
-              (parts.count == 1 || (!parts[1].isEmpty && parts[1].allSatisfy({ $0 >= "0" && $0 <= "9" }))) else {
+              parts.count == 1 || (!parts[1].isEmpty && parts[1].allSatisfy({ $0 >= "0" && $0 <= "9" })) else {
             return false
         }
         return true

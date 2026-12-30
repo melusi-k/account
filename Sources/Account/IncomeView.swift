@@ -304,7 +304,7 @@ struct IncomeView: View {
                 }
             }
             HStack(spacing: 6) {
-                Text(receipt.linkedExpectedEventID == nil ? "Not expected" : timingLabel(timing ?? nil))
+                Text(receipt.linkedExpectedEventID == nil ? "Not expected" : timingLabel(timing))
                 if let note = receipt.note, !note.isEmpty {
                     Text(note)
                 }

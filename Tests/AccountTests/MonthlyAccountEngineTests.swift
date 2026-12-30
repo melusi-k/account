@@ -24,7 +24,7 @@ struct MonthlyAccountEngineTests {
                 interval: 1,
                 activationDate: date(activation ?? anchor)
             ),
-            effectiveEndDate: end.map { try? date($0) } ?? nil,
+            effectiveEndDate: end.map { try? date($0) },
             pauses: pauses
         )
     }

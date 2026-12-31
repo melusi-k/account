@@ -241,5 +241,17 @@ struct AccountAppShortcuts: AppShortcutsProvider {
             shortTitle: "Add expected income",
             systemImageName: "banknote"
         )
+        AppShortcut(
+            intent: AddCommitmentIntent(),
+            phrases: ["Add a commitment in \(.applicationName)"],
+            shortTitle: "Add commitment",
+            systemImageName: "plus.circle"
+        )
+        AppShortcut(
+            intent: MarkCommitmentPaidIntent(),
+            phrases: ["Mark paid in \(.applicationName)"],
+            shortTitle: "Mark paid",
+            systemImageName: "checkmark.circle"
+        )
     }
 }

@@ -31,6 +31,14 @@ final class NotificationRouterDelegate: NSObject, UNUserNotificationCenterDelega
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
+        if let action = DueReminderAction(rawValue: response.actionIdentifier) {
+            let info = response.notification.request.content.userInfo
+            guard let id = (info[DueReminderCategory.commitmentKey] as? String).flatMap(UUID.init(uuidString:)),
+                  let iso = info[DueReminderCategory.dateKey] as? String,
+                  let date = try? CivilDate(iso8601: iso) else { return }
+            await DueReminderActionHandler.handle(action, commitmentID: id, date: date)
+            return
+        }
         guard let raw = response.notification.request.content.userInfo[ReminderNotificationKind.destinationKey] as? String,
               WeeklyDigestDestination(rawValue: raw) != nil else { return }
         await MainActor.run {

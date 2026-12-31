@@ -142,7 +142,8 @@ struct MarkCommitmentPaidIntent: AppIntent {
 
     @Parameter(title: "Commitment") var commitment: ShortcutCommitment
 
-    /// The earliest unanswered occurrence from today, within the current accounting period.
+    /// The earliest unanswered occurrence in the current accounting period, overdue ones first.
+    /// Never reaches into a later period, so running the shortcut twice cannot pay ahead.
     @MainActor
     static func markPaid(
         commitmentID: UUID,
@@ -154,8 +155,14 @@ struct MarkCommitmentPaidIntent: AppIntent {
         guard let record = try context.fetch(FetchDescriptor<CommitmentRecord>(predicate: #Predicate { $0.id == id })).first else {
             return nil
         }
-        let states = try CommitmentCapture.states(for: record, accountingDay: accountingDay, today: today, count: 31, in: context)
-        guard let next = states.first(where: { !$0.isPaid && !$0.isSkipped }) else { return nil }
+        let isOnceOff = record.kindRawValue == CommitmentKind.onceOff.rawValue
+        let period = try AccountingCalendarEngine.period(containing: today, accountingDay: accountingDay)
+        let states = try CommitmentCapture.states(
+            for: record, accountingDay: accountingDay, today: isOnceOff ? today : period.startDate, count: 31, in: context
+        )
+        guard let next = states.first(where: {
+            !$0.isPaid && !$0.isSkipped && (isOnceOff || $0.date <= period.endDate)
+        }) else { return nil }
         let outcome = DueReminderActionPerformer.perform(
             .paid, commitmentID: id, date: next.date, accountingDay: accountingDay, today: today, in: context
         )

@@ -79,4 +79,14 @@ struct CommitmentShortcutIntentTests {
         #expect(result?.date == day)
         #expect(try MarkCommitmentPaidIntent.markPaid(commitmentID: record.id, today: day, accountingDay: 1, in: context) == nil)
     }
+
+    @Test func markPaidTakesAnOverdueOccurrenceAndNeverPaysAhead() throws {
+        let context = try makeContainer().mainContext
+        let record = try commitment(context)
+        let later = try date("2026-01-03")
+        let result = try MarkCommitmentPaidIntent.markPaid(commitmentID: record.id, today: later, accountingDay: 1, in: context)
+        #expect(result?.date == (try date("2026-01-01")))
+        #expect(try MarkCommitmentPaidIntent.markPaid(commitmentID: record.id, today: later, accountingDay: 1, in: context) == nil)
+        #expect(try context.fetch(FetchDescriptor<TransactionRecord>()).count == 1)
+    }
 }

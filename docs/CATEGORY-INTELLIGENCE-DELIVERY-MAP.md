@@ -4,6 +4,14 @@ Parent feature: [#257](https://github.com/melusi-k/account/issues/257)
 
 This document is the implementation traceability index. Stage issues own scope and acceptance criteria; implementation PRs carry code and evidence. A closed planning issue or documentation PR is not evidence that feature code is complete.
 
+## Baseline update (31 December 2026)
+
+The 21 December baseline below is kept as history and is out of date. On `main` at `1210887`:
+
+- SwiftData schema has reached V14 and the archive format is 11.
+- #262, #263, #264 and #265 are no longer open. #266, #267 and #361 are still listed as open.
+- Any remaining stage must freeze the then-current schema and archive format, not the V11/v9 named below.
+
 ## Current baseline (reviewed 21 December 2026)
 
 Review head: `6762e219d4f41d33287d85df433ce00fc8c505ed`.

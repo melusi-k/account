@@ -198,17 +198,6 @@ struct CommitmentFormView: View {
                 }
             }
 
-            if showsTemplates {
-                Section {
-                    Menu("Start from a template") {
-                        ForEach(CommitmentTemplate.all) { template in
-                            Button(template.name) { apply(template) }
-                        }
-                    }
-                    .accessibilityIdentifier("CommitmentTemplateMenu")
-                }
-            }
-
             Section("Commitment") {
                 TextField("Name", text: $name)
                     .focused($focusedField, equals: .name)
@@ -261,6 +250,18 @@ struct CommitmentFormView: View {
             Section("Note (optional)") {
                 TextField("One-line note", text: $note)
                     .focused($focusedField, equals: .note)
+            }
+
+            // Last in the form, so the fields people already know stay where they are.
+            if showsTemplates {
+                Section {
+                    Menu("Start from a template") {
+                        ForEach(CommitmentTemplate.all) { template in
+                            Button(template.name) { apply(template) }
+                        }
+                    }
+                    .accessibilityIdentifier("CommitmentTemplateMenu")
+                }
             }
         }
         .navigationTitle(mode.title)

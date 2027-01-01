@@ -44,7 +44,7 @@ enum DueReminderCopy {
         if let due = candidate.occurrenceDate {
             let title = hidesNames
                 ? String(localized: "A commitment is still unanswered")
-                : String(localized: "\(candidate.commitmentName) was due on \(due.iso8601)")
+                : String(localized: "\(candidate.commitmentName) was due on \(due.dateForPicker().formatted(date: .abbreviated, time: .omitted))")
             return (title: title, body: ask)
         }
         guard !hidesNames else {

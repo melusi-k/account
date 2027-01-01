@@ -96,7 +96,10 @@ struct LiveNotificationScheduler: NotificationScheduling, @unchecked Sendable {
         content.title = text.title
         content.body = text.body
         content.sound = .default
-        content.categoryIdentifier = DueReminderCategory.identifier
+        content.categoryIdentifier = DueReminderCategory.categoryIdentifier(
+            for: candidate,
+            appLockEnabled: UserDefaults.standard.bool(forKey: AppLockPreferences.enabledKey)
+        )
         content.userInfo = [
             DueReminderCategory.commitmentKey: candidate.commitmentID.uuidString,
             DueReminderCategory.dateKey: (candidate.occurrenceDate ?? candidate.date).iso8601

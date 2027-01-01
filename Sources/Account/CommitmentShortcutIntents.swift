@@ -117,7 +117,9 @@ struct AddCommitmentIntent: AppIntent {
         let primary = UserDefaults.standard.string(forKey: AddExpectedIncomeIntent.primaryCurrencyKey) ?? ""
         let draft = Self.draft(
             name: name, categoryID: category.id, repeats: repeats, due: due, amount: amount,
-            currencyCode: primary.isEmpty ? "ZAR" : primary
+            currencyCode: AddExpectedIncomeIntent.currencyCode(
+                primary: primary, firstSourceCurrency: Locale.current.currency?.identifier
+            )
         )
         guard let validated = CommitmentDraftValidation.validated(draft) else {
             let reason = CommitmentDraftValidation.issues(in: draft).map(\.message).joined(separator: " ")

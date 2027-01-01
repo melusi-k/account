@@ -1,0 +1,16 @@
+2027-01-01T09:49:53Z live-activity-sync 3.2ms
+2027-01-01T09:49:53Z snapshot-publish-first 92.6ms
+2027-01-01T09:49:56Z live-activity-sync 0.1ms
+2027-01-01T09:49:56Z snapshot-publish 1.2ms
+2027-01-01T09:51:37Z live-activity-sync 0.1ms
+2027-01-01T09:51:37Z snapshot-publish 3.9ms
+2027-01-01T09:51:39Z answer-write 1.8ms
+2027-01-01T09:51:39Z answer-reread 3.1ms
+2027-01-01T09:51:39Z answer-pending 0.5ms
+2027-01-01T09:51:39Z snapshot-publish 2.1ms
+2027-01-01T09:51:39Z answer-total 15.1ms
+2027-01-01T09:51:39Z live-activity-sync 2.4ms
+2027-01-01T09:51:43Z note-focus-gained
+2027-01-01T09:52:24Z answer-write 1530.5ms
+2027-01-01T09:52:24Z note-focus-restored
+2027-01-01T09:52:24Z reload-entries 14.2ms

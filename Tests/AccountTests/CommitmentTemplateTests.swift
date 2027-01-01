@@ -29,4 +29,15 @@ struct CommitmentTemplateTests {
         #expect(rent.categoryID(in: [(id: housing, name: "housing")]) == housing)
         #expect(rent.categoryID(in: [(id: UUID(), name: "Pets")]) == nil)
     }
+
+    @Test func everyTemplateFindsAShippedCategory() {
+        let shipped = StarterCategories.order.compactMap { key -> (id: UUID, name: String)? in
+            guard let id = StarterCategories.id(forKey: key), let name = StarterCategories.names[key] else { return nil }
+            return (id: id, name: name)
+        }
+        #expect(shipped.count == StarterCategories.order.count)
+        for template in CommitmentTemplate.all {
+            #expect(template.categoryID(in: shipped) != nil, "\(template.id)")
+        }
+    }
 }

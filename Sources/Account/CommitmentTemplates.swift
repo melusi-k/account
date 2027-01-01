@@ -26,13 +26,13 @@ struct CommitmentTemplate: Identifiable, Equatable, Sendable {
             id: "rent",
             name: String(localized: "Rent or bond"),
             frequency: .monthly,
-            categoryNames: ["Housing", "Home"]
+            categoryNames: ["Housing", "Home", "Household"]
         ),
         CommitmentTemplate(
             id: "rates",
             name: String(localized: "Municipal rates and services"),
             frequency: .monthly,
-            categoryNames: ["Utilities", "Housing", "Home"]
+            categoryNames: ["Utilities", "Housing", "Home", "Household"]
         ),
         CommitmentTemplate(
             id: "electricity",
@@ -50,49 +50,49 @@ struct CommitmentTemplate: Identifiable, Equatable, Sendable {
             id: "cellphone",
             name: String(localized: "Cellphone contract"),
             frequency: .monthly,
-            categoryNames: ["Utilities", "Personal"]
+            categoryNames: ["Utilities", "Personal", "Household"]
         ),
         CommitmentTemplate(
             id: "medicalAid",
             name: String(localized: "Medical aid"),
             frequency: .monthly,
-            categoryNames: ["Health", "Medical", "Insurance"]
+            categoryNames: ["Health", "Medical", "Insurance", "Financial"]
         ),
         CommitmentTemplate(
             id: "funeralCover",
             name: String(localized: "Funeral cover"),
             frequency: .monthly,
-            categoryNames: ["Insurance", "Family"]
+            categoryNames: ["Insurance", "Family", "Financial"]
         ),
         CommitmentTemplate(
             id: "carInstalment",
             name: String(localized: "Car instalment"),
             frequency: .monthly,
-            categoryNames: ["Transport", "Debt"]
+            categoryNames: ["Transport", "Debt", "Car"]
         ),
         CommitmentTemplate(
             id: "carInsurance",
             name: String(localized: "Car insurance"),
             frequency: .monthly,
-            categoryNames: ["Insurance", "Transport"]
+            categoryNames: ["Insurance", "Transport", "Car"]
         ),
         CommitmentTemplate(
             id: "schoolFees",
             name: String(localized: "School fees"),
             frequency: .monthly,
-            categoryNames: ["Education", "Family"]
+            categoryNames: ["Education", "Family", "Household"]
         ),
         CommitmentTemplate(
             id: "stokvel",
             name: String(localized: "Stokvel"),
             frequency: .monthly,
-            categoryNames: ["Savings", "Family", "Personal"]
+            categoryNames: ["Savings", "Family", "Personal", "Financial"]
         ),
         CommitmentTemplate(
             id: "retailAccount",
             name: String(localized: "Store account"),
             frequency: .monthly,
-            categoryNames: ["Debt", "Personal"]
+            categoryNames: ["Debt", "Personal", "Financial"]
         ),
         CommitmentTemplate(
             id: "tvLicence",
@@ -104,7 +104,7 @@ struct CommitmentTemplate: Identifiable, Equatable, Sendable {
             id: "licenceDisc",
             name: String(localized: "Car licence disc"),
             frequency: .yearly,
-            categoryNames: ["Transport"]
+            categoryNames: ["Transport", "Car"]
         )
     ]
 }

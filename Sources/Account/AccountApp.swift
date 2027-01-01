@@ -12,7 +12,7 @@ struct AccountApp: App {
     init() {
         // #388: set here so a background launch from a notification action is still delivered.
         UNUserNotificationCenter.current().delegate = NotificationRouterDelegate.shared
-        UNUserNotificationCenter.current().setNotificationCategories([DueReminderCategory.make()])
+        UNUserNotificationCenter.current().setNotificationCategories(DueReminderCategory.make())
         #if DEBUG
         // A UI-test launch may name its own store. Debug builds only: a release binary that can be
         // pointed at a different store file is a release binary that can open the wrong file, and the

@@ -1,6 +1,7 @@
 import Foundation
 import SwiftData
 import Testing
+import UserNotifications
 @testable import Account
 
 @MainActor
@@ -99,5 +100,50 @@ struct DueReminderActionTests {
         #expect(candidates.map(\.date) == [next])
         #expect(candidates.first?.occurrenceDate == day)
         #expect(try context.fetch(FetchDescriptor<TransactionRecord>()).isEmpty)
+    }
+
+    @Test func paidWritesNothingOnceThePeriodHasTurned() throws {
+        let context = try makeContainer().mainContext
+        let record = try commitment(context, firstDue: "2026-01-31")
+        let outcome = DueReminderActionPerformer.perform(
+            .paid, commitmentID: record.id, date: try date("2026-01-31"), accountingDay: 1,
+            today: try date("2026-02-01"), defaults: try defaults(), in: context
+        )
+        guard case .refused = outcome else {
+            Issue.record("Expected a refusal, got \(outcome)")
+            return
+        }
+        #expect(try context.fetch(FetchDescriptor<TransactionRecord>()).isEmpty)
+    }
+
+    @Test func appLockStopsPaidAndSkipButNotRemindTomorrow() throws {
+        let context = try makeContainer().mainContext
+        let record = try commitment(context)
+        let day = try date("2026-01-01")
+        let store = try defaults()
+        store.set(true, forKey: AppLockPreferences.enabledKey)
+        for action in [DueReminderAction.paid, .skip] {
+            let outcome = DueReminderActionPerformer.perform(action, commitmentID: record.id, date: day, accountingDay: 1, today: day, defaults: store, in: context)
+            guard case .refused = outcome else {
+                Issue.record("Expected a refusal, got \(outcome)")
+                continue
+            }
+        }
+        let later = DueReminderActionPerformer.perform(.remindTomorrow, commitmentID: record.id, date: day, accountingDay: 1, today: day, defaults: store, in: context)
+        #expect(later == .snoozed(try date("2026-01-02")))
+        #expect(try context.fetch(FetchDescriptor<TransactionRecord>()).isEmpty)
+    }
+
+    @Test func lateAndLockedRemindersOfferFewerActions() throws {
+        var candidate = DueReminderCandidate(commitmentID: UUID(), commitmentName: "Rent", date: try date("2026-01-02"), amount: nil)
+        #expect(DueReminderCategory.categoryIdentifier(for: candidate, appLockEnabled: false) == DueReminderCategory.identifier)
+        #expect(DueReminderCategory.categoryIdentifier(for: candidate, appLockEnabled: true) == DueReminderCategory.lockedIdentifier)
+        candidate.occurrenceDate = try date("2026-01-01")
+        #expect(DueReminderCategory.categoryIdentifier(for: candidate, appLockEnabled: false) == DueReminderCategory.lateIdentifier)
+        let skipTitles = DueReminderCategory.make()
+            .filter { $0.identifier != DueReminderCategory.identifier }
+            .flatMap(\.actions)
+            .filter { $0.identifier == DueReminderAction.skip.rawValue }
+        #expect(skipTitles.isEmpty)
     }
 }

@@ -12,15 +12,31 @@ enum DueReminderAction: String, CaseIterable, Sendable {
 
 enum DueReminderCategory {
     static let identifier = "account.reminder.due"
+    /// A reminder moved past its day: a skip only removes a day that has not passed.
+    static let lateIdentifier = "account.reminder.due.late"
+    /// App lock is on, so no record is written from the notification.
+    static let lockedIdentifier = "account.reminder.due.locked"
     static let commitmentKey = "account.reminder.commitmentID"
     static let dateKey = "account.reminder.occurrence"
 
-    static func make() -> UNNotificationCategory {
+    static func categoryIdentifier(for candidate: DueReminderCandidate, appLockEnabled: Bool) -> String {
+        if appLockEnabled { return lockedIdentifier }
+        return candidate.occurrenceDate == nil ? identifier : lateIdentifier
+    }
+
+    static func make() -> Set<UNNotificationCategory> {
         // Actions that write a record need the phone unlocked.
         let paid = UNNotificationAction(identifier: DueReminderAction.paid.rawValue, title: String(localized: "Paid"), options: [.authenticationRequired])
         let skip = UNNotificationAction(identifier: DueReminderAction.skip.rawValue, title: String(localized: "Skip"), options: [.authenticationRequired])
         let later = UNNotificationAction(identifier: DueReminderAction.remindTomorrow.rawValue, title: String(localized: "Remind tomorrow"), options: [])
-        return UNNotificationCategory(identifier: identifier, actions: [paid, skip, later], intentIdentifiers: [], options: [])
+        let actions: [(String, [UNNotificationAction])] = [
+            (identifier, [paid, skip, later]),
+            (lateIdentifier, [paid, later]),
+            (lockedIdentifier, [later])
+        ]
+        return Set(actions.map { name, buttons in
+            UNNotificationCategory(identifier: name, actions: buttons, intentIdentifiers: [], options: [])
+        })
     }
 }
 
@@ -55,6 +71,10 @@ enum DueReminderActionPerformer {
         defaults: UserDefaults = .standard,
         in context: ModelContext
     ) -> DueReminderActionOutcome {
+        // A notification or shortcut cannot ask for the app lock, so it records nothing while it is on.
+        if action != .remindTomorrow, defaults.bool(forKey: AppLockPreferences.enabledKey) {
+            return .refused(String(localized: "App lock is on. Open account to record this."))
+        }
         do {
             let id = commitmentID
             guard let record = try context.fetch(FetchDescriptor<CommitmentRecord>(predicate: #Predicate { $0.id == id })).first else {
@@ -75,6 +95,15 @@ enum DueReminderActionPerformer {
             case .paid:
                 guard state.amount != nil else {
                     return .refused(String(localized: "This commitment has no amount. Open account to record it."))
+                }
+                // The payment is stored in the period it was paid in. Across a period boundary it would
+                // leave this occurrence open and count against the next one, so nothing is written.
+                if record.kindRawValue == CommitmentKind.recurring.rawValue {
+                    let due = try AccountingCalendarEngine.period(containing: date, accountingDay: accountingDay)
+                    let now = try AccountingCalendarEngine.period(containing: today, accountingDay: accountingDay)
+                    guard due.startDate == now.startDate else {
+                        return .refused(String(localized: "This was due in an earlier period. Open account to record it."))
+                    }
                 }
                 answer = .paid
             case .skip:

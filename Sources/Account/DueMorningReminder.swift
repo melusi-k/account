@@ -14,9 +14,11 @@ struct DueReminderCandidate: Equatable, Identifiable, Sendable {
     let date: CivilDate
     /// The commitment's amount for this occurrence, nil when it carries none.
     let amount: DecimalAmount?
+    /// Set when "Remind tomorrow" moved the reminder off the day the occurrence was due.
+    var occurrenceDate: CivilDate? = nil
 
     /// Stable per occurrence, so rebuilding the pending set never leaves a stale duplicate behind.
-    var id: String { "\(commitmentID.uuidString).\(date.iso8601)" }
+    var id: String { "\(commitmentID.uuidString).\((occurrenceDate ?? date).iso8601)" }
 
     var notificationIdentifier: String { "account.reminder.due.\(id)" }
 
@@ -39,6 +41,12 @@ enum DueReminderCopy {
     /// translator never has to assemble it from fragments (AGENTS.md, Localisation).
     static func text(for candidate: DueReminderCandidate, hidesNames: Bool) -> (title: String, body: String) {
         let ask = String(localized: "Mark it paid, part paid or skipped in account.")
+        if let due = candidate.occurrenceDate {
+            let title = hidesNames
+                ? String(localized: "A commitment is still unanswered")
+                : String(localized: "\(candidate.commitmentName) was due on \(due.dateForPicker().formatted(date: .abbreviated, time: .omitted))")
+            return (title: title, body: ask)
+        }
         guard !hidesNames else {
             return (title: String(localized: "A commitment is due today"), body: ask)
         }

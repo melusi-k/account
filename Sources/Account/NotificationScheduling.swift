@@ -96,6 +96,14 @@ struct LiveNotificationScheduler: NotificationScheduling, @unchecked Sendable {
         content.title = text.title
         content.body = text.body
         content.sound = .default
+        content.categoryIdentifier = DueReminderCategory.categoryIdentifier(
+            for: candidate,
+            appLockEnabled: UserDefaults.standard.bool(forKey: AppLockPreferences.enabledKey)
+        )
+        content.userInfo = [
+            DueReminderCategory.commitmentKey: candidate.commitmentID.uuidString,
+            DueReminderCategory.dateKey: (candidate.occurrenceDate ?? candidate.date).iso8601
+        ]
         try await schedule(
             identifier: candidate.notificationIdentifier,
             content: content,
@@ -258,7 +266,9 @@ enum ReminderCoordinator {
                 accountingDay: accountingDay
             )) ?? []
             let due = DueReminderEngine.decision(
-                candidates: candidates,
+                candidates: DueReminderSnoozes.apply(
+                    to: candidates, today: today, accountingDay: accountingDay, defaults: defaults, in: context
+                ),
                 preferences: preferences,
                 permission: permission
             )

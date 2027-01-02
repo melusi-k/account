@@ -243,6 +243,8 @@ struct WidgetQuickActionTests {
 
     // MARK: Performer
 
+    private var day3: Int { CivilDate.today().addingDays(-3)?.day ?? 1 }
+
     /// A commitment due in the real current period so the snapshot publisher's
     /// real-today overview includes it.
     @MainActor
@@ -263,10 +265,10 @@ struct WidgetQuickActionTests {
         draft.recurringFrequency = .weekly
         let record = try CommitmentManagement.createCommitment(
             try #require(CommitmentDraftValidation.validated(draft)),
-            accountingDay: 1,
+            accountingDay: day3,
             in: context
         )
-        let period = try AccountingCalendarEngine.period(containing: today, accountingDay: 1)
+        let period = try AccountingCalendarEngine.period(containing: today, accountingDay: day3)
         _ = try MonthlyAccountStore.begin(period: period, in: context)
         return record
     }
@@ -284,7 +286,7 @@ struct WidgetQuickActionTests {
         let outcome = WidgetQuickActionPerformer.perform(
             .pause,
             commitmentID: record.id,
-            accountingDay: 1,
+            accountingDay: day3,
             in: context,
             today: CivilDate.today(),
             snapshotStore: store

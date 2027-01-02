@@ -251,6 +251,18 @@ struct CommitmentFormView: View {
                 TextField("One-line note", text: $note)
                     .focused($focusedField, equals: .note)
             }
+
+            // Last in the form, so the fields people already know stay where they are.
+            if showsTemplates {
+                Section {
+                    Menu("Start from a template") {
+                        ForEach(CommitmentTemplate.all) { template in
+                            Button(template.name) { apply(template) }
+                        }
+                    }
+                    .accessibilityIdentifier("CommitmentTemplateMenu")
+                }
+            }
         }
         .navigationTitle(mode.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -309,6 +321,20 @@ struct CommitmentFormView: View {
             Button("Keep editing", role: .cancel) {}
         } message: {
             Text("You have unsaved changes. Discarding loses what you entered.")
+        }
+    }
+
+    private var showsTemplates: Bool {
+        guard case .add = mode else { return false }
+        return prefill == nil
+    }
+
+    private func apply(_ template: CommitmentTemplate) {
+        name = template.name
+        kind = .recurring
+        frequency = template.frequency
+        if let match = template.categoryID(in: categories.map { (id: $0.id, name: $0.name) }) {
+            selectedCategoryID = match
         }
     }
 
